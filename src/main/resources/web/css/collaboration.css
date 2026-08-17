@@ -1,0 +1,302 @@
+/* GLaDOS Web Console - Collaboration Timeline */
+
+/* ==================== Collaboration Timeline ==================== */
+
+.collaboration-timeline {
+    margin: 8px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--card);
+}
+
+.collab-timeline-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: linear-gradient(135deg, #f0f0ff 0%, #fdf2f8 100%);
+    cursor: pointer;
+    user-select: none;
+    flex-wrap: wrap;
+}
+
+.collab-timeline-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.collab-timeline-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.collab-timeline-participants {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.collab-participant-tag {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+}
+
+.collab-timeline-toggle {
+    font-size: 10px;
+    color: var(--text-secondary);
+    transition: transform 0.2s;
+    flex-shrink: 0;
+}
+
+.collaboration-timeline.collapsed .collab-timeline-toggle {
+    transform: rotate(-90deg);
+}
+
+.collab-timeline-body {
+    max-height: 500px;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+}
+
+.collaboration-timeline.collapsed .collab-timeline-body {
+    display: none;
+}
+
+.collab-message {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.collab-message:last-child {
+    border-bottom: none;
+}
+
+.collab-message-role {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.collab-role-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.collab-message-content {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text);
+    padding-left: 14px;
+    word-break: break-word;
+}
+
+.collab-message-content p {
+    margin: 0 0 8px 0;
+}
+
+.collab-message-content p:last-child {
+    margin-bottom: 0;
+}
+
+.collab-message-content ul,
+.collab-message-content ol {
+    margin: 4px 0;
+    padding-left: 20px;
+}
+
+.collab-message-content li {
+    margin-bottom: 2px;
+}
+
+.collab-message-content strong {
+    font-weight: 600;
+}
+
+/* 协同进度条 */
+.collab-progress-info {
+    padding: 12px;
+    background: #f9fafb;
+}
+
+.progress-bar-container {
+    width: 100%;
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+
+.progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #6366f1, #8b5cf6);
+    border-radius: 3px;
+    transition: width 0.3s ease;
+    box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
+}
+
+.progress-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.progress-stats span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* 运行中任务提示横幅 */
+.running-task-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0;
+    padding: 12px 16px;
+    background: linear-gradient(135deg, #fef3c7, #fde68a);
+    border: 1px solid #f59e0b;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #92400e;
+    animation: pulse-border 2s ease-in-out infinite;
+}
+
+@keyframes pulse-border {
+    0%, 100% { border-color: #f59e0b; }
+    50% { border-color: #d97706; }
+}
+
+.running-task-icon {
+    flex-shrink: 0;
+}
+
+.running-task-text {
+    line-height: 1.5;
+}
+
+/* 协同 Agent 消息 */
+.collab-agent-message {
+    margin: 6px 0;
+    padding: 8px 12px;
+    border-left: 3px solid #8b5cf6;
+    background: #faf5ff;
+    border-radius: 0 6px 6px 0;
+}
+
+.collab-agent-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7c3aed;
+    margin-bottom: 4px;
+}
+
+.collab-agent-content {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.collab-agent-content.markdown-body p {
+    margin: 4px 0;
+}
+
+.collab-agent-content.markdown-body pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #f0ecf9;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.collab-agent-content.markdown-body code {
+    font-size: 12px;
+    background: #ede9fe;
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+/* Thinking 块 — 可折叠的模型思考过程展示 */
+.thinking-block {
+    margin: 8px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-dark);
+}
+
+.thinking-header {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.2s;
+}
+
+.thinking-header:hover {
+    background: var(--bg);
+}
+
+.thinking-toggle {
+    margin-left: auto;
+    font-size: 11px;
+    transition: transform 0.2s;
+}
+
+.thinking-block:not(.collapsed) .thinking-toggle {
+    transform: rotate(90deg);
+}
+
+.thinking-content {
+    padding: 8px 12px 12px 12px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-style: italic;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border-top: 1px solid var(--border);
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.thinking-block.collapsed .thinking-content {
+    display: none;
+}
+
+/* 暗色主题适配 */
+body.dark-theme .thinking-block {
+    background: rgba(0, 255, 65, 0.03);
+    border-color: rgba(0, 255, 65, 0.2);
+}
+
+body.dark-theme .thinking-header {
+    color: #a0aec0;
+}
+
+body.dark-theme .thinking-header:hover {
+    background: rgba(0, 255, 65, 0.05);
+}
+
+body.dark-theme .thinking-content {
+    color: #8899aa;
+    border-top-color: rgba(0, 255, 65, 0.15);
+}

@@ -1,0 +1,49 @@
+/* GLaDOS Web Console - Cron Page Styles */
+
+/* Cron Toolbar */
+.cron-toolbar {
+    margin-bottom: 20px;
+}
+
+/* Cron List */
+.cron-list {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+/* Cron Item */
+.cron-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    gap: 20px;
+}
+
+.cron-item:last-child {
+    border-bottom: none;
+}
+
+/* Cron Info */
+.cron-info {
+    flex: 1;
+}
+
+.cron-name {
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.cron-meta {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* Cron Actions */
+.cron-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}

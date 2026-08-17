@@ -1,0 +1,183 @@
+/* GLaDOS Web Console - Form Styles */
+
+/* Forms */
+.form-group {
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+.form-group .toggle-label {
+    display: inline-flex;
+    margin-bottom: 0;
+    font-weight: 500;
+    color: var(--text);
+}
+
+.form-control {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    transition: border-color 0.2s;
+    background: var(--card);
+    color: var(--text);
+}
+
+body.dark-theme .form-control {
+    background: #0a0a0a;
+    border: 1px solid #333;
+    color: #e0e7ff;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+/* select 与 .form-control 输入框纵向对齐（默认渲染高度不一致） */
+select.form-control {
+    height: 42px;
+    padding: 0 10px;
+}
+
+body.dark-theme .form-control:focus {
+    border-color: #00ff41;
+    box-shadow: 0 0 8px rgba(0, 255, 65, 0.2);
+}
+
+.form-control:disabled {
+    background: var(--bg);
+    cursor: not-allowed;
+}
+
+body.dark-theme .form-control:disabled {
+    background: #1a1a1a;
+    color: #666;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    /* 底部对齐：避免因标签长短不同导致同一行内的输入/选择框纵向错位 */
+    align-items: end;
+}
+
+/* 通用 Input 和 Select 样式 */
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="email"],
+input[type="date"],
+input[type="search"],
+textarea,
+select {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+body.dark-theme input[type="text"],
+body.dark-theme input[type="password"],
+body.dark-theme input[type="number"],
+body.dark-theme input[type="email"],
+body.dark-theme input[type="date"],
+body.dark-theme input[type="search"],
+body.dark-theme textarea,
+body.dark-theme select {
+    background: #0a0a0a;
+    border-color: #333;
+    color: #e0e7ff;
+}
+
+body.dark-theme input[type="text"]:focus,
+body.dark-theme input[type="password"]:focus,
+body.dark-theme input[type="number"]:focus,
+body.dark-theme input[type="email"]:focus,
+body.dark-theme input[type="date"]:focus,
+body.dark-theme input[type="search"]:focus,
+body.dark-theme textarea:focus,
+body.dark-theme select:focus {
+    border-color: #00ff41;
+    box-shadow: 0 0 8px rgba(0, 255, 65, 0.2);
+    outline: none;
+}
+
+/* Select 下拉选项暗色样式 */
+body.dark-theme select option {
+    background: #1a1a1a;
+    color: #e0e7ff;
+}
+
+/* Checkbox 和 Radio 暗色样式 */
+body.dark-theme input[type="checkbox"],
+body.dark-theme input[type="radio"] {
+    accent-color: #00ff41;
+}
+
+/* 帮助提示问号图标 */
+.help-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--border);
+    color: #666;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: help;
+    vertical-align: middle;
+    margin-left: 4px;
+    position: relative;
+}
+
+.help-tip:hover {
+    background: var(--primary);
+    color: #fff;
+}
+
+body.dark-theme .help-tip {
+    background: #444;
+    color: #999;
+}
+
+body.dark-theme .help-tip:hover {
+    background: #00ff41;
+    color: #1a1a1a;
+}
+
+/* 输入框校验失败状态（失焦即时校验） */
+.input-invalid {
+    border-color: var(--error) !important;
+}
+
+body.dark-theme .input-invalid {
+    border-color: var(--error) !important;
+}
+
+.input-invalid:focus {
+    border-color: var(--error) !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+}
+
+body.dark-theme .input-invalid:focus {
+    border-color: var(--error) !important;
+    box-shadow: 0 0 8px rgba(255, 68, 68, 0.25);
+}
+
+/* 校验错误提示文案（就地显示在输入框下方） */
+.input-error-msg {
+    color: var(--error);
+    font-size: 12px;
+    margin-top: 4px;
+    line-height: 1.4;
+}

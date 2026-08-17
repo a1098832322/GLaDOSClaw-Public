@@ -1,0 +1,93 @@
+/* GLaDOS Web Console - SubAgent Cards */
+
+/* SubAgent 卡片 */
+.subagent-card {
+    margin: 6px 0;
+    border: 1px solid #ddd6fe;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--card);
+    font-size: 13px;
+}
+
+.subagent-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    user-select: none;
+    background: #f5f3ff;
+    transition: background 0.15s;
+}
+
+.subagent-header:hover {
+    background: #ede9fe;
+}
+
+.subagent-name {
+    font-weight: 600;
+    color: #5b21b6;
+    flex: 1;
+}
+
+.subagent-status {
+    font-size: 12px;
+    color: #7c3aed;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.subagent-status.success {
+    color: var(--success);
+}
+
+.subagent-status.error {
+    color: var(--error);
+}
+
+.subagent-body {
+    display: none;
+    border-top: 1px solid #ddd6fe;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+    line-height: 1.6;
+}
+
+.subagent-body.markdown-body {
+    white-space: normal;
+}
+
+.subagent-body.markdown-body pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #f8f8f8;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.subagent-body.markdown-body code {
+    font-size: 12px;
+    background: #f0f0f0;
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.subagent-body.markdown-body p {
+    margin: 4px 0;
+}
+
+.subagent-card.expanded .subagent-body {
+    display: block;
+}
+
+.subagent-card.expanded .tool-call-toggle {
+    transform: rotate(180deg);
+}

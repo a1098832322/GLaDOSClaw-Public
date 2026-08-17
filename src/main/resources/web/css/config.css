@@ -1,0 +1,192 @@
+/* GLaDOS Web Console - Config Page Styles */
+
+/* Config Card */
+.section {
+    margin-bottom: 32px;
+}
+
+.section-title {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.config-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+}
+
+.config-card h3 {
+    margin-bottom: 20px;
+}
+
+.config-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.config-form {
+    max-width: 600px;
+}
+
+/* 环境配置页：配置模块（基本参数/功能开关等）按 flow 布局——
+   横向宽度够时多个模块并排，不够时换行挤到下一行 */
+#agentConfigForm {
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: 24px;
+    align-items: start;
+}
+#agentConfigForm > .section {
+    margin-bottom: 0; /* 间距交由 grid gap 处理 */
+}
+#agentConfigForm > .form-actions {
+    grid-column: 1 / -1; /* 保存按钮横跨整行 */
+    margin-top: 0;
+}
+
+.llm-config-form {
+    max-width: 100%;
+}
+
+.llm-config-form .form-row {
+    display: flex;
+    gap: 16px;
+    align-items: flex-end;
+}
+
+.llm-config-form .form-group {
+    flex: 1;
+}
+
+.llm-config-form .form-group-btn {
+    flex: 0 0 auto;
+}
+
+/* Provider Grid */
+.provider-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+.provider-card {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    transition: all 0.2s;
+}
+
+.provider-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+.provider-card.selected {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+.provider-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.provider-card-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.provider-card-body {
+    margin-bottom: 20px;
+}
+
+.provider-field {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.provider-field-label {
+    color: var(--text-secondary);
+    width: 80px;
+    flex-shrink: 0;
+}
+
+.provider-field-value {
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.provider-field-value.not-set {
+    color: var(--disabled);
+    font-style: italic;
+}
+
+.provider-field-value.masked {
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+
+.provider-card-footer {
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+/* Active Badge */
+.badge-active {
+    background: linear-gradient(135deg, #e0e7ff 0%, #f0f4ff 100%);
+    border: 1px solid var(--primary);
+    color: var(--primary);
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+}
+
+body.dark-theme .badge-active {
+    background: rgba(0, 255, 65, 0.15);
+    border: 1px solid #00ff41;
+    color: #00ff41;
+    font-weight: 600;
+}
+
+/* Success Button */
+.btn-success {
+    background: var(--success);
+    color: white;
+}
+
+body.dark-theme .btn-success {
+    background: #00cc33;
+    color: #1a1a1a;
+    font-weight: 600;
+}
+
+.btn-success:hover {
+    background: #16a34a;
+}
+
+body.dark-theme .btn-success:hover {
+    background: #00ff41;
+}
+
+.btn-success:disabled {
+    background: #86efac;
+    cursor: default;
+    opacity: 1;
+}
+
+.btn-icon {
+    font-size: 14px;
+}

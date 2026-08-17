@@ -1,0 +1,52 @@
+/* GLaDOS Web Console - History Summary Banner */
+
+/* ==================== History Summary Banner ==================== */
+
+.history-summary-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 8px 12px;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    font-size: 0.85em;
+    color: var(--text-secondary);
+}
+
+.summary-icon {
+    flex-shrink: 0;
+    font-size: 1em;
+}
+
+.summary-label {
+    flex-shrink: 0;
+    font-weight: 500;
+    line-height: 1.6;
+}
+
+.summary-details {
+    flex: 1;
+}
+
+.summary-details summary {
+    cursor: pointer;
+    color: var(--primary);
+    user-select: none;
+    line-height: 1.6;
+}
+
+.summary-details summary:hover {
+    text-decoration: underline;
+}
+
+.summary-content {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: var(--card);
+    border-radius: 6px;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    color: var(--text);
+}

@@ -1,0 +1,51 @@
+/* GLaDOS Web Console - Custom Scrollbar Styles */
+
+/* ==================== 自定义滚动条 ==================== */
+
+/* Webkit 浏览器（Chrome, Safari, Edge） */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg);
+    border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 5px;
+    transition: background 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-secondary);
+}
+
+/* 暗色主题 - 控制台风格滚动条 */
+body.dark-theme ::-webkit-scrollbar-track {
+    background: #1a1a1a;
+    border: 1px solid #333;
+}
+
+body.dark-theme ::-webkit-scrollbar-thumb {
+    background: #333;
+    border: 2px solid #1a1a1a;
+    border-radius: 5px;
+}
+
+body.dark-theme ::-webkit-scrollbar-thumb:hover {
+    background: #00ff41;
+    box-shadow: 0 0 8px rgba(0, 255, 65, 0.5);
+}
+
+/* Firefox 滚动条 */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) var(--bg);
+}
+
+body.dark-theme * {
+    scrollbar-color: #333 #1a1a1a;
+}

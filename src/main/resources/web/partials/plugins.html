@@ -1,0 +1,32 @@
+<!-- Plugin Management 页面 -->
+<div id="page-plugins" class="page">
+    <div class="section">
+        <div class="section-header-with-action">
+            <div>
+                <h2 class="section-title">插件管理</h2>
+                <p class="page-desc">管理和配置 OpenClaw 兼容插件</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+                <button class="btn btn-secondary" id="scanPluginsBtn">🔄 扫描插件</button>
+            </div>
+        </div>
+
+        <!-- 插件列表表格 -->
+        <div class="sessions-table-container">
+            <table class="sessions-table">
+                <thead>
+                    <tr>
+                        <th class="col-name">插件名称</th>
+                        <th class="col-version">版本</th>
+                        <th class="col-type">类型</th>
+                        <th class="col-status">状态</th>
+                        <th class="col-action">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="pluginsTableBody">
+                    <tr><td colspan="5" class="empty-state">正在加载...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

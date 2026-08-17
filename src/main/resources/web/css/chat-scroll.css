@@ -1,0 +1,175 @@
+/* GLaDOS Web Console - Chat Scroll Buttons */
+
+/* Scroll to bottom button */
+/* ==================== 滚动到底部按钮 ==================== */
+.scroll-to-top-btn,
+.scroll-to-bottom-btn {
+    position: absolute;
+    right: 20px;
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #64748b;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08), 
+                0 0 0 1px rgba(0, 0, 0, 0.02);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 100;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.scroll-to-top-btn {
+    bottom: 150px;
+}
+
+.scroll-to-bottom-btn {
+    bottom: 110px;
+}
+
+.scroll-to-top-btn .btn-icon,
+.scroll-to-bottom-btn .btn-icon {
+    font-size: 14px;
+    line-height: 1;
+}
+
+.scroll-to-top-btn.visible,
+.scroll-to-bottom-btn.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.scroll-to-top-btn:hover,
+.scroll-to-bottom-btn:hover {
+    background: rgba(255, 255, 255, 1);
+    color: #475569;
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12),
+                0 0 0 1px rgba(0, 0, 0, 0.04);
+    transform: translateY(-1px);
+}
+
+.scroll-to-top-btn:active,
+.scroll-to-bottom-btn:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* 暗色主题 - 控制台风格 */
+body.dark-theme .scroll-to-top-btn,
+body.dark-theme .scroll-to-bottom-btn {
+    background: rgba(26, 26, 26, 0.95);
+    color: #00ff41;
+    border: 1px solid rgba(0, 255, 65, 0.3);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3),
+                0 0 0 1px rgba(0, 255, 65, 0.1),
+                0 0 20px rgba(0, 255, 65, 0.15);
+}
+
+body.dark-theme .scroll-to-top-btn:hover,
+body.dark-theme .scroll-to-bottom-btn:hover {
+    background: rgba(42, 42, 42, 0.98);
+    color: #00ff41;
+    border-color: rgba(0, 255, 65, 0.5);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
+                0 0 0 1px rgba(0, 255, 65, 0.2),
+                0 0 30px rgba(0, 255, 65, 0.25);
+    transform: translateY(-1px);
+}
+
+body.dark-theme .scroll-to-top-btn:active,
+body.dark-theme .scroll-to-bottom-btn:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3),
+                0 0 15px rgba(0, 255, 65, 0.15);
+}
+
+/* 会话详情页面滚动到底部按钮 */
+.scroll-to-bottom-btn-session {
+    position: absolute;
+    right: 20px;
+    bottom: 10px;
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #64748b;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08), 
+                0 0 0 1px rgba(0, 0, 0, 0.02);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 100;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.scroll-to-bottom-btn-session .btn-icon {
+    font-size: 14px;
+    line-height: 1;
+}
+
+.scroll-to-bottom-btn-session.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.scroll-to-bottom-btn-session:hover {
+    background: rgba(255, 255, 255, 1);
+    color: #475569;
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12),
+                0 0 0 1px rgba(0, 0, 0, 0.04);
+    transform: translateY(-1px);
+}
+
+.scroll-to-bottom-btn-session:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* 暗色主题 - 会话详情滚动按钮 */
+body.dark-theme .scroll-to-bottom-btn-session {
+    background: rgba(26, 26, 26, 0.95);
+    color: #00ff41;
+    border: 1px solid rgba(0, 255, 65, 0.3);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3),
+                0 0 0 1px rgba(0, 255, 65, 0.1),
+                0 0 20px rgba(0, 255, 65, 0.15);
+}
+
+body.dark-theme .scroll-to-bottom-btn-session:hover {
+    background: rgba(42, 42, 42, 0.98);
+    color: #00ff41;
+    border-color: rgba(0, 255, 65, 0.5);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
+                0 0 0 1px rgba(0, 255, 65, 0.2),
+                0 0 30px rgba(0, 255, 65, 0.25);
+    transform: translateY(-1px);
+}
+
+body.dark-theme .scroll-to-bottom-btn-session:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3),
+                0 0 15px rgba(0, 255, 65, 0.15);
+}

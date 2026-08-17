@@ -1,0 +1,161 @@
+/* GLaDOS Web Console - Tool Call Cards */
+
+/* ==================== Tool Call Cards ==================== */
+
+.tool-call-card {
+    margin: 4px 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--card);
+    font-size: 13px;
+}
+
+.tool-call-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    cursor: pointer;
+    user-select: none;
+    background: var(--bg);
+    transition: background 0.15s;
+    min-height: 32px;
+}
+
+.tool-call-header:hover {
+    background: var(--bg-dark);
+}
+
+.tool-call-icon {
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.tool-call-name {
+    font-weight: 600;
+    color: var(--text);
+    flex: 1;
+    font-family: 'Monaco', 'Courier New', monospace;
+}
+
+.tool-call-status {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tool-call-status.running {
+    color: var(--primary);
+}
+
+.tool-call-status.success {
+    color: var(--success);
+}
+
+.tool-call-status.error {
+    color: var(--error);
+}
+
+.tool-call-toggle {
+    font-size: 10px;
+    color: var(--text-secondary);
+    transition: transform 0.2s;
+    flex-shrink: 0;
+}
+
+.tool-call-card.expanded .tool-call-toggle {
+    transform: rotate(180deg);
+}
+
+.tool-call-body {
+    display: none;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+}
+
+.tool-call-card.expanded .tool-call-body {
+    display: block;
+}
+
+.tool-call-section {
+    padding: 6px 10px;
+}
+
+.tool-call-section + .tool-call-section {
+    border-top: 1px solid var(--border);
+}
+
+.tool-call-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+}
+
+.tool-call-args {
+    background: #f8f9fc;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: 'Monaco', 'Courier New', monospace;
+    font-size: 12px;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 200px;
+    overflow-y: auto;
+    line-height: 1.5;
+}
+
+body.dark-theme .tool-call-args {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    color: #e0e7ff;
+}
+
+.tool-call-result {
+    background: #f8f9fc;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: 'Monaco', 'Courier New', monospace;
+    font-size: 12px;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 200px;
+    overflow-y: auto;
+    line-height: 1.5;
+}
+
+body.dark-theme .tool-call-result {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    color: #e0e7ff;
+}
+
+.tool-call-result.error-result {
+    color: var(--error);
+    background: #fff5f5;
+}
+
+body.dark-theme .tool-call-result.error-result {
+    color: #ff6b6b;
+    background: rgba(255, 0, 0, 0.15);
+    border: 1px solid rgba(255, 0, 0, 0.3);
+}
+
+/* 工具调用加载动画 */
+.tool-call-spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(99, 102, 241, 0.2);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+}

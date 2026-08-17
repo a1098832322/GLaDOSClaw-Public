@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>GLaDOS Console</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💻</text></svg>">
+    <!-- CSS 模块拆分 -->
+    <link rel="stylesheet" href="/css/base.css?v=20260321e">
+    <link rel="stylesheet" href="/css/sidebar.css?v=20260321e">
+    <link rel="stylesheet" href="/css/layout.css?v=20260321e">
+    <link rel="stylesheet" href="/css/cards.css?v=20260321e">
+    <link rel="stylesheet" href="/css/buttons.css?v=20260321e">
+    <link rel="stylesheet" href="/css/forms.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-container.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-scroll.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-welcome.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-messages.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-buttons.css?v=20260321e">
+    <link rel="stylesheet" href="/css/chat-input.css?v=20260321e">
+    <link rel="stylesheet" href="/css/sessions.css?v=20260321e">
+    <link rel="stylesheet" href="/css/cron.css?v=20260321e">
+    <link rel="stylesheet" href="/css/workspace.css?v=20260321e">
+    <link rel="stylesheet" href="/css/config.css?v=20260321e">
+    <link rel="stylesheet" href="/css/auth.css?v=20260321e">
+    <link rel="stylesheet" href="/css/loading.css?v=20260321e">
+    <link rel="stylesheet" href="/css/tool-calls.css?v=20260321e">
+    <link rel="stylesheet" href="/css/subagent.css?v=20260321e">
+    <link rel="stylesheet" href="/css/collaboration.css?v=20260321e">
+    <link rel="stylesheet" href="/css/markdown.css?v=20260321e">
+    <link rel="stylesheet" href="/css/mcp.css?v=20260321e">
+    <link rel="stylesheet" href="/css/token.css?v=20260321e">
+    <link rel="stylesheet" href="/css/responsive.css?v=20260321e">
+    <link rel="stylesheet" href="/css/history-summary.css?v=20260321e">
+    <link rel="stylesheet" href="/css/scrollbar.css?v=20260321e">
+    <link rel="stylesheet" href="/css/model-management.css?v=20260321e">
+    <link rel="stylesheet" href="/css/skill-marketplace.css?v=20260321e">
+    <link rel="stylesheet" href="/css/plugins.css?v=20260701">
+    <link rel="stylesheet" href="/css/toast.css?v=20260321e">
+</head>
+<body>
+    <div class="app">
+        <!-- 皮肤切换按钮 -->
+        <button class="theme-toggle" id="themeToggle" title="切换主题">🌙</button>
+        
+        <!-- 左侧导航栏 -->
+        <nav class="sidebar">
+            <div class="logo">
+                <svg class="logo-icon" viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
+                    <!-- 黑色背景 -->
+                    <rect x="5" y="8" width="110" height="55" rx="6" fill="#1a1a1a" stroke="#333" stroke-width="2"/>
+                    <!-- 屏幕边框 -->
+                    <rect x="10" y="12" width="105" height="42" rx="3" fill="#0a0a0a" stroke="#444" stroke-width="1.5"/>
+                    <!-- GLaDOS 点阵文字 (单行布局) -->
+                    <!-- G -->
+                    <circle cx="20" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="20" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="20" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="20" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="20" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="24" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="28" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="24" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="28" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="28" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="28" cy="32" r="1.5" fill="#00ff41"/>
+                    <!-- L -->
+                    <circle cx="34" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="34" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="34" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="34" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="34" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="38" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="42" cy="42" r="1.5" fill="#00ff41"/>
+                    <!-- a -->
+                    <circle cx="48" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="48" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="48" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="52" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="52" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="52" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="56" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="56" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="56" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="56" cy="42" r="1.5" fill="#00ff41"/>
+                    <!-- D -->
+                    <circle cx="62" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="62" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="62" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="62" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="62" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="66" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="66" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="66" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="66" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="70" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="70" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="70" cy="37" r="1.5" fill="#00ff41"/>
+                    <!-- O -->
+                    <circle cx="76" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="76" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="76" cy="37" r="1.5" fill="#00ff41"/>
+                    <circle cx="80" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="80" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="84" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="84" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="84" cy="37" r="1.5" fill="#00ff41"/>
+                    <!-- S -->
+                    <circle cx="90" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="94" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="98" cy="22" r="1.5" fill="#00ff41"/>
+                    <circle cx="90" cy="27" r="1.5" fill="#00ff41"/>
+                    <circle cx="94" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="98" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="102" cy="32" r="1.5" fill="#00ff41"/>
+                    <circle cx="102" cy="36" r="1.5" fill="#00ff41"/>
+                    <circle cx="102" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="98" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="94" cy="42" r="1.5" fill="#00ff41"/>
+                    <circle cx="90" cy="42" r="1.5" fill="#00ff41"/>
+                    <!-- 底座 -->
+                    <rect x="45" y="65" width="30" height="4" rx="2" fill="#2a2a2a" stroke="#444" stroke-width="1"/>
+                    <rect x="35" y="69" width="50" height="3" rx="2" fill="#333" stroke="#444" stroke-width="1"/>
+                </svg>
+                <div class="logo-info">
+                    <span class="logo-text">GLaDOS</span>
+                    <span class="version-badge">v@project.version@</span>
+                </div>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-group" data-group="chat">
+                    <div class="nav-group-header">
+                        <span class="nav-icon">💬</span>
+                        <span>对话</span>
+                        <span class="nav-arrow">▾</span>
+                    </div>
+                    <div class="nav-group-items">
+                        <a href="#chat" class="nav-item active" data-page="chat">
+                            <span class="nav-icon">○</span>
+                            <span>对话</span>
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="nav-group" data-group="control">
+                    <div class="nav-group-header">
+                        <span class="nav-icon">📡</span>
+                        <span>控制</span>
+                        <span class="nav-arrow">▾</span>
+                    </div>
+                    <div class="nav-group-items">
+                        <a href="#channels" class="nav-item" data-page="channels">
+                            <span class="nav-icon">📶</span>
+                            <span>通道</span>
+                        </a>
+                        <a href="#sessions" class="nav-item" data-page="sessions">
+                            <span class="nav-icon">👤</span>
+                            <span>会话</span>
+                        </a>
+                        <a href="#cron" class="nav-item" data-page="cron">
+                            <span class="nav-icon">⏰</span>
+                            <span>定时任务</span>
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="nav-group" data-group="agent">
+                    <div class="nav-group-header">
+                        <span class="nav-icon">⚡</span>
+                        <span>智能体</span>
+                        <span class="nav-arrow">▾</span>
+                    </div>
+                    <div class="nav-group-items">
+                        <a href="#workspace" class="nav-item" data-page="workspace">
+                            <span class="nav-icon">📁</span>
+                            <span>工作空间</span>
+                        </a>
+                        <a href="#skills" class="nav-item" data-page="skills">
+                            <span class="nav-icon">🧩</span>
+                            <span>技能</span>
+                        </a>
+                        <a href="#skill-marketplace" class="nav-item" data-page="skill-marketplace">
+                            <span class="nav-icon">🛍️</span>
+                            <span>Skill 市场</span>
+                        </a>
+                        <a href="#mcp" class="nav-item" data-page="mcp">
+                            <span class="nav-icon">🔌</span>
+                            <span>MCP</span>
+                        </a>
+<!--                        <a href="#collaboration" class="nav-item" data-page="collaboration">-->
+<!--                            <span class="nav-icon">🤝</span>-->
+<!--                            <span>多 Agent 协同</span>-->
+<!--                        </a>-->
+                    </div>
+                </div>
+                
+                <div class="nav-group" data-group="settings">
+                    <div class="nav-group-header">
+                        <span class="nav-icon">⚙️</span>
+                        <span>设置</span>
+                        <span class="nav-arrow">▾</span>
+                    </div>
+                    <div class="nav-group-items">
+                        <a href="#models" class="nav-item" data-page="models">
+                            <span class="nav-icon">🔑</span>
+                            <span>提供商配置</span>
+                        </a>
+                        <a href="#model-management" class="nav-item" data-page="model-management">
+                            <span class="nav-icon">📋</span>
+                            <span>模型管理</span>
+                        </a>
+                        <a href="#plugins" class="nav-item" data-page="plugins">
+                            <span class="nav-icon">🔌</span>
+                            <span>插件管理</span>
+                        </a>
+                        <a href="#environments" class="nav-item" data-page="environments">
+                            <span class="nav-icon">🌍</span>
+                            <span>环境配置</span>
+                        </a>
+                        <a href="#token-usage" class="nav-item" data-page="token-usage">
+                            <span class="nav-icon">📊</span>
+                            <span>Token 用量</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+        
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <header class="page-header">
+                <h1 class="page-title" id="pageTitle">对话</h1>
+            </header>
+            
+            <div class="page-content">

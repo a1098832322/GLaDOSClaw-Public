@@ -1,0 +1,86 @@
+                <!-- Channels 页面 -->
+                <div id="page-channels" class="page">
+                    <p class="page-desc">管理和配置消息通道</p>
+                    <div class="card-grid" id="channelsGrid"></div>
+                </div>
+                
+                <!-- Sessions 页面 -->
+                <div id="page-sessions" class="page">
+                    <p class="page-desc">查看和管理活跃的聊天会话</p>
+                    
+                    <!-- 过滤工具栏 -->
+                    <div class="sessions-toolbar">
+                        <div class="filter-group">
+                            <input type="text" class="form-control filter-input" id="filterUserId" placeholder="按用户 ID 筛选">
+                            <select class="form-control filter-input" id="filterChannel">
+                                <option value="">按通道筛选</option>
+                            </select>
+                        </div>
+                        <div class="pagination-info" id="paginationInfo">0 / 0</div>
+                    </div>
+                    
+                    <!-- Sessions 表格 -->
+                    <div class="sessions-table-container">
+                        <table class="sessions-table">
+                            <thead>
+                                <tr>
+                                    <th class="col-checkbox">
+                                        <input type="checkbox" id="selectAllSessions" title="全选/取消全选">
+                                    </th>
+                                    <th class="col-id">ID</th>
+                                    <th class="col-name">名称</th>
+                                    <th class="col-session-id">会话 ID</th>
+                                    <th class="col-user-id">类型</th>
+                                    <th class="col-message-count">消息数</th>
+                                    <th class="col-action">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sessionsTableBody">
+                                <tr>
+                                    <td colspan="7" class="empty-state">暂无会话</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- 批量操作按钮 -->
+                    <div class="batch-actions" id="batchActions" style="display: none;">
+                        <span id="selectedCount">已选择 0 项</span>
+                        <button class="btn btn-danger btn-sm" id="deleteSelectedBtn">
+                            <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="3 6 5 6 21 6"></polyline>
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            </svg>
+                            删除选中
+                        </button>
+                    </div>
+                    
+                    <!-- 分页 -->
+                    <div class="pagination-container">
+                        <div class="pagination-left">共 <span id="totalSessions">0</span> 条</div>
+                        <div class="pagination-right">
+                            <select class="page-size-select" id="sessionPageSize">
+                                <option value="10">10 条/页</option>
+                                <option value="20">20 条/页</option>
+                                <option value="50">50 条/页</option>
+                                <option value="100">100 条/页</option>
+                            </select>
+                            <button class="btn-page" id="prevPage">◀</button>
+                            <span class="page-number" id="currentPage">1</span>
+                            <span class="page-total">/ <span id="totalPages">1</span></span>
+                            <button class="btn-page" id="nextPage">▶</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Cron Jobs 页面 -->
+                <div id="page-cron" class="page">
+                    <p class="page-desc">调度和管理自动化任务</p>
+                    <div class="cron-toolbar">
+                        <button class="btn btn-primary" id="addCronBtn">+ 添加任务</button>
+                        <button class="btn btn-secondary" id="refreshCronBtn" title="刷新任务列表">
+                            <span>↻</span> 刷新
+                        </button>
+                    </div>
+                    <div class="cron-list" id="cronList"></div>
+                </div>

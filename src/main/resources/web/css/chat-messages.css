@@ -1,0 +1,300 @@
+/* GLaDOS Web Console - Chat Messages */
+
+.message {
+    margin-bottom: 16px;
+    max-width: 66.666%;
+    width: auto;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+/* 响应式设计：在小屏幕上调整最大宽度 */
+@media (max-width: 768px) {
+    .message {
+        max-width: 85%;
+    }
+    
+    .chat-messages {
+        padding: 16px;
+    }
+    
+    .message-content {
+        padding: 10px 14px;
+    }
+}
+
+@media (max-width: 480px) {
+    .message {
+        max-width: 90%;
+    }
+    
+    .chat-messages {
+        padding: 12px;
+    }
+    
+    .message-content {
+        padding: 8px 12px;
+        font-size: 14px;
+    }
+    
+    .message-image {
+        max-width: 150px;
+        max-height: 150px;
+    }
+}
+
+.message.user {
+    margin-left: auto;
+}
+
+.message-content {
+    padding: 12px 16px;
+    border-radius: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.6;
+    max-width: 100%;
+    overflow-x: auto;
+    display: block;
+    box-sizing: border-box;
+}
+
+/* 处理长 URL 和长单词 */
+.message-content a {
+    word-break: break-all;
+    overflow-wrap: break-word;
+}
+
+/* 确保所有内容都能正确换行 */
+.message-content * {
+    max-width: 100%;
+}
+
+/* 包含工具卡片时，取消 pre-wrap 避免空白文本节点产生多余空行 */
+.message-content:has(.tool-call-card),
+.message-content:has(.subagent-card) {
+    white-space: normal;
+}
+
+.message-content-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.6;
+    max-width: 100%;
+    overflow-wrap: break-word;
+}
+
+/* marked.parse 渲染后加了 markdown-body class，此时 HTML 里的 \n 不应被 pre-wrap 渲染成空行 */
+.message-content-text.markdown-body {
+    white-space: normal;
+}
+
+.message-content p {
+    margin: 0.3em 0;
+}
+
+.message-content ol,
+.message-content ul {
+    margin: 0.3em 0;
+    padding-left: 1.5em;
+}
+
+.message-content li {
+    margin: 0.1em 0;
+}
+
+.message-content li p,
+.message-content li > p,
+.markdown-body li p,
+.markdown-body li > p {
+    margin: 0 !important;
+    padding: 0;
+}
+
+.message-content ol li {
+    padding-left: 0.3em;
+}
+
+.message-content.markdown-body {
+    white-space: normal;
+}
+
+.message-content code {
+    background: var(--code-bg);
+    padding: 0.2em 0.4em;
+    border-radius: 3px;
+    font-family: 'Monaco', 'Courier New', monospace;
+    font-size: 0.9em;
+    word-break: break-all;
+    overflow-wrap: break-word;
+}
+
+body.dark-theme .message-content code {
+    background: rgba(0, 255, 65, 0.15);
+    color: #00ff41;
+    border: 1px solid rgba(0, 255, 65, 0.3);
+}
+
+.message.user .message-content {
+    background: var(--chat-user-bg);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+
+body.dark-theme .message.user .message-content {
+    background: transparent;
+    color: #00ff41;
+    border: 1px solid #00ff41;
+    font-family: 'Courier New', 'Consolas', monospace;
+}
+
+.message.assistant .message-content {
+    background: var(--chat-assistant-bg);
+    border-bottom-left-radius: 4px;
+}
+
+body.dark-theme .message.assistant .message-content {
+    background: transparent;
+    color: #e0e7ff;
+    border-left: 2px solid #00ff41;
+    padding-left: 20px;
+}
+
+/* Token 消耗信息（显示在消息气泡下方） */
+/* AI 回复时间戳，hover 时显示 */
+.message-time {
+    display: none;
+    position: absolute;
+    top: -22px;
+    right: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--card);
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.message.assistant:hover .message-time { display: block; }
+
+/* 响应耗时 */
+.message-duration {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-left: 8px;
+}
+
+.message-token-info {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    white-space: nowrap;
+}
+
+.message.user .message-token-info {
+    text-align: right;
+}
+
+.message.assistant .message-token-info {
+    text-align: left;
+}
+
+/* 排队中的用户消息 */
+.message.queued-message {
+    opacity: 0.8;
+}
+.message.queued-message .message-content {
+    border-style: dashed;
+}
+.queued-badge {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-dark);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+body.dark-theme .message-token-info {
+    color: var(--text-secondary);
+    opacity: 0.8;
+}
+
+/* 上下文占用率颜色标记 */
+.message-token-info .ctx-green {
+    color: #22c55e;
+    font-weight: 600;
+}
+
+.message-token-info .ctx-yellow {
+    color: #f59e0b;
+    font-weight: 600;
+}
+
+.message-token-info .ctx-red {
+    color: #ef4444;
+    font-weight: 600;
+}
+
+body.dark-theme .message-token-info .ctx-green {
+    color: #00ff41;
+}
+
+body.dark-theme .message-token-info .ctx-yellow {
+    color: #fbbf24;
+}
+
+body.dark-theme .message-token-info .ctx-red {
+    color: #ff4444;
+}
+
+/* Mermaid 源码折叠区 */
+.mermaid-source {
+    margin: 8px 0;
+    font-size: 12px;
+}
+
+.mermaid-source summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    user-select: none;
+}
+
+.mermaid-source pre {
+    margin-top: 6px;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow-x: auto;
+    font-size: 12px;
+    color: var(--text);
+}
+
+body.dark-theme .mermaid-source pre {
+    background: #1a1a1a;
+    border-color: #333;
+    color: #ccc;
+}
+
+body.dark-theme .mermaid-source summary {
+    color: #999;
+}
+
+/* Token 输入/输出三角图标暗色主题 */
+body.dark-theme .token-input-arrow { color: #00ff41; }
+body.dark-theme .token-output-arrow { color: #ff4444; }
+body.dark-theme .token-output-arrow { color: #ff4444; }
+
+/* Token 输入/输出三角图标 */
+.token-input-arrow { color: #22c55e; font-size: 11px; }
+.token-output-arrow { color: #ef4444; font-size: 11px; }
+
+/* 内联图片点击放大后隐藏复制按钮 */
+.message.assistant:has(.inline-file-image) .message-copy-btn { display: none; }

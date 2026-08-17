@@ -1,0 +1,55 @@
+/* GLaDOS Web Console - Layout Styles */
+
+/* Main Content */
+.main-content {
+    flex: 1;
+    margin-left: var(--sidebar-width);
+    min-height: 100vh;
+    overflow-x: hidden;
+    max-width: calc(100vw - var(--sidebar-width));
+    box-sizing: border-box;
+}
+
+.page-header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+}
+
+.page-title {
+    font-size: 24px;
+    font-weight: 600;
+}
+
+.page-content {
+    padding: 24px 32px;
+    overflow-x: hidden;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.page {
+    display: none;
+}
+
+.page.active {
+    display: block;
+}
+
+.page-desc {
+    color: var(--text-secondary);
+    margin-bottom: 24px;
+}
+
+.page-desc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+}
+
+.page-desc-row .page-desc {
+    margin-bottom: 0;
+}

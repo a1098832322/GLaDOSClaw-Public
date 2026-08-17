@@ -1,0 +1,100 @@
+<!-- 在线更新页面 -->
+<div id="page-update" class="page">
+    <p class="page-desc">检查并安装 GLaDOS Claw 的在线更新</p>
+
+    <!-- 更新设置卡片 -->
+    <div class="section">
+        <div class="config-card">
+            <h3>⚙️ 更新设置</h3>
+            <div class="config-form">
+                <div class="form-row">
+                    <div class="form-group" style="flex: 2;">
+                        <label>更新检测地址（update.json）</label>
+                        <input type="text" class="form-control" id="updateUrlInput"
+                               placeholder="http://your-server.com/updates/glados-claw/update.json">
+                        <small style="color: #888; display: block; margin-top: 4px;">
+                            指向服务端的 update.json 文件地址
+                        </small>
+                    </div>
+                    <div class="form-group">
+                        <label style="visibility: hidden;">&nbsp;</label>
+                        <button class="btn btn-primary" id="saveUpdateUrlBtn">保存</button>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="autoCheckToggle" style="width: auto; margin: 0;">
+                            启动时自动检查更新
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 版本信息卡片 -->
+    <div class="section">
+        <div class="config-card">
+            <h3>📋 版本信息</h3>
+            <div class="update-version-row">
+                <div class="update-version-item">
+                    <span class="update-version-label">当前版本</span>
+                    <span class="update-version-value" id="currentVersion">-</span>
+                </div>
+                <div class="update-version-item">
+                    <span class="update-version-label">最新版本</span>
+                    <span class="update-version-value" id="latestVersion">-</span>
+                </div>
+                <div class="update-version-item">
+                    <span class="update-version-label">状态</span>
+                    <span class="update-status-badge" id="updateStatusBadge">-</span>
+                </div>
+            </div>
+            <div class="update-actions">
+                <button class="btn btn-primary" id="checkUpdateBtn">🔍 检查更新</button>
+                <button class="btn btn-success" id="downloadUpdateBtn" style="display:none;">⬇️ 下载更新</button>
+                <button class="btn btn-warning" id="applyUpdateBtn" style="display:none;">🚀 安装更新并重启</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 下载进度卡片 -->
+    <div class="section" id="downloadSection" style="display: none;">
+        <div class="config-card">
+            <h3>📥 下载进度</h3>
+            <div class="progress-container">
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" id="downloadProgressBar" style="width: 0%;"></div>
+                </div>
+                <div class="progress-text">
+                    <span id="downloadPercent">0%</span>
+                    <span id="downloadSize">- / -</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 更新日志卡片 -->
+    <div class="section" id="changelogSection" style="display: none;">
+        <div class="config-card">
+            <h3>📝 更新日志</h3>
+            <div class="changelog-content" id="changelogContent"></div>
+            <div style="margin-top: 8px; color: #888; font-size: 13px;">
+                发布日期：<span id="releaseDate">-</span>
+            </div>
+            <div style="margin-top: 4px; color: #888; font-size: 13px;">
+                文件大小：<span id="updateFileSize">-</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 应用更新进度 -->
+    <div class="section" id="applySection" style="display: none;">
+        <div class="config-card">
+            <h3>🔄 正在应用更新...</h3>
+            <p style="color: #888;">更新包已下载，正在准备安装。应用将自动重启，请稍候...</p>
+            <div class="loading-spinner" style="margin: 20px auto;"></div>
+        </div>
+    </div>
+</div>

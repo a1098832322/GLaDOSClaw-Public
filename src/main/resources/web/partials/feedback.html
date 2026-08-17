@@ -1,0 +1,92 @@
+<div id="page-feedback" class="page">
+    <p class="page-desc">提交问题反馈或建议</p>
+
+    <!-- 服务器配置 -->
+    <div class="section">
+        <h2 class="section-title">反馈服务器</h2>
+        <div class="config-card">
+            <div class="config-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>反馈服务器地址</label>
+                        <input type="text" class="form-control" id="fbServerUrl"
+                               placeholder="http://your-server:port">
+                    </div>
+                    <div class="form-group" style="align-self:flex-end;">
+                        <button class="btn btn-primary" id="fbSaveUrlBtn">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">提交反馈</h2>
+        <div class="config-card">
+            <div class="config-form">
+                <div class="form-group">
+                    <label>问题标题 <span style="color:var(--error);">*</span></label>
+                    <input type="text" class="form-control" id="fbTitle" placeholder="简要描述问题" maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label>问题内容 <span style="color:var(--error);">*</span></label>
+                    <textarea class="form-control" id="fbContent" rows="6" placeholder="详细描述问题现象、复现步骤等"></textarea>
+                </div>
+                <div class="form-row" style="grid-template-columns:1fr 1fr 1fr;">
+                    <div class="form-group">
+                        <label>程序版本号</label>
+                        <input type="text" class="form-control" id="fbVersion" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>反馈人 <span style="color:var(--error);">*</span></label>
+                        <input type="text" class="form-control" id="fbReporter" placeholder="您的名字或昵称">
+                    </div>
+                    <div class="form-group">
+                        <label style="display:flex;align-items:center;justify-content:space-between;">
+                            <span>公开此反馈</span>
+                            <label class="toggle-label">
+                                <input type="checkbox" id="fbPublic" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </label>
+                        <span class="form-hint">关闭后仅管理员可见</span>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" id="fbSubmitBtn">提交反馈</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-header-with-action">
+            <h2 class="section-title">我的反馈</h2>
+            <button class="btn btn-secondary" onclick="app.loadMyFeedback()">🔄 刷新</button>
+        </div>
+        <div class="config-card" id="fbMyList">
+            <p style="color:var(--text-secondary);text-align:center;padding:20px;">提交反馈后可在此追踪回复</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-header-with-action">
+            <h2 class="section-title">公开反馈</h2>
+            <button class="btn btn-secondary" onclick="app.loadPublicFeedback()">🔄 刷新</button>
+        </div>
+        <div class="config-card" id="fbPublicList">
+            <p style="color:var(--text-secondary);text-align:center;padding:20px;">加载中...</p>
+        </div>
+    </div>
+</div>
+
+<!-- 反馈详情弹窗 -->
+<div class="modal" id="fbDetailModal">
+    <div class="modal-content" style="max-width:600px;">
+        <div class="modal-header">
+            <h3 id="fbDetailTitle">反馈详情</h3>
+            <button class="modal-close" onclick="document.getElementById('fbDetailModal').classList.remove('active')">&times;</button>
+        </div>
+        <div class="modal-body" id="fbDetailBody"></div>
+    </div>
+</div>

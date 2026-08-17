@@ -1,0 +1,102 @@
+/* GLaDOS Web Console - Model Management Page Styles */
+
+/* ==================== 模型管理页面样式 ==================== */
+
+.section-header-with-action {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.section-header-with-action > div {
+    flex: 1;
+}
+
+.col-name {
+    min-width: 150px;
+}
+
+.col-provider {
+    min-width: 120px;
+}
+
+.col-model {
+    min-width: 150px;
+}
+
+.col-context {
+    min-width: 120px;
+    text-align: right;
+}
+
+.col-status {
+    min-width: 100px;
+    text-align: center;
+}
+
+.col-think {
+    width: 60px;
+    text-align: center;
+}
+
+.col-action {
+    min-width: 150px;
+    text-align: center;
+}
+
+.col-description {
+    min-width: 200px;
+    max-width: 300px;
+}
+
+.model-description-cell {
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.model-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.btn-sm {
+    padding: 4px 12px;
+    font-size: 13px;
+}
+
+.btn-edit {
+    background: var(--primary-light);
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+.btn-edit:hover {
+    background: var(--primary);
+    color: white;
+}
+
+.btn-delete {
+    background: transparent;
+    color: var(--error);
+    border: 1px solid var(--error);
+}
+
+.btn-delete:hover {
+    background: var(--error);
+    color: white;
+}
+
+/* 思考支持标记 */
+.badge-thinking {
+    background: rgba(99, 102, 241, 0.1);
+    color: #6366f1;
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 500;
+}

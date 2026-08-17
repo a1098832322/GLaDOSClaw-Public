@@ -1,0 +1,103 @@
+                <!-- Skill Marketplace 页面 -->
+                <div id="page-skill-marketplace" class="page">
+                    <div class="page-desc-row">
+                        <p class="page-desc">浏览和安装社区技能</p>
+                        <div class="search-container">
+                            <button class="btn btn-icon btn-search-toggle" id="marketplaceSearchToggle" title="搜索技能">
+                                <span>🔍</span>
+                            </button>
+                            <div class="search-box-expandable" id="marketplaceSearchBox">
+                                <div class="search-box">
+                                    <span class="search-icon"></span>
+                                    <input type="text" class="form-control search-input" id="skillSearchInput" placeholder="按 enter 键搜索">
+                                    <button class="btn btn-icon btn-search-clear" id="skillSearchClearBtn" title="清空搜索">
+                                        <span>✕</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 市场配置 -->
+                    <div class="config-card">
+                        <div class="config-card-header">
+                            <h3>市场配置</h3>
+                        </div>
+                        <div class="config-form">
+                            <div class="form-row">
+                                <div class="form-group" style="flex: 1;">
+                                    <label>市场 URL</label>
+                                    <input type="text" class="form-control" id="marketplaceUrl" placeholder="https://example.com/skills/registry.json">
+                                </div>
+                                <div class="form-group form-group-btn" style="display: flex; align-items: flex-end; gap: 8px;">
+                                    <button class="btn btn-primary" id="saveMarketplaceUrlBtn" style="height: 40px;">保存</button>
+                                    <button class="btn btn-secondary" id="refreshMarketplaceBtn" style="height: 40px;">刷新</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 技能网格 -->
+                    <div class="card-grid skill-market-grid" id="skillMarketGrid">
+                        <p class="empty-state">正在加载技能市场...</p>
+                    </div>
+                    
+                    <!-- 分页 -->
+                    <div class="pagination-container">
+                        <div class="pagination-left">共 <span id="totalMarketSkills">0</span> 个技能</div>
+                        <div class="pagination-right">
+                            <select id="marketplacePageSize" class="page-size-select">
+                                <option value="10">10 条/页</option>
+                                <option value="20">20 条/页</option>
+                                <option value="50">50 条/页</option>
+                            </select>
+                            <button class="btn-page" id="prevMarketPage">◀</button>
+                            <span class="page-number" id="currentMarketPage">1</span>
+                            <span class="page-total">/ <span id="totalMarketPages">1</span></span>
+                            <button class="btn-page" id="nextMarketPage">▶</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Collaboration 页面 -->
+                <div id="page-collaboration" class="page">
+                    <p class="page-desc">创建和管理多 Agent 协同任务</p>
+                    
+                    <!-- 新建协同任务按钮 -->
+                    <div class="cron-toolbar">
+                        <button class="btn btn-primary" id="refreshCollabBtn" title="刷新任务列表">
+                            <span>↻</span> 刷新
+                        </button>
+                    </div>
+                    
+                    <!-- 协同任务列表 -->
+                    <div class="sessions-table-container">
+                        <table class="sessions-table">
+                            <thead>
+                                <tr>
+                                    <th class="col-id">ID</th>
+                                    <th class="col-name">任务目标</th>
+                                    <th class="col-mode">协同模式</th>
+                                    <th class="col-status">状态</th>
+                                    <th class="col-date">创建时间</th>
+                                    <th class="col-action">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="collabTableBody">
+                                <tr>
+                                    <td colspan="6" class="empty-state">暂无协同任务</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- 分页 -->
+                    <div class="pagination-container">
+                        <div class="pagination-left">共 <span id="totalCollabs">0</span> 条</div>
+                        <div class="pagination-right">
+                            <button class="btn-page" id="prevCollabPage">◀</button>
+                            <span class="page-number" id="currentCollabPage">1</span>
+                            <button class="btn-page" id="nextCollabPage">▶</button>
+                        </div>
+                    </div>
+                </div>

@@ -1,0 +1,499 @@
+package com.zl.ai.gladosclaw.cli;
+
+import com.zl.ai.gladosclaw.agent.AgentRuntime;
+import com.zl.ai.gladosclaw.bus.MessageBus;
+import com.zl.ai.gladosclaw.channels.ChannelManager;
+import com.zl.ai.gladosclaw.channels.WebhookServer;
+import com.zl.ai.gladosclaw.config.Config;
+import com.zl.ai.gladosclaw.cron.CronService;
+import com.zl.ai.gladosclaw.heartbeat.HeartbeatService;
+import com.zl.ai.gladosclaw.tools.CronTool;
+import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.session.SessionManager;
+import com.zl.ai.gladosclaw.skills.SkillsLoader;
+import com.zl.ai.gladosclaw.update.UpdateService;
+import com.zl.ai.gladosclaw.voice.AliyunTranscriber;
+import com.zl.ai.gladosclaw.voice.Transcriber;
+import com.zl.ai.gladosclaw.web.WebConsoleServer;
+
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 网关服务启动器，负责编排和管理所有服务的生命周期。
+ * <p>
+ * 核心职责：
+ * - 初始化和启动所有服务组件（通道、定时任务、心跳、Web 控制台等）
+ * - 管理服务的生命周期（启动、运行、停止）
+ * - 提供优雅的关闭机制
+ * - 协调各组件之间的依赖关系
+ * <p>
+ * 服务启动顺序：
+ * 1. 通道管理器和语音转写器
+ * 2. 定时任务服务
+ * 3. 心跳服务
+ * 4. Webhook 服务器
+ * 5. Web Console 服务器
+ * 6. Agent 主循环
+ */
+public class GatewayBootstrap {
+
+    private static final GladosClawLogger logger = GladosClawLogger.getLogger("gateway");
+
+    private static final int HEARTBEAT_INTERVAL_SECONDS = 1800;  // 心跳间隔（30分钟）
+    private static final String HEARTBEAT_SESSION_KEY = "heartbeat:default";
+    private static final String DISPLAY_HOST_REPLACEMENT = "127.0.0.1";  // 显示地址替换
+
+    // 配置和核心组件
+    private final Config config;           // 配置对象
+    private final AgentRuntime agentRuntime;     // Agent 主循环
+    private final MessageBus bus;          // 消息总线
+    private final String workspace;        // 工作空间路径
+
+    // 服务组件
+    private ChannelManager channelManager;         // 通道管理器
+    private CronService cronService;               // 定时任务服务
+    private HeartbeatService heartbeatService;     // 心跳服务
+    private WebhookServer webhookServer;           // Webhook 服务器
+    private WebConsoleServer webConsoleServer;     // Web 控制台服务器
+    private SessionManager sessionManager;         // 会话管理器
+    private SkillsLoader skillsLoader;             // 技能加载器
+    private UpdateService updateService;           // 在线更新服务
+    private Thread agentThread;                    // Agent 线程
+
+    // 生命周期管理
+    private final CountDownLatch shutdownLatch = new CountDownLatch(1);  // 关闭信号量
+    private boolean started = false;  // 启动状态标识
+
+    /**
+     * 构造网关启动器。
+     *
+     * @param config       配置对象
+     * @param agentRuntime Agent 主循环
+     * @param bus          消息总线
+     */
+    public GatewayBootstrap(Config config, AgentRuntime agentRuntime, MessageBus bus) {
+        this.config = config;
+        this.agentRuntime = agentRuntime;
+        this.bus = bus;
+        this.workspace = config.getWorkspacePath();
+    }
+
+    /**
+     * 初始化所有服务组件。
+     * <p>
+     * 按依赖顺序初始化各个服务，但不启动它们。
+     *
+     * @return 当前实例（支持链式调用）
+     */
+    public GatewayBootstrap initialize() {
+        logger.info("Initializing gateway services");
+
+        // 1. 初始化通道管理器
+        channelManager = new ChannelManager(config, bus);
+
+        // 将通道管理器注入 AgentRuntime，使其能感知各通道的能力（如流式输出）
+        agentRuntime.setChannelManager(channelManager);
+
+        // 2. 初始化语音转写器
+        initializeTranscriber();
+
+        // 3. 初始化定时任务服务
+        String cronStorePath = Paths.get(workspace, "cron", "jobs.json").toString();
+        cronService = new CronService(cronStorePath);
+
+        // 设置任务处理器：通过 CronTool 执行定时任务
+        CronTool cronTool = new CronTool(cronService, (content, sessionKey, channel, chatId) ->
+                agentRuntime.processDirectWithChannel(content, sessionKey, channel, chatId), bus);
+        cronService.setOnJob(job -> cronTool.executeJob(job));
+
+        // 4. 初始化心跳服务
+        initializeHeartbeat();
+
+        // 5. 初始化 Session 和 Skills
+        // 复用 AgentRuntime 内部的 SessionManager，确保 Web Console 与 Agent 共享同一内存状态，
+        // 避免 AgentRuntime 写入新会话后 WebConsoleServer 因持有独立实例而看不到新会话的问题。
+        sessionManager = agentRuntime.getSessionManager();
+        skillsLoader = new SkillsLoader(workspace, null, null);
+
+        // 6. 初始化 Webhook Server（传入通道配置用于签名校验）
+        webhookServer = new WebhookServer(
+                config.getGateway().getHost(),
+                config.getGateway().getPort(),
+                channelManager,
+                config.getChannels()
+        );
+
+        // 6.5 初始化在线更新服务
+        updateService = new UpdateService(config);
+
+        // 7. 初始化 Web Console Server
+        int webPort = calculateWebConsolePort();
+        webConsoleServer = new WebConsoleServer(
+                config.getGateway().getHost(),
+                webPort,
+                config,
+                agentRuntime,
+                sessionManager,
+                cronService,
+                skillsLoader,
+                channelManager,
+                updateService
+        );
+
+        // WebConsoleServer 创建后再注入 heartbeatService（此时 initializeHeartbeat 尚未调用，
+        // heartbeatService 为 null，在 start() 阶段会重新注入）
+        if (heartbeatService != null) {
+            webConsoleServer.setHeartbeatService(heartbeatService);
+        }
+
+        logger.info("Gateway services initialized");
+        return this;
+    }
+
+    /**
+     * 启动所有服务。
+     * <p>
+     * 按正确的顺序启动所有服务组件，确保依赖关系正确。
+     *
+     * @return 当前实例（支持链式调用）
+     * @throws IllegalStateException 如果网关已经启动
+     */
+    public GatewayBootstrap start() {
+        if (started) {
+            throw new IllegalStateException("Gateway already started");
+        }
+
+        logger.info("Starting gateway services");
+
+        // 1. 启动定时任务服务
+        startCronService();
+
+        // 2. 启动心跳服务
+        startHeartbeatService();
+
+        // 3. 启动所有通道
+        startChannels();
+
+        // 4. 启动 Webhook Server
+        startWebhookServer();
+
+        // 5. 启动 Web Console Server
+        startWebConsoleServer();
+
+        // 将心跳服务注入 Web Console，使配置修改能实时更新心跳间隔
+        if (heartbeatService != null) {
+            webConsoleServer.setHeartbeatService(heartbeatService);
+        }
+
+        // 6. 启动 Agent Loop
+        startAgentLoop();
+
+        // 8. 注册关闭钩子
+        registerShutdownHook();
+
+        started = true;
+        logger.info("Gateway started successfully");
+        return this;
+    }
+
+    /**
+     * 等待关闭信号。
+     * <p>
+     * 阻塞当前线程直到网关收到关闭信号。
+     *
+     * @throws InterruptedException 如果等待被中断
+     */
+    public void awaitShutdown() throws InterruptedException {
+        shutdownLatch.await();
+    }
+
+    /**
+     * 停止所有服务。
+     * <p>
+     * 按启动的相反顺序优雅地关闭所有服务组件。
+     */
+    public void stop() {
+        if (!started) {
+            return;
+        }
+
+        logger.info("Stopping gateway services");
+
+        // 1. 先停止入口层，不再接收新消息
+        stopService("Web Console", () -> webConsoleServer.stop(), webConsoleServer != null);
+        stopService("Webhook Server", () -> webhookServer.stop(), webhookServer != null);
+        stopService("Heartbeat", () -> heartbeatService.stop(), heartbeatService != null);
+        stopService("Cron", () -> cronService.stop(), cronService != null);
+
+        // 2. 停止 Agent，不再产生新的出站消息
+        stopService("Agent Loop", () -> agentRuntime.stop(), agentRuntime != null);
+
+        // 3. 等待出站队列排空后关闭总线（最多等待 5 秒），确保已生成的回复都能发出去
+        if (bus != null) {
+            try {
+                bus.drainAndClose(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                bus.close();
+            }
+        }
+
+        // 4. 最后停止通道（此时出站队列已排空，通道可以安全关闭）
+        stopService("Channels", () -> channelManager.stopAll(), channelManager != null);
+
+        shutdownLatch.countDown();
+        started = false;
+        logger.info("Gateway stopped");
+    }
+
+    /**
+     * 获取已启用的通道列表。
+     *
+     * @return 通道名称列表
+     */
+    public List<String> getEnabledChannels() {
+        return channelManager != null ? channelManager.getEnabledChannels() : new ArrayList<>();
+    }
+
+    /**
+     * 获取 Webhook 服务地址。
+     *
+     * @return 可访问的 Webhook URL
+     */
+    public String getWebhookUrl() {
+        String host = normalizeDisplayHost(config.getGateway().getHost());
+        return String.format("http://%s:%d", host, config.getGateway().getPort());
+    }
+
+    /**
+     * 获取 Web Console 服务地址。
+     *
+     * @return 可访问的 Web Console URL
+     */
+    public String getWebConsoleUrl() {
+        String host = normalizeDisplayHost(config.getGateway().getHost());
+        return String.format("http://%s:%d", host, calculateWebConsolePort());
+    }
+
+    // ==================== 私有辅助方法 ====================
+
+    /**
+     * 规范化显示主机名。
+     * <p>
+     * 将绑定地址 0.0.0.0 转换为可访问的 127.0.0.1。
+     *
+     * @param host 原始主机名
+     * @return 规范化后的主机名
+     */
+    private String normalizeDisplayHost(String host) {
+        return "0.0.0.0".equals(host) ? DISPLAY_HOST_REPLACEMENT : host;
+    }
+
+    /**
+     * 初始化语音转写器。
+     * <p>
+     * 优先使用阿里云 DashScope（国内）。
+     */
+    private void initializeTranscriber() {
+        Transcriber transcriber = null;
+
+        // 优先尝试使用阿里云 DashScope
+        if (config.getProviders() != null && config.getProviders().getDashscope() != null) {
+            String dashscopeApiKey = config.getProviders().getDashscope().getApiKey();
+            if (dashscopeApiKey != null && !dashscopeApiKey.isEmpty()) {
+                transcriber = new AliyunTranscriber(dashscopeApiKey);
+                logger.info("Using Aliyun DashScope for voice transcription");
+            }
+        }
+
+        // 将转写器附加到支持的通道
+        if (transcriber == null) {
+            logger.warn("Voice transcription disabled: DashScope API key not configured");
+        }
+    }
+
+    /**
+     * 初始化心跳服务。
+     * <p>
+     * 从配置读取心跳开关，创建心跳服务实例。
+     */
+    private void initializeHeartbeat() {
+        boolean heartbeatEnabled = config.getAgent() != null
+                && config.getAgent().isHeartbeatEnabled();
+
+        int intervalSeconds = config.getAgent().getHeartbeatIntervalMinutes() * 60;
+
+        heartbeatService = new HeartbeatService(
+                workspace,
+                prompt -> {
+                    try {
+                        // 在心跳周期中触发记忆进化（提炼、整合、衰减归档）
+                        triggerMemoryEvolution();
+
+                        return agentRuntime.processDirect(prompt, HEARTBEAT_SESSION_KEY);
+                    } catch (Exception e) {
+                        logger.error("Heartbeat processing error", Map.of("error", e.getMessage()));
+                        return null;
+                    }
+                },
+                intervalSeconds,
+                heartbeatEnabled
+        );
+    }
+
+    /**
+     * 获取心跳服务实例（供外部动态调整间隔）。
+     */
+    public HeartbeatService getHeartbeatService() {
+        return heartbeatService;
+    }
+
+    /**
+     * 触发进化周期。
+     * <p>
+     * 在心跳回调中异步执行，不阻塞心跳主流程。
+     * 进化过程包括：
+     * 1. 基于反馈的智能记忆进化
+     * 2. 常规记忆进化（提炼 → 整合 → 衰减归档）
+     * 3. Prompt 优化（如果启用）
+     * 4. 清理已结束会话的跟踪数据
+     */
+    private void triggerMemoryEvolution() {
+        if (!agentRuntime.isProviderConfigured()) {
+            return;
+        }
+
+        Thread evolutionThread = new Thread(() -> {
+            try {
+                // 调用完整的进化周期（包含反馈驱动的进化 + Prompt 优化）
+                agentRuntime.runEvolutionCycle();
+            } catch (Exception e) {
+                logger.error("Evolution cycle failed", Map.of("error", e.getMessage()));
+            }
+        }, "evolution-cycle");
+        evolutionThread.setDaemon(true);
+        evolutionThread.start();
+    }
+
+    /**
+     * 计算 Web Console 端口。
+     * <p>
+     * 默认使用网关端口 + 1，未来可从配置读取。
+     *
+     * @return Web Console 端口号
+     */
+    private int calculateWebConsolePort() {
+        return config.getGateway().getPort() + 1;
+    }
+
+    /**
+     * 启动定时任务服务。
+     */
+    private void startCronService() {
+        cronService.start();
+        logger.info("Cron service started");
+    }
+
+    /**
+     * 启动心跳服务。
+     */
+    private void startHeartbeatService() {
+        if (heartbeatService != null) {
+            try {
+                heartbeatService.start();
+                logger.info("Heartbeat service started");
+            } catch (Exception e) {
+                logger.warn("Heartbeat service not started: " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 启动所有通道。
+     */
+    private void startChannels() {
+        channelManager.startAll();
+        logger.info("Channel services started");
+    }
+
+    /**
+     * 启动 Webhook 服务器。
+     *
+     * @throws RuntimeException 如果启动失败
+     */
+    private void startWebhookServer() {
+        try {
+            webhookServer.start();
+            logger.info("Webhook server started at " + getWebhookUrl());
+        } catch (Exception e) {
+            logger.error("Failed to start webhook server: " + e.getMessage());
+            throw new RuntimeException("Failed to start webhook server", e);
+        }
+    }
+
+    /**
+     * 启动 Web Console 服务器。
+     *
+     * @throws RuntimeException 如果启动失败
+     */
+    private void startWebConsoleServer() {
+        try {
+            webConsoleServer.start();
+            logger.info("Web console started at " + getWebConsoleUrl());
+        } catch (Exception e) {
+            logger.error("Failed to start web console: " + e.getMessage());
+            throw new RuntimeException("Failed to start web console", e);
+        }
+    }
+
+    /**
+     * 启动 Agent Loop 线程。
+     */
+    private void startAgentLoop() {
+        agentThread = new Thread(() -> {
+            try {
+                agentRuntime.run();
+            } catch (Exception e) {
+                logger.error("Agent loop error", Map.of("error", e.getMessage()));
+            }
+        }, "agent-loop");
+        agentThread.setDaemon(true);
+        agentThread.start();
+        logger.info("Agent loop started");
+    }
+
+    /**
+     * 停止单个服务。
+     *
+     * @param serviceName 服务名称（用于日志）
+     * @param stopAction  停止操作
+     * @param shouldStop  是否需要停止
+     */
+    private void stopService(String serviceName, Runnable stopAction, boolean shouldStop) {
+        if (shouldStop) {
+            try {
+                stopAction.run();
+            } catch (Exception e) {
+                logger.warn("Failed to stop " + serviceName + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 注册关闭钩子。
+     * <p>
+     * 在 JVM 关闭时自动停止所有服务。
+     */
+    private void registerShutdownHook() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("\n正在关闭...");
+            stop();
+            System.out.println("✓ 网关已停止");
+        }));
+    }
+}

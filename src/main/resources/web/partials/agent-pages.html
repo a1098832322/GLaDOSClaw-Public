@@ -1,0 +1,197 @@
+                <!-- Workspace 页面 -->
+                <div id="page-workspace" class="page">
+                    <div class="workspace-header">
+                        <div class="workspace-path">
+                            <span class="workspace-label">Workspace:</span>
+                            <span class="workspace-path-value" id="workspacePath">/app/working</span>
+                        </div>
+                    </div>
+                    
+                    <div class="workspace-container">
+                        <!-- 左侧文件列表 -->
+                        <div class="workspace-sidebar">
+                            <div class="workspace-section">
+                                <div class="workspace-section-header">
+                                    <h3>核心文件</h3>
+                                    <button class="btn-refresh" id="refreshFilesBtn" title="刷新">
+                                        <span>↻</span>
+                                    </button>
+                                </div>
+                                <p class="workspace-section-desc">引导人格、身份和工具指南。</p>
+                                <div class="workspace-files" id="workspaceFiles">
+                                    <div class="empty-state">正在加载文件...</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 右侧编辑器 -->
+                        <div class="workspace-editor">
+                            <div class="editor-placeholder" id="editorPlaceholder">
+                                <span>选择文件进行编辑</span>
+                            </div>
+                            <div class="editor-container" id="editorContainer" style="display: none;">
+                                <div class="editor-header">
+                                    <span id="editorFileName">选择文件</span>
+                                    <button class="btn btn-primary btn-sm" id="saveFileBtn">保存</button>
+                                </div>
+                                <textarea class="editor-content" id="editorContent" placeholder="选择文件进行编辑..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Skills 页面 -->
+                <div id="page-skills" class="page">
+                    <p class="page-desc">查看和管理智能体技能</p>
+                    <div class="sessions-toolbar" style="margin-bottom:12px;">
+                        <input type="text" class="form-control filter-input" id="skillsSearchInput"
+                               placeholder="🔍 搜索已安装技能..." style="max-width:400px;"
+                               oninput="app.filterSkills()">
+                    </div>
+                    <div class="card-grid" id="skillsGrid">
+                        <p class="empty-state">正在加载技能...</p>
+                    </div>
+                    
+                    <!-- 分页 -->
+                    <div class="pagination-container">
+                        <div class="pagination-left">共 <span id="totalSkills">0</span> 个技能</div>
+                        <div class="pagination-right">
+                            <select id="skillsPageSize" class="page-size-select">
+                                <option value="10">10 条/页</option>
+                                <option value="20">20 条/页</option>
+                                <option value="50">50 条/页</option>
+                            </select>
+                            <button class="btn-page" id="prevSkillsPage">◀</button>
+                            <span class="page-number" id="currentSkillsPage">1</span>
+                            <span class="page-total">/ <span id="totalSkillsPages">1</span></span>
+                            <button class="btn-page" id="nextSkillsPage">▶</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- MCP 页面 -->
+                <div id="page-mcp" class="page">
+                    <p class="page-desc">配置和管理 MCP（模型上下文协议）服务器</p>
+                    
+                    <div class="mcp-toolbar">
+                        <div class="mcp-toggle">
+                            <label class="toggle-label">
+                                <span>MCP 已启用</span>
+                                <input type="checkbox" id="mcpEnabledToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" id="addMcpServerBtn">+ 添加服务器</button>
+                    </div>
+                    
+                    <div class="card-grid" id="mcpServersGrid">
+                        <p class="empty-state">未配置 MCP 服务器</p>
+                    </div>
+                </div>
+
+                <!-- 智能体管理页面 -->
+                <div id="page-agents" class="page">
+                    <p class="page-desc">创建和管理持久化 AI 智能体，每个智能体拥有独立的工作空间和配置</p>
+                    <div class="sessions-toolbar" style="margin-bottom:12px;">
+                        <input type="text" class="form-control filter-input" id="agentsSearchInput"
+                               placeholder="🔍 搜索智能体名称或描述..." style="max-width:400px;"
+                               oninput="app.filterAgents()">
+                        <span class="agent-count" id="agentCount" style="margin-left:12px;color:var(--text-secondary);font-size:13px;"></span>
+                    </div>
+                    <div class="agent-toolbar">
+                        <button class="btn btn-primary" id="createAgentBtn">+ 创建智能体</button>
+                        <button class="btn btn-secondary" id="refreshAgentsBtn">↻ 刷新</button>
+                    </div>
+                    <div class="card-grid" id="agentsGrid">
+                        <p class="empty-state">暂无智能体，点击"创建智能体"开始</p>
+                    </div>
+                    <!-- 分页 -->
+                    <div class="pagination-container">
+                        <div class="pagination-left">共 <span id="totalAgents">0</span> 个智能体</div>
+                        <div class="pagination-right">
+                            <select id="agentsPageSize" class="page-size-select">
+                                <option value="10">10 条/页</option>
+                                <option value="20">20 条/页</option>
+                                <option value="50">50 条/页</option>
+                            </select>
+                            <button class="btn-page" id="prevAgentsPage">◀</button>
+                            <span class="page-number" id="currentAgentsPage">1</span>
+                            <span class="page-total">/ <span id="totalAgentsPages">1</span></span>
+                            <button class="btn-page" id="nextAgentsPage">▶</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 团队管理页面：左侧团队列表 + 右侧群聊面板 -->
+                <div id="page-teams" class="page page-teams">
+                    <div class="team-layout" id="teamLayout">
+                        <!-- 左侧：团队列表 -->
+                        <div class="team-sidebar" id="teamSidebar">
+                            <div class="team-sidebar-header">
+                                <span style="font-weight:600;">👥 我的团队</span>
+                                <button class="btn btn-primary btn-sm" id="createTeamBtn">+ 创建</button>
+                            </div>
+                            <div class="team-list" id="teamList">
+                                <p class="empty-state" style="padding:20px;">暂无团队，点击"+ 创建"开始</p>
+                            </div>
+                        </div>
+                        <!-- 侧栏折叠分隔条 -->
+                        <div class="sidebar-toggle" id="sidebarToggle" onclick="app.toggleTeamSidebar()" title="折叠/展开团队列表">
+                            <span class="sidebar-toggle-arrow">◀</span>
+                        </div>
+                        <!-- 右侧：群聊面板 -->
+                        <div class="team-chat-panel" id="teamChatPanel">
+                            <div class="team-chat-placeholder" id="teamChatPlaceholder">
+                                <div style="text-align:center;padding:60px 20px;color:var(--text-secondary);">
+                                    <div style="font-size:48px;margin-bottom:16px;">👥</div>
+                                    <p style="font-size:16px;font-weight:500;margin:0;">选择一个团队开始群聊</p>
+                                    <p style="font-size:13px;margin:8px 0 0;">在左侧选择团队，查看智能体间的实时对话</p>
+                                </div>
+                            </div>
+                            <div class="team-chat-active" id="teamChatActive" style="display:none;">
+                                <div class="team-chat-header" id="teamChatHeader">
+                                    <span id="teamChatTitle" style="font-weight:600;"></span>
+                                    <span id="teamChatStatus" style="font-size:12px;color:var(--success);">● 实时</span>
+                                    <span style="flex:1;"></span>
+                                    <button class="btn btn-sm btn-secondary" id="teamMembersBtn" title="群成员" style="display:none;">👥 成员</button>
+                                    <button class="btn btn-sm btn-secondary" id="teamTasksBtn" title="团队任务看板" style="display:none;">📋 任务</button>
+                                    <button class="btn btn-sm btn-secondary" id="teamWorkspaceBtn" title="打开团队共享产出目录" style="display:none;">📁 团队产出</button>
+                                    <button class="btn btn-sm btn-secondary" id="teamRateBtn" title="对团队整体和队长表现进行评分" style="display:none;">⭐ 评分</button>
+                                    <span style="border-left:1px solid var(--border);margin:0 6px;height:20px;display:none;" id="teamToolSep"></span>
+                                    <button class="btn btn-sm btn-warning" id="teamCompressBtn" title="压缩所有成员的上下文" style="display:none;">🗜️ 压缩上下文</button>
+                                </div>
+                                <div class="team-chat-body">
+                                    <div class="team-chat-messages" id="teamChatMessages">
+                                        <p class="empty-state">暂无消息</p>
+                                    </div>
+                                    <!-- 群成员侧边栏 -->
+                                    <div class="team-member-panel" id="teamMemberPanel" style="display:none;">
+                                        <div class="team-member-panel-header">
+                                            <span style="font-weight:600;">群成员</span>
+                                            <button class="btn-icon" onclick="document.getElementById('teamMemberPanel').style.display='none'" title="关闭">✕</button>
+                                        </div>
+                                        <div class="team-member-panel-list" id="teamMemberList">
+                                        </div>
+                                    </div>
+                                    <!-- 任务看板侧边栏 -->
+                                    <div class="team-member-panel" id="teamTaskPanel" style="display:none;">
+                                        <div class="team-member-panel-header">
+                                            <span style="font-weight:600;">📋 任务看板</span>
+                                            <button class="btn-icon" onclick="document.getElementById('teamTaskPanel').style.display='none'" title="关闭">✕</button>
+                                        </div>
+                                        <div class="team-member-panel-list" id="teamTaskList" style="padding:8px;">
+                                            <p style="font-size:12px;color:var(--text-secondary);">正在加载...</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="team-file-preview" id="teamFilePreview" style="display:none;"></div>
+                                <div class="team-chat-input-area">
+                                    <button class="btn btn-secondary btn-sm" id="teamUploadBtn" title="上传文件（图片/文档）" style="height:38px;">📎</button>
+                                    <input type="file" id="teamFileInput" accept="image/*,.txt,.json,.docx,.xlsx,.pdf" multiple style="display:none;">
+                                    <textarea id="teamChatInput" placeholder="输入消息... 支持 @agent @所有人" rows="2"></textarea>
+                                    <button class="btn btn-primary" id="teamChatSendBtn">发送</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>

@@ -1,0 +1,471 @@
+/* GLaDOS Web Console - Sessions Page Styles */
+
+/* Session Type Badges */
+.badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.type-user {
+    background: rgba(99, 102, 241, 0.15);
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+body.dark-theme .type-user {
+    background: rgba(99, 102, 241, 0.2);
+    color: #818cf8;
+    border-color: #6366f1;
+}
+
+.type-heartbeat {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    border: 1px solid #f59e0b;
+}
+
+body.dark-theme .type-heartbeat {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+    border-color: #f59e0b;
+}
+
+.type-cron {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid #10b981;
+}
+
+body.dark-theme .type-cron {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+    border-color: #10b981;
+}
+
+/* Sessions */
+.sessions-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.filter-group {
+    display: flex;
+    gap: 12px;
+    flex: 1;
+    max-width: 600px;
+}
+
+.filter-input {
+    flex: 1;
+    min-width: 200px;
+}
+
+.pagination-info {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+/* Sessions Table */
+.sessions-table-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.sessions-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sessions-table thead {
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.sessions-table th {
+    padding: 14px 16px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+}
+
+/* 复选框列特殊处理 */
+.col-checkbox th,
+.col-checkbox td {
+    text-align: center;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.col-checkbox {
+    width: 40px;
+    min-width: 40px;
+}
+
+.sessions-table tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.2s;
+}
+
+.sessions-table tbody tr:last-child {
+    border-bottom: none;
+}
+
+.sessions-table tbody tr:hover {
+    background: var(--bg);
+}
+
+.sessions-table td {
+    padding: 14px 16px;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.sessions-table td.empty-state {
+    text-align: center;
+    padding: 40px;
+    color: var(--text-secondary);
+}
+
+.col-id {
+    width: 14%;
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.col-name {
+    width: 14%;
+}
+
+.col-session-id {
+    width: 14%;
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.col-user-id {
+    width: 10%;
+}
+
+th.col-user-id,
+th.col-message-count,
+th.col-action {
+    text-align: center;
+}
+
+.col-message-count {
+    width: 8%;
+    text-align: center;
+}
+
+.col-action {
+    width: 30%;
+    min-width: 210px;
+    white-space: nowrap;
+}
+
+/* 💬 对话跳转按钮 — 区别于查看/删除 */
+.btn-chat {
+    background: rgba(99, 102, 241, 0.1);
+    color: #6366f1;
+    border: 1px solid #6366f1;
+    padding: 4px 12px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-chat:hover {
+    background: #6366f1;
+    color: #fff;
+}
+
+body.dark-theme .btn-chat {
+    background: rgba(0, 255, 65, 0.1);
+    color: #00ff41;
+    border-color: #00ff41;
+}
+
+body.dark-theme .btn-chat:hover {
+    background: #00ff41;
+    color: #1a1a1a;
+}
+
+.action-buttons {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.btn-edit {
+    background: var(--primary-light);
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    padding: 4px 12px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-edit:hover {
+    background: var(--primary);
+    color: white;
+}
+
+.btn-delete {
+    background: transparent;
+    color: var(--error);
+    border: 1px solid var(--error);
+    padding: 4px 12px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-delete:hover {
+    background: var(--error);
+    color: white;
+}
+
+body.dark-theme .btn-edit {
+    background: rgba(0, 255, 65, 0.15);
+    color: #00ff41;
+    border-color: #00ff41;
+}
+
+body.dark-theme .btn-edit:hover {
+    background: #00ff41;
+    color: #1a1a1a;
+}
+
+body.dark-theme .btn-delete {
+    background: transparent;
+    color: #ff4444;
+    border-color: #ff4444;
+}
+
+body.dark-theme .btn-delete:hover {
+    background: #ff4444;
+    color: white;
+}
+
+/* Pagination */
+.pagination-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding: 0 4px;
+}
+
+.pagination-left {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.pagination-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.page-size-select {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    min-width: 80px;
+}
+
+.page-size-select:hover {
+    border-color: var(--primary);
+}
+
+.page-size-select:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
+}
+
+.btn-page {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    transition: all 0.2s;
+}
+
+.btn-page:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: var(--primary);
+}
+
+.btn-page:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+body.dark-theme .btn-page {
+    background: #2a2a2a;
+    border-color: #00ff41;
+    color: #00ff41;
+}
+
+body.dark-theme .btn-page:hover:not(:disabled) {
+    background: #00ff41;
+    color: #1a1a1a;
+}
+
+body.dark-theme .page-number {
+    background: rgba(0, 255, 65, 0.2);
+    color: #00ff41;
+    border: 1px solid #00ff41;
+}
+
+.page-number {
+    background: var(--primary-light);
+    color: var(--primary);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 14px;
+    min-width: 40px;
+    text-align: center;
+}
+
+/* Old Sessions Styles (deprecated) */
+.sessions-container {
+    display: flex;
+    gap: 24px;
+    height: calc(100vh - 200px);
+}
+
+.sessions-list {
+    width: 300px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow-y: auto;
+}
+
+.session-item {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.session-item:hover {
+    background: var(--bg);
+}
+
+.session-item.active {
+    background: var(--primary-light);
+}
+
+.session-key {
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.session-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.session-detail {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.empty-state {
+    text-align: center;
+    color: var(--text-secondary);
+    padding: 40px;
+}
+
+/* Batch Actions */
+.batch-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+#selectedCount {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.batch-actions .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    background: transparent;
+    color: var(--error);
+    border: 1px solid var(--error);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.batch-actions .btn-danger .btn-icon {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+}
+
+.batch-actions .btn-danger:hover .btn-icon {
+    stroke: currentColor;
+}
+
+.batch-actions .btn-danger:hover {
+    background: var(--error) !important;
+    color: white !important;
+}
+
+body.dark-theme .batch-actions .btn-danger {
+    color: var(--error);
+    border-color: var(--error);
+}
+
+body.dark-theme .batch-actions .btn-danger:hover {
+    background: var(--error);
+    color: #1a1a1a;
+}

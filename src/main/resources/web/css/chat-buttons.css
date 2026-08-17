@@ -1,0 +1,129 @@
+/* GLaDOS Web Console - Chat Message Buttons */
+
+/* 消息复制按钮 - 统一用户和 AI 回复的样式 */
+.message-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--primary);
+    background: transparent;
+    border: 1px solid var(--primary);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    opacity: 0.9;
+}
+
+.message-copy-btn:hover {
+    opacity: 1;
+    background: var(--primary-light);
+}
+
+.message-copy-btn.copied {
+    color: #10b981 !important;
+    border-color: #10b981 !important;
+    background: rgba(16, 185, 129, 0.1) !important;
+    opacity: 1 !important;
+}
+
+body.dark-theme .message-copy-btn {
+    color: #00ff41;
+    border-color: #00ff41;
+    opacity: 0.9;
+}
+
+body.dark-theme .message-copy-btn:hover {
+    color: #00ff41;
+    border-color: #00ff41;
+    background: rgba(0, 255, 65, 0.1);
+    box-shadow: 0 0 8px rgba(0, 255, 65, 0.3);
+}
+
+body.dark-theme .message-copy-btn.copied {
+    color: #10b981;
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.15);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.3);
+}
+
+/* 重试按钮 */
+.message-retry-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    margin-left: 8px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--primary);
+    background: transparent;
+    border: 1px solid var(--primary);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    opacity: 0.9;
+}
+
+.message-retry-btn:hover {
+    opacity: 1;
+    background: var(--primary-light);
+}
+
+body.dark-theme .message-retry-btn {
+    color: #00ff41;
+    border-color: #00ff41;
+}
+
+body.dark-theme .message-retry-btn:hover {
+    background: rgba(0, 255, 65, 0.1);
+    box-shadow: 0 0 8px rgba(0, 255, 65, 0.3);
+}
+
+/* 代码块复制按钮 */
+.code-copy-btn {
+    position: absolute !important;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    opacity: 0.7;
+    z-index: 10;
+}
+
+.code-copy-btn:hover {
+    opacity: 1;
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+
+.code-copy-btn.copied {
+    color: #10b981;
+    border-color: #10b981;
+    opacity: 1;
+}
+
+body.dark-theme .code-copy-btn {
+    background: #0a0a0a;
+    border-color: #00ff41;
+    color: rgba(0, 255, 65, 0.7);
+}
+
+body.dark-theme .code-copy-btn:hover {
+    color: #00ff41;
+    background: rgba(0, 255, 65, 0.1);
+}
+
+body.dark-theme .code-copy-btn.copied {
+    color: #10b981;
+    border-color: #10b981;
+}

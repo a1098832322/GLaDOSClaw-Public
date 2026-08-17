@@ -1,0 +1,277 @@
+package com.zl.ai.gladosclaw.channels;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.zl.ai.gladosclaw.config.ChannelsConfig;
+import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
+import java.util.Map;
+import java.util.concurrent.Executors;
+
+/**
+ * HTTP Webhook Server - 接收钉钉、飞书、QQ 等平台的 Webhook 回调
+ *
+ * 提供以下端点：
+ * - POST /webhook/dingtalk  → 钉钉消息回调
+ * - POST /webhook/feishu    → 飞书消息回调
+ * - POST /webhook/qq        → QQ 消息回调
+ * - GET  /health            → 健康检查
+ *
+ * 使用 JDK 内置的 com.sun.net.httpserver.HttpServer，无需额外依赖。
+ * 通过 GatewayConfig 中的 host 和 port 配置监听地址。
+ */
+public class WebhookServer {
+
+    private static final GladosClawLogger logger = GladosClawLogger.getLogger("webhook");
+    private static final String CONTENT_TYPE_JSON = "application/json; charset=utf-8";
+    private static final int THREAD_POOL_SIZE = 4;
+    private static final int MAX_REQUEST_BODY_SIZE = 1024 * 1024; // 请求体最大 1MB
+
+    private final String host;
+    private final int port;
+    private final ChannelManager channelManager;
+    private final ChannelsConfig channelsConfig;
+    private HttpServer httpServer;
+
+    /**
+     * 创建 Webhook Server
+     *
+     * @param host           监听地址
+     * @param port           监听端口
+     * @param channelManager 通道管理器，用于获取各通道实例
+     */
+    public WebhookServer(String host, int port, ChannelManager channelManager) {
+        this(host, port, channelManager, null);
+    }
+    
+    /**
+     * 创建 Webhook Server（带通道配置，用于签名校验）
+     *
+     * @param host           监听地址
+     * @param port           监听端口
+     * @param channelManager 通道管理器
+     * @param channelsConfig 通道配置（用于获取签名密钥）
+     */
+    public WebhookServer(String host, int port, ChannelManager channelManager, ChannelsConfig channelsConfig) {
+        this.host = host;
+        this.port = port;
+        this.channelManager = channelManager;
+        this.channelsConfig = channelsConfig;
+    }
+
+    /**
+     * 启动 Webhook Server
+     */
+    public void start() throws IOException {
+        httpServer = HttpServer.create(new InetSocketAddress(host, port), 0);
+        httpServer.setExecutor(Executors.newFixedThreadPool(THREAD_POOL_SIZE));
+
+        httpServer.createContext("/webhook/dingtalk", this::handleDingTalk);
+        httpServer.createContext("/health", this::handleHealth);
+
+        httpServer.start();
+        logger.info("Webhook Server 已启动", Map.of("host", host, "port", port));
+    }
+
+    /**
+     * 停止 Webhook Server
+     */
+    public void stop() {
+        if (httpServer != null) {
+            httpServer.stop(2);
+            logger.info("Webhook Server 已停止");
+        }
+    }
+
+    /**
+     * 处理钉钉 Webhook 回调
+     */
+    private void handleDingTalk(HttpExchange exchange) throws IOException {
+        if (!requirePost(exchange)) {
+            return;
+        }
+
+        // 钉钉签名校验：如果配置了 clientSecret，则验证请求签名
+        if (channelsConfig != null && channelsConfig.getDingtalk() != null) {
+            String clientSecret = channelsConfig.getDingtalk().getClientSecret();
+            if (clientSecret != null && !clientSecret.isEmpty()) {
+                String timestamp = exchange.getRequestHeaders().getFirst("timestamp");
+                String sign = exchange.getRequestHeaders().getFirst("sign");
+                if (!verifyDingTalkSignature(timestamp, sign, clientSecret)) {
+                    logger.warn("钉钉 Webhook 签名校验失败");
+                    sendResponse(exchange, 403, "{\"errcode\":403,\"errmsg\":\"签名校验失败\"}");
+                    return;
+                }
+            }
+        }
+
+        String requestBody = readRequestBodyLimited(exchange);
+        logger.debug("收到钉钉 Webhook 回调", Map.of("body_length", requestBody.length()));
+
+        String responseBody;
+        int statusCode = 200;
+
+        try {
+            Channel channel = channelManager.getChannel("dingtalk").orElse(null);
+            if (channel instanceof DingTalkChannel dingTalkChannel) {
+                responseBody = dingTalkChannel.handleIncomingMessage(requestBody);
+            } else {
+                statusCode = 503;
+                responseBody = "{\"errcode\":503,\"errmsg\":\"钉钉通道未启用\"}";
+                logger.warn("收到钉钉 Webhook 但通道未启用");
+            }
+        } catch (Exception e) {
+            statusCode = 500;
+            responseBody = "{\"errcode\":500,\"errmsg\":\"内部错误\"}";
+            logger.error("处理钉钉 Webhook 出错", Map.of("error", e.getMessage()));
+        }
+
+        sendResponse(exchange, statusCode, responseBody);
+    }
+
+    /**
+     * 健康检查端点
+     */
+    private void handleHealth(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            sendResponse(exchange, 405, "{\"error\":\"Method Not Allowed\"}");
+            return;
+        }
+
+        String responseBody = "{\"status\":\"ok\",\"service\":\"gladosclaw-webhook\"}";
+        sendResponse(exchange, 200, responseBody);
+    }
+
+    /**
+     * 校验请求方法为 POST，非 POST 返回 405
+     *
+     * @return true 表示是 POST 请求，可以继续处理
+     */
+    private boolean requirePost(HttpExchange exchange) throws IOException {
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            sendResponse(exchange, 405, "{\"error\":\"Method Not Allowed\"}");
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 读取请求体（带大小限制，最大 1MB）
+     */
+    private String readRequestBodyLimited(HttpExchange exchange) throws IOException {
+        try (InputStream is = exchange.getRequestBody()) {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int totalRead = 0;
+            int bytesRead;
+            while ((bytesRead = is.read(chunk)) != -1) {
+                totalRead += bytesRead;
+                if (totalRead > MAX_REQUEST_BODY_SIZE) {
+                    throw new IOException("Request body too large (max " + MAX_REQUEST_BODY_SIZE + " bytes)");
+                }
+                buffer.write(chunk, 0, bytesRead);
+            }
+            return buffer.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * 发送 JSON 响应
+     */
+    private void sendResponse(HttpExchange exchange, int statusCode, String body) throws IOException {
+        byte[] responseBytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", CONTENT_TYPE_JSON);
+        exchange.sendResponseHeaders(statusCode, responseBytes.length);
+        try (OutputStream outputStream = exchange.getResponseBody()) {
+            outputStream.write(responseBytes);
+        }
+    }
+    
+    // ==================== 签名校验方法 ====================
+    
+    /**
+     * 验证钉钉 Webhook 请求签名。
+     * 
+     * 算法：HMAC-SHA256(clientSecret, timestamp + "\n" + clientSecret)，然后 Base64 编码。
+     * 
+     * @param timestamp 请求头中的 timestamp
+     * @param sign      请求头中的 sign
+     * @param secret    钉钉 clientSecret
+     * @return true 表示签名有效
+     */
+    private boolean verifyDingTalkSignature(String timestamp, String sign, String secret) {
+        if (timestamp == null || sign == null) {
+            return false;
+        }
+        
+        try {
+            // 检查时间戳是否在 1 小时内
+            long ts = Long.parseLong(timestamp);
+            long diff = Math.abs(System.currentTimeMillis() - ts);
+            if (diff > 3600_000) {
+                logger.warn("钉钉签名时间戳过期", Map.of("diff_ms", diff));
+                return false;
+            }
+            
+            String stringToSign = timestamp + "\n" + secret;
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] signData = mac.doFinal(stringToSign.getBytes(StandardCharsets.UTF_8));
+            String expectedSign = Base64.getEncoder().encodeToString(signData);
+            
+            return expectedSign.equals(sign);
+        } catch (Exception e) {
+            logger.error("钉钉签名校验异常", Map.of("error", e.getMessage()));
+            return false;
+        }
+    }
+    
+    /**
+     * 验证飞书 Webhook 请求签名。
+     * 
+     * 算法：SHA256(timestamp + nonce + encryptKey + body)
+     * 
+     * @param timestamp  请求头 X-Lark-Request-Timestamp
+     * @param nonce      请求头 X-Lark-Request-Nonce
+     * @param encryptKey 飞书 encryptKey
+     * @param body       请求体
+     * @param signature  请求头 X-Lark-Signature
+     * @return true 表示签名有效
+     */
+    private boolean verifyFeishuSignature(String timestamp, String nonce, String encryptKey, 
+                                          String body, String signature) {
+        if (timestamp == null || nonce == null || signature == null) {
+            return false;
+        }
+        
+        try {
+            String content = timestamp + nonce + encryptKey + body;
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(content.getBytes(StandardCharsets.UTF_8));
+            
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) {
+                    hexString.append('0');
+                }
+                hexString.append(hex);
+            }
+            
+            return hexString.toString().equals(signature);
+        } catch (Exception e) {
+            logger.error("飞书签名校验异常", Map.of("error", e.getMessage()));
+            return false;
+        }
+    }
+}

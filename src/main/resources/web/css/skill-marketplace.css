@@ -1,0 +1,277 @@
+/* GLaDOS Web Console - Skill Marketplace Styles */
+
+/* ==================== Skill Marketplace ==================== */
+
+.search-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-search-toggle {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    z-index: 2;
+    color: var(--text);
+    flex-shrink: 0;
+}
+
+.btn-search-toggle:hover {
+    background: var(--bg);
+    border-color: var(--primary);
+    transform: scale(1.05);
+}
+
+.btn-search-toggle.active {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+body.dark-theme .btn-search-toggle {
+    background: #2a2a2a;
+    border-color: #00ff41;
+    color: #00ff41;
+}
+
+body.dark-theme .btn-search-toggle:hover {
+    background: #00ff41;
+    color: #1a1a1a;
+}
+
+body.dark-theme .btn-search-toggle.active {
+    background: rgba(0, 255, 65, 0.2);
+    border-color: #00ff41;
+    color: #00ff41;
+}
+
+.search-box-expandable {
+    position: relative;
+    width: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: all 0.3s ease;
+    pointer-events: none;
+}
+
+.search-container:hover .search-box-expandable,
+.search-box-expandable.active {
+    width: 300px;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.search-box-expandable .search-box {
+    position: relative;
+    white-space: nowrap;
+}
+
+.search-box-expandable .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 16px;
+    pointer-events: none;
+}
+
+.search-box-expandable .search-input {
+    padding-left: 40px !important;
+    padding-right: 36px !important;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.search-box-expandable .btn-search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s;
+    z-index: 10;
+}
+
+.search-box-expandable .btn-search-clear:hover {
+    background: var(--bg-dark);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+body.dark-theme .search-box-expandable .btn-search-clear {
+    color: #a0aec0;
+}
+
+body.dark-theme .search-box-expandable .btn-search-clear:hover {
+    background: #2a2a2a;
+    border-color: #00ff41;
+    color: #00ff41;
+}
+
+.skill-market-grid {
+    margin-top: 20px;
+}
+
+.skill-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.skill-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.skill-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    flex: 1;
+}
+
+.skill-version {
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-dark);
+    padding: 2px 8px;
+    border-radius: 12px;
+    white-space: nowrap;
+}
+
+.skill-description {
+    flex: 1;
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin-bottom: 12px;
+    min-height: 60px;
+    max-height: 224px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 10;
+    -webkit-box-orient: vertical;
+}
+
+.skill-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.skill-tag {
+    font-size: 12px;
+    color: var(--primary);
+    background: var(--primary-light);
+    padding: 2px 8px;
+    border-radius: 12px;
+}
+
+.skill-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.skill-author {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.btn-install,
+.btn-update,
+.btn-installed {
+    padding: 6px 16px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.btn-install {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.btn-install:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+.btn-update {
+    background: var(--warning);
+    color: white;
+    border-color: var(--warning);
+}
+
+.btn-update:hover {
+    background: #e67e00;
+    border-color: #e67e00;
+}
+
+.btn-installed {
+    background: var(--bg-dark);
+    color: var(--text-secondary);
+    border-color: var(--border);
+    cursor: not-allowed;
+}
+
+body.dark-theme .btn-install {
+    background: #00ff41;
+    color: #1a1a1a;
+    border-color: #00ff41;
+}
+
+body.dark-theme .btn-install:hover {
+    background: #00cc33;
+    border-color: #00cc33;
+}
+
+body.dark-theme .btn-update {
+    background: #f59e0b;
+    color: #1a1a1a;
+    border-color: #f59e0b;
+}
+
+body.dark-theme .btn-update:hover {
+    background: #d97706;
+    border-color: #d97706;
+}
+
+body.dark-theme .btn-installed {
+    background: #2a2a2a;
+    color: #a0aec0;
+    border-color: #333333;
+}

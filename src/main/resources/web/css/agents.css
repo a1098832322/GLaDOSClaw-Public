@@ -1,0 +1,350 @@
+/* ============================================================
+   Agents Page Styles - Light & Dark Theme Support
+   Uses CSS variables from base.css for consistent theming
+   ============================================================ */
+
+/* --- Toolbar --- */
+.agent-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.agent-count {
+    font-size: 13px;
+}
+
+/* --- Agent Card --- */
+.agent-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.agent-card:hover {
+    border-color: var(--primary);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    transform: translateY(-2px);
+}
+
+.agent-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--primary);
+    border-radius: 4px 0 0 4px;
+    opacity: 0.6;
+}
+
+.agent-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.agent-card-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    flex: 1;
+}
+
+.agent-status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.agent-status-dot.active {
+    background: var(--success);
+    box-shadow: 0 0 6px var(--success);
+}
+
+.agent-status-dot.busy {
+    background: var(--warning);
+    box-shadow: 0 0 6px var(--warning);
+    animation: pulse-busy 1s ease-in-out infinite;
+}
+
+@keyframes pulse-busy {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.agent-status-dot.idle {
+    background: var(--disabled);
+}
+
+.agent-status-dot.offline {
+    background: var(--disabled);
+}
+
+.agent-status-dot.error {
+    background: var(--error);
+    box-shadow: 0 0 6px var(--error);
+}
+
+/* --- Agent Card Body --- */
+.agent-card-body {
+    flex: 1;
+    min-height: 0;
+}
+
+.agent-card-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.agent-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.agent-meta-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    background: var(--bg-dark);
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.agent-meta-badge.provider {
+    color: var(--primary);
+    font-weight: 500;
+}
+
+/* --- Agent Card Actions --- */
+.agent-card-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+
+.agent-card-actions .btn {
+    font-size: 12px;
+    padding: 4px 10px;
+}
+
+/* --- Agent Form Modal --- */
+.agent-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.agent-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.agent-form-row.full {
+    grid-template-columns: 1fr;
+}
+
+.agent-form label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 4px;
+}
+
+.agent-form label .optional {
+    color: var(--text-secondary);
+    font-weight: 400;
+    font-size: 11px;
+}
+
+.agent-form input,
+.agent-form textarea,
+.agent-form select {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    transition: border-color 0.2s;
+}
+
+.agent-form input:focus,
+.agent-form textarea:focus,
+.agent-form select:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary-light);
+}
+
+.agent-form textarea {
+    min-height: 120px;
+    resize: vertical;
+    font-family: 'Courier New', Consolas, Monaco, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* --- Agent Detail Panel --- */
+.agent-detail {
+    padding: 0;
+}
+
+.agent-detail-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+}
+
+.agent-detail-info {
+    flex: 1;
+}
+
+.agent-detail-info h3 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+    color: var(--text);
+}
+
+.agent-detail-info .agent-detail-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+.agent-detail-section {
+    margin-bottom: 16px;
+}
+
+.agent-detail-section h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 0 0 8px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.agent-detail-section pre {
+    background: var(--bg-dark);
+    padding: 12px;
+    border-radius: 6px;
+    font-family: 'Courier New', Consolas, Monaco, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+/* --- Message Queue Display --- */
+.agent-queue-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+.agent-queue-item .queue-from {
+    color: var(--primary);
+    font-weight: 500;
+    white-space: nowrap;
+    min-width: 80px;
+}
+
+.agent-queue-item .queue-content {
+    color: var(--text);
+    flex: 1;
+    word-break: break-word;
+}
+
+.agent-queue-item .queue-time {
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* --- Dark Theme Overrides --- */
+body.dark-theme .agent-card {
+    background: var(--card);
+    border-color: var(--border);
+}
+
+body.dark-theme .agent-card:hover {
+    border-color: var(--primary);
+    box-shadow: 0 4px 16px rgba(0, 255, 65, 0.15);
+}
+
+body.dark-theme .agent-form input,
+body.dark-theme .agent-form textarea,
+body.dark-theme .agent-form select {
+    background: #111;
+    border-color: #333;
+    color: var(--text);
+}
+
+body.dark-theme .agent-form input:focus,
+body.dark-theme .agent-form textarea:focus,
+body.dark-theme .agent-form select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(0, 255, 65, 0.15);
+}
+
+body.dark-theme .agent-detail-section pre {
+    background: #111;
+    color: var(--text);
+}
+
+body.dark-theme .agent-queue-item {
+    background: #111;
+}
+
+/* --- Responsive --- */
+@media (max-width: 768px) {
+    .agent-form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .agent-card-actions {
+        flex-direction: column;
+    }
+}

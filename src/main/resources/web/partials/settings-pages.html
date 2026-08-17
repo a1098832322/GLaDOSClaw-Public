@@ -1,0 +1,405 @@
+                <!-- Models 页面（简化版：只显示提供商和当前激活模型） -->
+                <div id="page-models" class="page">
+                    <div class="section">
+                        <div class="section-header-with-action">
+                            <div>
+                                <h2 class="section-title">提供商配置</h2>
+                                <p class="page-desc">为每个提供商配置 API 密钥和端点</p>
+                            </div>
+                            <button class="btn btn-primary" id="addProviderBtn">+ 添加提供商</button>
+                        </div>
+                        <div class="provider-grid" id="providersGrid"></div>
+                    </div>
+                    
+                    <!-- 当前激活模型配置 -->
+                    <div class="section">
+                        <h2 class="section-title">当前激活模型</h2>
+                        <p class="page-desc">选择要使用的活跃模型</p>
+                        <div class="config-card">
+                            <div class="config-card-header">
+                                <h3>模型选择</h3>
+                                <span class="badge badge-active" id="activeModelBadge">当前激活：-</span>
+                            </div>
+                            <div class="config-form llm-config-form">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>提供商</label>
+                                        <select class="form-control" id="providerSelect">
+                                            <option value="">选择提供商</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>模型</label>
+                                        <select class="form-control" id="modelSelect">
+                                            <option value="">选择模型</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>识图模型 <span class="help-tip" title="用于预处理图片的多模态模型，从模型管理中标记为“多模态”的模型中选择。留空则不启用识图">?</span></label>
+                                        <select class="form-control" id="visionModelSelect">
+                                            <option value="">不启用识图</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group form-group-btn">
+                                        <button class="btn btn-success" id="saveModelBtn" disabled>
+                                            <span class="btn-icon">✓</span> 已保存
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Model Management 页面（独立的管理页面，带分页） -->
+                <div id="page-model-management" class="page">
+                    <div class="section">
+                        <div class="section-header-with-action">
+                            <div>
+                                <h2 class="section-title">模型管理</h2>
+                                <p class="page-desc">管理和配置模型与提供商的关系</p>
+                            </div>
+                            <button class="btn btn-primary" id="addModelMgmtBtn">+ 添加模型</button>
+                        </div>
+
+                        <!-- 筛选工具栏 -->
+                        <div class="sessions-toolbar">
+                            <div class="filter-group">
+                                <select class="form-control filter-input" id="filterModelProvider">
+                                    <option value="">按提供商筛选</option>
+                                </select>
+                                <input type="text" class="form-control filter-input" id="filterModelName" placeholder="输入模型名称模糊查询">
+                            </div>
+                        </div>
+
+                        <!-- 模型列表表格 -->
+                        <div class="sessions-table-container">
+                            <table class="sessions-table">
+                                <thead>
+                                    <tr>
+                                        <th class="col-name">模型名称</th>
+                                        <th class="col-provider">提供商</th>
+                                        <th class="col-model">实际模型</th>
+                                        <th class="col-context">上下文长度</th>
+                                        <th class="col-description">描述</th>
+                                        <th class="col-status">状态</th>
+                                        <th class="col-think">思考</th>
+                                        <th class="col-vision">多模态</th>
+                                        <th class="col-action">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="modelsMgmtTableBody">
+                                    <tr>
+                                        <td colspan="7" class="empty-state">正在加载...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- 分页控件 -->
+                        <div class="pagination-container">
+                            <div class="pagination-left">共 <span id="totalModels">0</span> 个模型</div>
+                            <div class="pagination-right">
+                                <select class="page-size-select" id="modelPageSize">
+                                    <option value="10">10 条/页</option>
+                                    <option value="20">20 条/页</option>
+                                    <option value="50">50 条/页</option>
+                                    <option value="100">100 条/页</option>
+                                </select>
+                                <button class="btn-page" id="prevModelPage">◀</button>
+                                <span class="page-number" id="currentModelPage">1</span>
+                                <span class="page-total">/ <span id="totalModelPages">1</span></span>
+                                <button class="btn-page" id="nextModelPage">▶</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Token 消耗页面 -->
+                <div id="page-token-usage" class="page">
+                    <p class="page-desc">查看指定时间范围内的 LLM Token 使用情况，按日期和模型分组。</p>
+
+                    <!-- 日期筛选工具栏 -->
+                    <div class="token-toolbar">
+                        <div class="token-date-range">
+                            <input type="date" class="form-control token-date-input" id="tokenStartDate">
+                            <span class="token-date-sep">→</span>
+                            <input type="date" class="form-control token-date-input" id="tokenEndDate">
+                        </div>
+                        <button class="btn btn-primary" id="tokenRefreshBtn">刷新</button>
+                    </div>
+
+                    <!-- 总量汇总卡片 -->
+                    <div class="token-summary-grid">
+                        <div class="card token-summary-card">
+                            <div class="token-summary-value" id="tokenTotalPrompt">—</div>
+                            <div class="token-summary-label">输入 Token</div>
+                        </div>
+                        <div class="card token-summary-card">
+                            <div class="token-summary-value" id="tokenTotalCompletion">—</div>
+                            <div class="token-summary-label">输出 Token</div>
+                        </div>
+                    </div>
+
+                    <!-- 按模型分组表格 -->
+                    <div class="token-section">
+                        <h3 class="token-section-title">按模型</h3>
+                        <div class="sessions-table-container">
+                            <table class="sessions-table">
+                                <thead>
+                                    <tr>
+                                        <th>提供商</th>
+                                        <th>模型</th>
+                                        <th>输入 Token</th>
+                                        <th>输出 Token</th>
+                                        <th>总调用次数</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tokenByModelBody">
+                                    <tr><td colspan="5" class="empty-state">暂无数据</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 按日期分组表格 -->
+                    <div class="token-section">
+                        <h3 class="token-section-title">按日期</h3>
+                        <div class="sessions-table-container">
+                            <table class="sessions-table">
+                                <thead>
+                                    <tr>
+                                        <th>日期</th>
+                                        <th>输入 Token</th>
+                                        <th>输出 Token</th>
+                                        <th>总调用次数</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tokenByDateBody">
+                                    <tr><td colspan="4" class="empty-state">暂无数据</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Environments 页面 -->
+                <div id="page-environments" class="page">
+                    <p class="page-desc">配置智能体默认参数</p>
+                    <div class="config-form" id="agentConfigForm">
+
+                        <!-- 基本参数 -->
+                        <div class="section">
+                            <h2 class="section-title">基本参数</h2>
+                            <div class="config-card">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>最大 Token 数</label>
+                                        <input type="number" class="form-control" id="cfgMaxTokens">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>温度参数</label>
+                                        <input type="number" class="form-control" id="cfgTemperature" step="0.1" min="0" max="2">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>最大工具迭代次数</label>
+                                        <input type="number" class="form-control" id="cfgMaxToolIterations">
+                                    </div>
+                                </div>
+                                <div class="form-row" style="grid-template-columns:repeat(3,1fr);">
+                                    <div class="form-group">
+                                        <label>LLM 读取超时（秒） <span class="help-tip" title="AI 回复的最大等待时间，默认 300 秒（5 分钟）">?</span></label>
+                                        <input type="number" class="form-control" id="cfgReadTimeoutSeconds" min="30" max="3600">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>命令执行超时（秒） <span class="help-tip" title="Shell 命令执行的超时时间，默认 60 秒">?</span></label>
+                                        <input type="number" class="form-control" id="cfgExecTimeoutSeconds" min="5" max="3600">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Hook 脚本超时（秒） <span class="help-tip" title="Hook 脚本执行的超时时间，默认 30 秒">?</span></label>
+                                        <input type="number" class="form-control" id="cfgHookTimeoutSeconds" min="5" max="3600">
+                                    </div>
+                                </div>
+                                <div class="form-row" style="grid-template-columns:repeat(3,1fr);">
+                                    <div class="form-group">
+                                        <label>插件桥接超时（秒） <span class="help-tip" title="Node.js 插件桥接请求的超时时间，默认 30 秒">?</span></label>
+                                        <input type="number" class="form-control" id="cfgPluginBridgeTimeoutSeconds" min="5" max="3600">
+                                    </div>
+                                    <div class="form-group">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 功能开关 -->
+                        <div class="section">
+                            <h2 class="section-title">功能开关</h2>
+                            <div class="config-card">
+                                <style>
+                                    .toggle-col-group { display:flex; gap:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+                                    .toggle-col-cell { flex:1; display:flex; flex-direction:column; align-items:center; padding:16px 10px; position:relative; }
+                                    .toggle-col-cell + .toggle-col-cell { border-left:1px solid var(--border); }
+                                    .toggle-sub-item { margin-top:10px; display:none; text-align:center; }
+                                    .toggle-sub-item.show { display:block; }
+                                    .toggle-sub-item label { font-size:12px; color:var(--text-secondary); margin-bottom:4px; display:block; }
+                                    .toggle-sub-item input { width:72px; text-align:center; padding:4px 6px; border:1px solid var(--border); border-radius:4px; background:var(--bg); color:var(--text); font-size:13px; }
+                                </style>
+                                <div class="toggle-col-group">
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>心跳检测</span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgHeartbeatEnabled" onchange="app.toggleSubItem('heartbeat')">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                        <div class="toggle-sub-item" id="sub-heartbeat">
+                                            <label>周期间隔（分钟）</label>
+                                            <input type="number" id="cfgHeartbeatInterval" min="1" max="1440" value="30">
+                                        </div>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>工作空间限制</span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgRestrictToWorkspace">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>上下文压缩</span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgCompressionEnabled" onchange="app.toggleSubItem('compress')">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                        <div class="toggle-sub-item" id="sub-compress">
+                                            <label>保留消息数 <span class="help-tip" title="压缩后保留的最近消息条数，默认 40，范围 5~500">?</span></label>
+                                            <input type="number" id="cfgCompressRetainCount" min="5" max="500" value="40">
+                                        </div>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>团队省Token模式 <span class="help-tip" title="启用后采用缓存优化 Prompt 结构（静态前置+动态后置），每条消息预估节省 30-40% input token，适合高频协作场景。关闭后使用完全体 Prompt（更详细的上下文和成员状态），协作质量最高但资费较高。">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgTeamEconomyMode">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>模型思考过程</span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgThinkingEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 进化与反思 -->
+                        <div class="section">
+                            <h2 class="section-title">进化与反思</h2>
+                            <div class="config-card">
+                                <div class="toggle-col-group">
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>反馈收集 <span class="help-tip" title="自动收集每次对话和工具调用的质量反馈（成功率/重试次数等），为 Prompt 优化和工具反思提供数据基础">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgFeedbackEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>Prompt 优化 <span class="help-tip" title="定期分析对话质量，用 LLM 生成更优系统提示词。不会自动替换，需在 AI进化方案审核 页面审批">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgPromptOptimizationEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>工具反思 <span class="help-tip" title="监控工具调用失败模式，用 LLM 分析并生成修复方案。不会自动应用，需在 AI进化方案审核 页面审批">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgReflectionEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Harness 框架 -->
+                        <div class="section">
+                            <h2 class="section-title">Harness 框架</h2>
+                            <div class="config-card">
+                                <div class="toggle-col-group">
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>启用 Harness <span class="help-tip" title="Harness 是 AI 运行时的外部控制系统，统一任务分解与执行。提供四种架构（循环/图/微内核/多智能体）+ 智能选型器">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgHarnessEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                    <div class="toggle-col-cell">
+                                        <label class="toggle-label toggle-col">
+                                            <span>自动选型路由 <span class="help-tip" title="开启后团队广播入口自动经选型器分类：非多智能体且置信度达标 → 用对应架构执行并把结果发到群聊；否则走现有团队流程">?</span></span>
+                                            <input type="checkbox" class="bool-toggle" id="cfgHarnessAutoRouteEnabled">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="form-row" style="grid-template-columns:repeat(4,1fr);margin-top:12px;">
+                                    <div class="form-group">
+                                        <label>自动路由最低置信度 <span class="help-tip" title="团队广播入口自动选型时，选型器会对四种架构打分，并给出最高分架构的置信度（0~1）。只有置信度 ≥ 此值时，才用该架构（循环/图/微内核）直接执行并把结果发到群聊；否则任务交回现有团队流程（队长拆解+看板+评分）。调高 → 更保守，更多任务走团队协作；调低 → 更激进，简单任务更可能被自动路由到单架构直接执行。默认 0.6">?</span></label>
+                                        <input type="number" class="form-control" id="cfgHarnessAutoRouteThreshold" step="0.05" min="0" max="1">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>默认架构 <span class="help-tip" title="正常情况下选型器按每轮任务特征（复杂度/风险/反馈质量等）动态选型。若此处指定了固定架构（如 GRAPH），则团队所有任务都强制用该架构执行，不再动态选型。一般保持「动态选型」即可">?</span></label>
+                                        <select class="form-control" id="cfgHarnessDefaultArchitecture">
+                                            <option value="">动态选型（推荐）</option>
+                                            <option value="LOOP">LOOP 循环驱动</option>
+                                            <option value="GRAPH">GRAPH 图执行</option>
+                                            <option value="MICROKERNEL">MICROKERNEL 微内核</option>
+                                            <option value="MULTI_AGENT">MULTI_AGENT 多智能体</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>微内核 Worker 池 <span class="help-tip" title="微内核架构会把任务拆成多个工作单元，并行分发给 Worker 执行。Worker 池大小 = 同时执行的工作线程数。调大 → 并行更快，但更耗 token/API 配额（同 provider+model 会被全局信号量串行化，实际并行度有限）；调小 → 更保守省资源。默认 4">?</span></label>
+                                        <input type="number" class="form-control" id="cfgHarnessWorkerPoolSize" min="1" max="32">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>微内核 token 预算 <span class="help-tip" title="微内核架构本轮执行的 token 总量上限（所有 Worker 累计）。达到上限后停止派发新任务，结果标记为「预算耗尽」。0 = 不限制。用于对成本严格管控的生产任务">?</span></label>
+                                        <input type="number" class="form-control" id="cfgHarnessBudgetTokens" min="0">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 安全配置 -->
+                        <div class="section">
+                            <h2 class="section-title">安全配置</h2>
+                            <div class="config-card">
+                                <div class="form-group" style="margin-bottom:16px;">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                                        <div>
+                                            <strong>命令黑名单 <span class="help-tip" title="禁止 AI 执行匹配的危险命令">?</span></strong>
+                                        </div>
+                                        <label class="toggle-label">
+                                            <input type="checkbox" id="cfgCommandBlacklistEnabled" checked
+                                                   onchange="app.toggleBlacklistEnabled()">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <p class="form-hint" id="blacklistHint" style="margin-bottom:8px;color:#f59e0b;display:none;">
+                                    ⚠️ 已关闭命令黑名单——AI 可执行任意命令（包括 rm -rf、shutdown 等危险操作）
+                                </p>
+                                <label id="blacklistTextareaLabel">规则列表（每行一个命令关键词）</label>
+                                <div id="blacklistTextareaContainer">
+                                    <textarea class="form-control" id="cfgCommandBlacklist" rows="10"
+                                        placeholder="每行输入一个命令关键词，无需正则表达式：&#10;rm -rf&#10;rm -r&#10;del /f&#10;del /q&#10;rmdir /s&#10;shutdown&#10;sudo&#10;...&#10;&#10;规则：输入 &quot;rm&quot; 将禁止所有以 rm 开头的命令（rm -rf、rm file.txt 等），但不会误匹配 xterm 或 format。&#10;系统保留的默认规则在清空输入框保存后会回退到安全兜底策略。"></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions" style="margin-top:16px;">
+                            <button class="btn btn-primary" id="saveAgentConfigBtn">保存配置</button>
+                        </div>
+                    </div>
+                </div>
