@@ -13,7 +13,7 @@
 基于[TinyClaw](https://github.com/Leavesfly/TinyClaw)项目构建
 
 </div>
----
+
 
 ### ✨ 核心特性
 
@@ -674,7 +674,7 @@ web/handler/HarnessHandler.java # /api/harness REST
 
 ### 📚 文档
 
-- [Gateway 模式用户手册](docs/gateway模式用户使用手册.md)
+- [Gateway 模式用户手册](user_guide.md)
 
 ---
 
