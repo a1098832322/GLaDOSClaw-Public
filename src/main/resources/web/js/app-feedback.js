@@ -2,16 +2,14 @@
 // 反馈提交到 Java 后端服务
 
 GLaDOSConsole.prototype.loadFeedbackPage = async function () {
-    // 加载服务器 URL（默认留空，由用户在页面中配置）
-    var url = localStorage.getItem('glados_fb_server') || '';
-    document.getElementById('fbServerUrl').value = url;
-
-    document.getElementById('fbSaveUrlBtn').onclick = function () {
-        var v = document.getElementById('fbServerUrl').value.trim().replace(/\/+$/, '');
-        localStorage.setItem('glados_fb_server', v);
-        app.showToast('服务器地址已保存', 'success');
-        app.loadPublicFeedback();
-    };
+    // 环境配置中的地址是唯一来源；旧 localStorage 仅作为升级兼容回退。
+    try {
+        var configResponse = await this.authFetch('/api/config/agent');
+        var config = await configResponse.json();
+        this.feedbackServerUrl = (config.feedbackServerUrl || '').trim().replace(/\/+$/, '');
+    } catch (e) {
+        this.feedbackServerUrl = '';
+    }
 
     // 获取版本号
     try {
@@ -39,13 +37,15 @@ GLaDOSConsole.prototype.loadFeedbackPage = async function () {
 };
 
 GLaDOSConsole.prototype.fbServer = function () {
-    return (localStorage.getItem('glados_fb_server') || '').replace(/\/+$/, '');
+    return (this.feedbackServerUrl || localStorage.getItem('glados_fb_server') || window.location.origin).replace(/\/+$/, '');
 };
 
 GLaDOSConsole.prototype.fbFetch = function (path, opts) {
     var server = this.fbServer();
-    if (!server) return Promise.reject(new Error('未配置服务器'));
     opts = opts || {};
+    if (server === window.location.origin) {
+        return this.authFetch(path, opts);
+    }
     var headers = opts.headers || {};
     if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
     return fetch(server + path, {
@@ -96,12 +96,11 @@ GLaDOSConsole.prototype.submitFeedback = async function () {
 // ====== 公开反馈 ======
 GLaDOSConsole.prototype.loadPublicFeedback = async function () {
     var container = document.getElementById('fbPublicList');
-    if (!this.fbServer()) {
-        container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">请先配置反馈服务器地址</p>';
-        return;
-    }
     try {
-        var r = await this.fbFetch('/api/feedback/all?page=1&size=100');
+        var path = this.fbServer() === window.location.origin
+            ? '/api/feedback'
+            : '/api/feedback/all?page=1&size=100';
+        var r = await this.fbFetch(path);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var result = await r.json();
         // 支持 { list: [...], total: N } 或直接数组
@@ -122,13 +121,16 @@ GLaDOSConsole.prototype.loadMyFeedback = async function () {
     var container = document.getElementById('fbMyList');
     var reporter = document.getElementById('fbReporter').value.trim()
                 || localStorage.getItem('glados_fb_reporter') || '';
-    if (!reporter || !this.fbServer()) {
+    if (!reporter) {
         container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">'
-            + (this.fbServer() ? '请先填写反馈人姓名' : '请先配置反馈服务器地址') + '</p>';
+            + '请先填写反馈人姓名</p>';
         return;
     }
     try {
-        var r = await this.fbFetch('/api/feedback/all?page=1&size=500');
+        var path = this.fbServer() === window.location.origin
+            ? '/api/feedback'
+            : '/api/feedback/all?page=1&size=500';
+        var r = await this.fbFetch(path);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var result = await r.json();
         var list = Array.isArray(result) ? result : (result.list || result.data || []);
@@ -171,7 +173,7 @@ GLaDOSConsole.prototype.renderFeedbacks = function (list) {
 // ====== 详情弹窗 ======
 GLaDOSConsole.prototype.showFeedbackDetail = function (id) {
     var self = this;
-    this.fbFetch('/api/feedback/' + id)
+    this.fbFetch('/api/feedback/' + encodeURIComponent(id))
         .then(function(r){ return r.json(); })
         .then(function(f){
             var body = '<div style="font-size:13px;">';

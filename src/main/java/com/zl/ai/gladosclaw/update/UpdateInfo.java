@@ -3,6 +3,9 @@ package com.zl.ai.gladosclaw.update;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 更新信息，对应服务端 update.json 的结构。
  */
@@ -36,4 +39,23 @@ public class UpdateInfo {
     /** 更新包文件大小（字节） */
     @JsonProperty("fileSize")
     private long fileSize;
+
+    /** Base64URL/base64 Ed25519 signature over the downloaded zip bytes. */
+    @JsonProperty("signature")
+    private String signature;
+
+    /** Ed25519 signature over the canonical metadata fields, excluding signatures. */
+    @JsonProperty("metadataSignature")
+    private String metadataSignature;
+
+    /** Optional file manifest checked after extraction. */
+    @JsonProperty("files")
+    private List<ManifestEntry> files = new ArrayList<>();
+
+    @Data
+    public static class ManifestEntry {
+        private String path;
+        private String sha256;
+        private long size;
+    }
 }

@@ -16,4 +16,8 @@ public interface ToolContextAware {
      * @param chatId 聊天ID
      */
     void setChannelContext(String channel, String chatId);
+
+    /** Clears invocation-scoped values before the worker thread is reused. */
+    default void clearChannelContext() {
+    }
 }

@@ -5,96 +5,100 @@
 .scroll-to-top-btn,
 .scroll-to-bottom-btn {
     position: absolute;
-    right: 20px;
-    padding: 8px 16px;
-    border-radius: 20px;
-    background: rgba(255, 255, 255, 0.95);
-    color: #64748b;
-    border: 1px solid rgba(0, 0, 0, 0.08);
+    right: 16px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--card) 88%, white);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
     cursor: pointer;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 18px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08), 
-                0 0 0 1px rgba(0, 0, 0, 0.02);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+    transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
     z-index: 100;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     opacity: 0;
-    transform: translateY(10px) scale(0.95);
+    transform: translateY(8px) scale(0.9);
     pointer-events: none;
-    white-space: nowrap;
 }
 
 .scroll-to-top-btn {
-    bottom: 150px;
+    bottom: 126px;
 }
 
 .scroll-to-bottom-btn {
-    bottom: 110px;
+    bottom: 82px;
 }
 
 .scroll-to-top-btn .btn-icon,
 .scroll-to-bottom-btn .btn-icon {
-    font-size: 14px;
+    font-size: 20px;
+    font-weight: 500;
     line-height: 1;
 }
 
 .scroll-to-top-btn.visible,
 .scroll-to-bottom-btn.visible {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+    pointer-events: none;
+}
+
+.scroll-to-top-btn.visible.scroll-nav-active,
+.scroll-to-bottom-btn.visible.scroll-nav-active,
+.scroll-to-top-btn.visible:hover,
+.scroll-to-bottom-btn.visible:hover,
+.scroll-to-top-btn.visible:focus-visible,
+.scroll-to-bottom-btn.visible:focus-visible {
     opacity: 1;
     transform: translateY(0) scale(1);
     pointer-events: auto;
 }
 
+body:not(.dark-theme) .scroll-to-top-btn.visible.scroll-nav-active,
+body:not(.dark-theme) .scroll-to-bottom-btn.visible.scroll-nav-active {
+    animation: chat-scroll-control-in 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes chat-scroll-control-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.72); }
+    70% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .scroll-to-top-btn:hover,
 .scroll-to-bottom-btn:hover {
-    background: rgba(255, 255, 255, 1);
-    color: #475569;
-    border-color: rgba(0, 0, 0, 0.12);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12),
-                0 0 0 1px rgba(0, 0, 0, 0.04);
-    transform: translateY(-1px);
+    background: var(--primary-light);
+    color: var(--primary);
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--primary) 23%, transparent);
+    transform: translateY(-2px) scale(1);
 }
 
 .scroll-to-top-btn:active,
 .scroll-to-bottom-btn:active {
-    transform: translateY(0) scale(0.98);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    transform: translateY(0) scale(0.94);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.scroll-to-top-btn:focus-visible,
+.scroll-to-bottom-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+body.dark-theme .scroll-to-top-btn,
+body.dark-theme .scroll-to-bottom-btn {
+    transition: none;
+    animation: none;
 }
 
 /* 暗色主题 - 控制台风格 */
-body.dark-theme .scroll-to-top-btn,
-body.dark-theme .scroll-to-bottom-btn {
-    background: rgba(26, 26, 26, 0.95);
-    color: #00ff41;
-    border: 1px solid rgba(0, 255, 65, 0.3);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3),
-                0 0 0 1px rgba(0, 255, 65, 0.1),
-                0 0 20px rgba(0, 255, 65, 0.15);
-}
-
-body.dark-theme .scroll-to-top-btn:hover,
-body.dark-theme .scroll-to-bottom-btn:hover {
-    background: rgba(42, 42, 42, 0.98);
-    color: #00ff41;
-    border-color: rgba(0, 255, 65, 0.5);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
-                0 0 0 1px rgba(0, 255, 65, 0.2),
-                0 0 30px rgba(0, 255, 65, 0.25);
-    transform: translateY(-1px);
-}
-
-body.dark-theme .scroll-to-top-btn:active,
-body.dark-theme .scroll-to-bottom-btn:active {
-    transform: translateY(0) scale(0.98);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3),
-                0 0 15px rgba(0, 255, 65, 0.15);
-}
-
 /* 会话详情页面滚动到底部按钮 */
 .scroll-to-bottom-btn-session {
     position: absolute;
@@ -149,27 +153,3 @@ body.dark-theme .scroll-to-bottom-btn:active {
 }
 
 /* 暗色主题 - 会话详情滚动按钮 */
-body.dark-theme .scroll-to-bottom-btn-session {
-    background: rgba(26, 26, 26, 0.95);
-    color: #00ff41;
-    border: 1px solid rgba(0, 255, 65, 0.3);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3),
-                0 0 0 1px rgba(0, 255, 65, 0.1),
-                0 0 20px rgba(0, 255, 65, 0.15);
-}
-
-body.dark-theme .scroll-to-bottom-btn-session:hover {
-    background: rgba(42, 42, 42, 0.98);
-    color: #00ff41;
-    border-color: rgba(0, 255, 65, 0.5);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
-                0 0 0 1px rgba(0, 255, 65, 0.2),
-                0 0 30px rgba(0, 255, 65, 0.25);
-    transform: translateY(-1px);
-}
-
-body.dark-theme .scroll-to-bottom-btn-session:active {
-    transform: translateY(0) scale(0.98);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3),
-                0 0 15px rgba(0, 255, 65, 0.15);
-}

@@ -15,46 +15,37 @@
                                     </button>
                                 </div>
                             </div>
+                            <button class="btn btn-secondary marketplace-refresh-btn" id="refreshMarketplaceBtn" type="button" title="刷新技能市场">
+                                <span class="marketplace-refresh-icon" aria-hidden="true">↻</span><span>刷新</span>
+                            </button>
                         </div>
                     </div>
-                    
-                    <!-- 市场配置 -->
-                    <div class="config-card">
-                        <div class="config-card-header">
-                            <h3>市场配置</h3>
+
+                    <div class="marketplace-content-area">
+                        <div class="marketplace-loading-status" id="marketplaceLoadingStatus" role="status" aria-live="polite">
+                            <span class="marketplace-spinner" aria-hidden="true"></span>
+                            <span id="marketplaceLoadingText">正在加载技能市场…</span>
                         </div>
-                        <div class="config-form">
-                            <div class="form-row">
-                                <div class="form-group" style="flex: 1;">
-                                    <label>市场 URL</label>
-                                    <input type="text" class="form-control" id="marketplaceUrl" placeholder="https://example.com/skills/registry.json">
-                                </div>
-                                <div class="form-group form-group-btn" style="display: flex; align-items: flex-end; gap: 8px;">
-                                    <button class="btn btn-primary" id="saveMarketplaceUrlBtn" style="height: 40px;">保存</button>
-                                    <button class="btn btn-secondary" id="refreshMarketplaceBtn" style="height: 40px;">刷新</button>
-                                </div>
+
+                        <!-- 技能网格 -->
+                        <div class="card-grid skill-market-grid" id="skillMarketGrid">
+                            <p class="empty-state">正在加载技能市场...</p>
+                        </div>
+
+                        <!-- 分页 -->
+                        <div class="pagination-container">
+                            <div class="pagination-left">共 <span id="totalMarketSkills">0</span> 个技能</div>
+                            <div class="pagination-right">
+                                <select id="marketplacePageSize" class="page-size-select">
+                                    <option value="10">10 条/页</option>
+                                    <option value="20">20 条/页</option>
+                                    <option value="50">50 条/页</option>
+                                </select>
+                                <button class="btn-page" id="prevMarketPage">◀</button>
+                                <span class="page-number" id="currentMarketPage">1</span>
+                                <span class="page-total">/ <span id="totalMarketPages">1</span></span>
+                                <button class="btn-page" id="nextMarketPage">▶</button>
                             </div>
-                        </div>
-                    </div>
-                    
-                    <!-- 技能网格 -->
-                    <div class="card-grid skill-market-grid" id="skillMarketGrid">
-                        <p class="empty-state">正在加载技能市场...</p>
-                    </div>
-                    
-                    <!-- 分页 -->
-                    <div class="pagination-container">
-                        <div class="pagination-left">共 <span id="totalMarketSkills">0</span> 个技能</div>
-                        <div class="pagination-right">
-                            <select id="marketplacePageSize" class="page-size-select">
-                                <option value="10">10 条/页</option>
-                                <option value="20">20 条/页</option>
-                                <option value="50">50 条/页</option>
-                            </select>
-                            <button class="btn-page" id="prevMarketPage">◀</button>
-                            <span class="page-number" id="currentMarketPage">1</span>
-                            <span class="page-total">/ <span id="totalMarketPages">1</span></span>
-                            <button class="btn-page" id="nextMarketPage">▶</button>
                         </div>
                     </div>
                 </div>

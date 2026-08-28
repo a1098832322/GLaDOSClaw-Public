@@ -62,7 +62,7 @@ public class CollaborationHandler {
                 handleGetCollaborationDetail(exchange, collabId, corsOrigin);
             
             // DELETE /api/collaboration/{id} - 删除协同任务
-            } else if (path.startsWith("/api/collaboration/") && (WebUtils.HTTP_METHOD_DELETE.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+            } else if (path.startsWith("/api/collaboration/") && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
                 String collabId = URLDecoder.decode(
                         path.substring("/api/collaboration/".length()), StandardCharsets.UTF_8);
                 handleDeleteCollaboration(exchange, collabId, corsOrigin);
@@ -72,7 +72,7 @@ public class CollaborationHandler {
             }
         } catch (Exception e) {
             logger.error("Collaboration API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 

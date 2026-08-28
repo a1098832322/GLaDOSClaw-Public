@@ -211,11 +211,18 @@ class StringUtilsTest {
     }
 
     @Test
-    @DisplayName("estimateTokens: 按约4字符/token估算")
+    @DisplayName("estimateTokens: 非 CJK 文本按约4字符/token估算")
     void estimateTokens_ValidInput_EstimatesCorrectly() {
         // 8 字符 / 4 = 2 tokens
         assertEquals(2, StringUtils.estimateTokens("12345678"));
         // 16 字符 / 4 = 4 tokens
         assertEquals(4, StringUtils.estimateTokens("1234567890123456"));
+    }
+
+    @Test
+    @DisplayName("estimateTokens: CJK 字符按每字符至少一个 token 估算")
+    void estimateTokens_CjkText_UsesConservativeEstimate() {
+        assertEquals(4, StringUtils.estimateTokens("中文测试"));
+        assertEquals(5, StringUtils.estimateTokens("中文测 test"));
     }
 }

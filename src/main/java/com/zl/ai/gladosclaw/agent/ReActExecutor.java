@@ -1,22 +1,18 @@
 package com.zl.ai.gladosclaw.agent;
 
 import com.zl.ai.gladosclaw.evolution.FeedbackManager;
-import com.zl.ai.gladosclaw.hooks.HookContext;
-import com.zl.ai.gladosclaw.hooks.HookDecision;
 import com.zl.ai.gladosclaw.hooks.HookDispatcher;
-import com.zl.ai.gladosclaw.hooks.HookEvent;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
-import com.zl.ai.gladosclaw.providers.*;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.session.ToolCallRecord;
 import com.zl.ai.gladosclaw.providers.*;
-import com.zl.ai.gladosclaw.session.SessionManager;
-import com.zl.ai.gladosclaw.session.ToolCallRecord;
-import com.zl.ai.gladosclaw.tools.StreamAwareTool;
 import com.zl.ai.gladosclaw.tools.TokenUsageStore;
-import com.zl.ai.gladosclaw.tools.ToolContextAware;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.util.StringUtils;
+import com.zl.ai.gladosclaw.runtime.ExecutionRun;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import com.zl.ai.gladosclaw.multiagent.TeamConcurrencyManager;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -24,8 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 
 import static com.zl.ai.gladosclaw.agent.AgentConstants.DEFAULT_MAX_TOKENS;
 import static com.zl.ai.gladosclaw.agent.AgentConstants.DEFAULT_TEMPERATURE;
@@ -43,15 +39,13 @@ public class ReActExecutor {
     
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("agent.llm");
     private static final int MAX_EMPTY_RESPONSE_RETRIES = 5;
+    private static final int MAX_TOOL_RESULT_CHARS = 32000;
     private static final int MAX_RECOVERY_ATTEMPTS = 30;
-    private static final long REQUEST_INTERVAL_SECONDS = 2;  // 每次 LLM 请求之间的固定间隔（秒）
     private static final String EMPTY_RESPONSE_FALLBACK = "抱歉，我暂时无法处理这个请求。请稍后重试，或尝试换一种方式描述你的需求。";
     private static final String RECOVERY_PROMPT_LEVEL1 = "请确保提供完整且有意义的回复内容，不要返回空响应。";
     private static final String RECOVERY_PROMPT_LEVEL2 = "你之前的回复为空。请完整地回答用户的问题，如果无法帮助，请明确说明原因。";
     private static final String RECOVERY_PROMPT_LEVEL3 = "重要：你必须生成有意义的回复内容。禁止返回空响应或最小化内容。";
     
-    /** 全局 LLM API 调用并发控制：provider:model → Semaphore(1) */
-    private static final ConcurrentHashMap<String, Semaphore> API_SEMAPHORES = new ConcurrentHashMap<>();
 
     private final LLMProvider provider;       // LLM 服务提供者
     private final ToolRegistry tools;         // 工具注册表
@@ -60,11 +54,16 @@ public class ReActExecutor {
     private final String providerName;        // 提供商名称（如 dashscope、openai）
     private final int maxIterations;          // 最大迭代次数
     private final int maxTokens;              // 最大 Token 数（来自 AgentConfig）
+    private volatile AgentExecutionContext executionContext;
 
     /** 模型的上下文窗口大小（可选，注入后自动用于覆盖 maxTokens） */
     @Getter
     @Setter
     private volatile Integer modelContextWindow;
+
+    /** Evidence for modelContextWindow; never imply a fallback is provider-confirmed. */
+    @Setter
+    private volatile String contextWindowSource = ContextWindowInfo.Source.FALLBACK.wireValue();
 
     /** 是否启用模型思考过程（DeepSeek R1、Qwen3-thinking 等） */
     @Setter
@@ -73,6 +72,43 @@ public class ReActExecutor {
     /** 采样温度（来自 AgentConfig，可在配置保存后热更新；未注入时使用默认值） */
     @Setter
     private volatile double temperature = DEFAULT_TEMPERATURE;
+
+    /** 最大并行工具调用数（默认 1 = 串行，等价改造前行为；仅显式配置 > 1 才并行） */
+    private volatile int maxParallelToolCalls = 1;
+
+    /** 可由运行时配置热更新的请求间隔；0 表示不做固定客户端限速。 */
+    private volatile long requestIntervalMillis;
+
+    /**
+     * 设置最大并行工具调用数。
+     *
+     * @param v 最大并行度，非法值（<=0）自动归一为 1
+     */
+    public void setMaxParallelToolCalls(int v) {
+        this.maxParallelToolCalls = Math.max(1, v);
+    }
+
+    public void setRequestIntervalMillis(long value) {
+        this.requestIntervalMillis = Math.max(0, value);
+    }
+
+    public void setExecutionContext(AgentExecutionContext executionContext) {
+        this.executionContext = executionContext;
+    }
+
+    /** Returns the immutable context injected for this executor's tool calls. */
+    public AgentExecutionContext getExecutionContext() {
+        return executionContext;
+    }
+
+    /** Attach the unified execution event projection for this executor. */
+    public void setExecutionEventSink(Consumer<com.zl.ai.gladosclaw.runtime.ExecutionEvent> sink) {
+        this.executionEventSink = sink == null ? ignored -> { } : sink;
+    }
+
+    public void setExecutionId(String executionId) {
+        this.executionId = executionId;
+    }
 
     /** 当前 LLM 调用中累积的思考过程内容 */
     private final StringBuilder currentThinkingContent = new StringBuilder();
@@ -97,6 +133,8 @@ public class ReActExecutor {
 
     /** Hook 调度器（可选，未注入时等价于无 hook 零开销） */
     private volatile HookDispatcher hookDispatcher = HookDispatcher.noop();
+    /** Tool invocation policy is isolated from the ReAct state machine. */
+    private final ToolInvocationService toolInvocationService;
 
     /** 当前会话标识（用于反馈记录） */
     private String currentSessionKey;
@@ -115,6 +153,11 @@ public class ReActExecutor {
 
     /** 中断标志位，用于外部请求中断当前执行循环 */
     private volatile boolean aborted = false;
+    /** 活跃运行表：取消按 runId 定向，兼容旧的 abort() API。 */
+    private final ConcurrentHashMap<String, ExecutionRun> activeRuns = new ConcurrentHashMap<>();
+    private volatile ExecutionRun currentRun;
+    private volatile Consumer<com.zl.ai.gladosclaw.runtime.ExecutionEvent> executionEventSink = ignored -> { };
+    private volatile String executionId;
     
     /** 运行状态标志位，标记当前是否有执行循环正在运行
      * -- GETTER --
@@ -124,6 +167,7 @@ public class ReActExecutor {
      */
     @Getter
     private volatile boolean running = false;
+    private final ReentrantLock executionLock = new ReentrantLock(true);
     
     /**
      * LLM 调用器函数式接口，用于抽象不同执行模式的 LLM 调用行为。
@@ -150,6 +194,7 @@ public class ReActExecutor {
         this.providerName = providerName != null ? providerName : "unknown";
         this.maxIterations = maxIterations;
         this.maxTokens = maxTokens;
+        this.toolInvocationService = new ToolInvocationService(tools);
     }
 
     /**
@@ -159,6 +204,11 @@ public class ReActExecutor {
      */
     public void setHookDispatcher(HookDispatcher hookDispatcher) {
         this.hookDispatcher = hookDispatcher == null ? HookDispatcher.noop() : hookDispatcher;
+        this.toolInvocationService.setHookDispatcher(this.hookDispatcher);
+    }
+
+    public void setSecurityApprovalService(SecurityApprovalService service) {
+        this.toolInvocationService.setSecurityApprovalService(service);
     }
     
     /**
@@ -167,6 +217,41 @@ public class ReActExecutor {
      */
     public void abort() {
         this.aborted = true;
+        ExecutionRun run = currentRun;
+        if (run != null) {
+            run.requestCancel();
+            if (provider instanceof LLMProvider.Cancellable cancellable) {
+                cancellable.cancel(run.getRunId());
+            }
+        } else {
+            // The session registry can receive an abort between registration and
+            // execute().  The fresh execution context token carries that signal
+            // into the run created a few instructions later.
+            AgentExecutionContext context = executionContext;
+            if (context != null) context.cancellationToken().cancel();
+        }
+    }
+
+    /** 定向取消指定运行；新 API 不会误伤其他请求。 */
+    public boolean abort(String runId) {
+        ExecutionRun run = activeRuns.get(runId);
+        if (run == null) return false;
+        run.requestCancel();
+        if (provider instanceof LLMProvider.Cancellable cancellable) {
+            cancellable.cancel(runId);
+        }
+        if (run == currentRun) aborted = true;
+        return true;
+    }
+
+    private boolean isExecutionCancelled() {
+        return aborted || (currentRun != null && currentRun.isCancelled());
+    }
+
+    private CancellationToken effectiveCancellationToken(CancellationToken supplied) {
+        if (supplied != null) return supplied;
+        AgentExecutionContext context = executionContext;
+        return context == null ? null : context.cancellationToken();
     }
 
     /**
@@ -184,16 +269,35 @@ public class ReActExecutor {
      * @throws Exception 调用 LLM 或执行工具时的异常
      */
     public String execute(List<Message> messages, String sessionKey) throws Exception {
-        this.currentSessionKey = sessionKey;
-        this.aborted = false;
-        this.running = true;
+        return execute(messages, sessionKey, null);
+    }
+
+    public String execute(List<Message> messages, String sessionKey,
+                          CancellationToken cancellationToken) throws Exception {
+        executionLock.lockInterruptibly();
         try {
-            return executeLoop(messages, sessionKey, null, 
+            this.currentSessionKey = sessionKey;
+            this.aborted = false;
+            this.running = true;
+            this.currentRun = new ExecutionRun(executionId, null, 0, 0,
+                    effectiveCancellationToken(cancellationToken), executionEventSink);
+            activeRuns.put(currentRun.getRunId(), currentRun);
+            String result = executeLoop(messages, sessionKey, null,
                 msgs -> callLLM(msgs),
                 (msgs, toolCalls, sk, iter) -> executeToolCalls(msgs, toolCalls, sk, iter)
             );
+            if (currentRun.isCancelled()) currentRun.markAborted();
+            else currentRun.complete();
+            return result;
+        } catch (Exception e) {
+            if (currentRun != null) currentRun.fail();
+            throw e;
         } finally {
             this.running = false;
+            if (currentRun != null) activeRuns.remove(currentRun.getRunId());
+            this.currentRun = null;
+            this.currentSessionKey = null;
+            executionLock.unlock();
         }
     }
     
@@ -211,19 +315,38 @@ public class ReActExecutor {
      */
     public String executeStream(List<Message> messages, String sessionKey, 
                                LLMProvider.StreamCallback callback) throws Exception {
-        this.currentSessionKey = sessionKey;
-        this.aborted = false;
-        this.running = true;
-        this.currentEnhancedCallback = LLMProvider.EnhancedStreamCallback.wrap(callback);
-        
+        return executeStream(messages, sessionKey, callback, null);
+    }
+
+    public String executeStream(List<Message> messages, String sessionKey,
+                                LLMProvider.StreamCallback callback,
+                                CancellationToken cancellationToken) throws Exception {
+        executionLock.lockInterruptibly();
         try {
-            return executeLoop(messages, sessionKey, callback,
+            this.currentSessionKey = sessionKey;
+            this.aborted = false;
+            this.running = true;
+            this.currentEnhancedCallback = LLMProvider.EnhancedStreamCallback.wrap(callback);
+            this.currentRun = new ExecutionRun(executionId, null, 0, 0,
+                    effectiveCancellationToken(cancellationToken), executionEventSink);
+            activeRuns.put(currentRun.getRunId(), currentRun);
+            String result = executeLoop(messages, sessionKey, callback,
                 msgs -> callLLMStream(msgs, callback),
                 (msgs, toolCalls, sk, iter) -> executeToolCallsWithStream(msgs, toolCalls, sk, iter)
             );
+            if (currentRun.isCancelled()) currentRun.markAborted();
+            else currentRun.complete();
+            return result;
+        } catch (Exception e) {
+            if (currentRun != null) currentRun.fail();
+            throw e;
         } finally {
             this.running = false;
+            if (currentRun != null) activeRuns.remove(currentRun.getRunId());
+            this.currentRun = null;
             this.currentEnhancedCallback = null;
+            this.currentSessionKey = null;
+            executionLock.unlock();
         }
     }
     
@@ -253,7 +376,7 @@ public class ReActExecutor {
         
         while (iteration < maxIterations) {
             // 检查中断标志
-            if (aborted) {
+            if (aborted || (currentRun != null && currentRun.isCancelled())) {
                 logger.info("LLM execution aborted by user", Map.of(
                         "iteration", iteration,
                         "sessionKey", sessionKey != null ? sessionKey : "unknown"
@@ -289,7 +412,19 @@ public class ReActExecutor {
                 waitForRequestInterval();
             }
             
+            if (currentRun != null) currentRun.emit(
+                    com.zl.ai.gladosclaw.runtime.ExecutionEventType.MODEL_REQUESTED,
+                    Map.of("iteration", iteration, "model", model, "provider", providerName));
             LLMResponse response = llmCaller.call(messages);
+            if (currentRun != null) currentRun.emit(
+                    com.zl.ai.gladosclaw.runtime.ExecutionEventType.MODEL_RESPONDED,
+                    Map.of("iteration", iteration, "toolCalls",
+                            response.getToolCalls() == null ? 0 : response.getToolCalls().size()));
+            // A provider can complete after cancellation.  Its response must not
+            // mutate history or advance the run to a successful terminal state.
+            if (aborted || (currentRun != null && currentRun.isCancelled())) {
+                continue;
+            }
             
             // 没有工具调用，返回最终响应
             if (!response.hasToolCalls()) {
@@ -366,8 +501,13 @@ public class ReActExecutor {
             addAssistantMessage(messages, response, sessionKey);
             toolExecutor.execute(messages, response.getToolCalls(), sessionKey, iteration);
 
-            // 每轮工具调用后保存一次，防止多轮迭代中途崩溃丢失进度
-            sessions.save(sessions.getOrCreate(sessionKey));
+            if (aborted || (currentRun != null && currentRun.isCancelled())) {
+                continue;
+            }
+
+            // Tool progress can be very chatty; coalesce snapshots while retaining the
+            // synchronous durability boundary at user input and final assistant reply.
+            sessions.saveDeferred(sessions.getOrCreate(sessionKey));
         }
         
         if (finalContent == null) {
@@ -404,13 +544,13 @@ public class ReActExecutor {
     private LLMResponse callLLM(List<Message> messages) throws Exception {
         List<ToolDefinition> toolDefs = tools.getDefinitions();
         Map<String, Object> options = buildLLMOptions();
-        Semaphore sem = acquireApiSlot();
+        TeamConcurrencyManager.Permit teamPermit = acquireTeamSlot(messages);
         try {
             LLMResponse response = provider.chat(messages, toolDefs, model, options);
             recordTokenUsage(response);
             return response;
         } finally {
-            if (sem != null) sem.release();
+            if (teamPermit != null) teamPermit.close();
         }
     }
     
@@ -439,13 +579,13 @@ public class ReActExecutor {
                 callback.onThinking(thinking);
             }
         };
-        Semaphore sem = acquireApiSlot();
+        TeamConcurrencyManager.Permit teamPermit = acquireTeamSlot(messages);
         try {
             LLMResponse response = provider.chatStream(messages, toolDefs, model, options, wrappedCallback);
             recordTokenUsage(response);
             return response;
         } finally {
-            if (sem != null) sem.release();
+            if (teamPermit != null) teamPermit.close();
         }
     }
 
@@ -454,20 +594,16 @@ public class ReActExecutor {
      * 同 provider+model 串行，不同组合可并行。
      * @return 获取到的信号量，调用完成后需 release()；null 表示跳过并发控制
      */
-    private Semaphore acquireApiSlot() {
-        if (providerName == null || model == null) return null;
-        String key = providerName + ":" + model;
-        Semaphore sem = API_SEMAPHORES.computeIfAbsent(key, k -> new Semaphore(1));
-        try {
-            if (sem.tryAcquire(120, TimeUnit.SECONDS)) {
-                return sem;
-            }
-            logger.warn("API slot acquire timeout", Map.of("key", key));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            logger.warn("API slot acquire interrupted", Map.of("key", key));
+    private TeamConcurrencyManager.Permit acquireTeamSlot(List<Message> messages) throws InterruptedException {
+        TeamConcurrencyManager manager = TeamConcurrencyManager.active();
+        if (manager == null) return null;
+        TeamConcurrencyManager.Permit permit = manager.acquire(providerName, model);
+        if (permit != null && permit.wasQueued()) {
+            String reason = permit.getQueueReason() != null ? permit.getQueueReason() : "并发数";
+            messages.add(0, new Message("system",
+                    "当前模型设置了" + reason + "限制，本次请求已进入队列等待；限制释放后会继续处理。"));
         }
-        return null; // 超时或中断，仍然调用 LLM（降级）
+        return permit;
     }
 
     /**
@@ -489,11 +625,15 @@ public class ReActExecutor {
                     usage.getPromptTokens(), usage.getCompletionTokens());
         }
 
-        // 通过增强回调发送 Token 消耗事件到前端
+        // 通过增强回调发送 Token 消耗事件到前端。
+        // 事件字段始终表达"单次请求"语义：requestPromptTokens 明确标记最近一次请求的上下文输入，
+        // contextSource 明确标记为 Provider 实际返回，绝不把累计值当单请求上下文展示。
         if (currentEnhancedCallback != null) {
             int ctxWindow = modelContextWindow != null ? modelContextWindow : AgentConstants.DEFAULT_CONTEXT_WINDOW;
             currentEnhancedCallback.onEvent(StreamEvent.tokenUsage(
-                    usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens(), ctxWindow));
+                    usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens(),
+                    usage.getPromptTokens(), ctxWindow, Message.TokenUsage.SOURCE_PROVIDER_ACTUAL,
+                    contextWindowSource));
         }
     }
     
@@ -507,19 +647,35 @@ public class ReActExecutor {
      */
     private Map<String, Object> buildLLMOptions() {
         Map<String, Object> options = new HashMap<>();
+        if (currentRun != null) {
+            options.put("execution_run_id", currentRun.getRunId());
+        }
 
         // 使用 AgentConfig 配置的 maxTokens 作为 max_tokens 参数
         // 注意：maxContextWindow 是总上下文窗口（输入+输出），不应直接用作 max_tokens
         options.put("max_tokens", maxTokens);
         options.put("temperature", temperature);
 
-        // 启用模型思考过程（同时发送两种参数格式，兼容不同服务提供商）
+        // 推理模型的可见输出因供应商而异：OpenAI 兼容 GPT 使用标准的
+        // reasoning_effort；其他兼容接口沿用已有的私有参数。
         if (thinkingEnabled) {
-            options.put("enable_thinking", true);                       // DashScope 格式
-            options.put("thinking", Map.of("type", "enabled"));         // DeepSeek 格式
+            if (usesOpenAiReasoningControls()) {
+                options.put("reasoning_effort", "medium");
+            } else {
+                options.put("enable_thinking", true);                   // DashScope 格式
+                options.put("thinking", Map.of("type", "enabled"));     // DeepSeek 格式
+            }
         }
 
         return options;
+    }
+
+    private boolean usesOpenAiReasoningControls() {
+        String normalizedModel = model == null ? "" : model.toLowerCase();
+        return normalizedModel.startsWith("gpt-5")
+                || normalizedModel.startsWith("o1")
+                || normalizedModel.startsWith("o3")
+                || normalizedModel.startsWith("o4");
     }
     
     /**
@@ -592,12 +748,25 @@ public class ReActExecutor {
      * @param sessionKey 会话标识符
      * @param iteration 当前迭代次数
      */
-    private void executeToolCalls(List<Message> messages, List<ToolCall> toolCalls, 
+    private void executeToolCalls(List<Message> messages, List<ToolCall> toolCalls,
                                   String sessionKey, int iteration) {
-        for (ToolCall toolCall : toolCalls) {
-            // 记录工具调用日志
+        // 调度器保证结果按模型顺序返回；单工具执行逻辑（runToolWithHooks）完全不动
+        List<String> results = ParallelToolCallScheduler.executeParallel(
+                toolCalls,
+                tc -> executeToolCall(tc, sessionKey),
+                maxParallelToolCalls,
+                this::isExecutionCancelled
+        );
+        // 提交阶段（主线程）统一按模型顺序写入消息与会话存储
+        for (int i = 0; i < toolCalls.size(); i++) {
+            ToolCall toolCall = toolCalls.get(i);
+            String result = isExecutionCancelled()
+                    ? ParallelToolCallScheduler.ABORTED_RESULT
+                    : compactToolResult(results.get(i));
+
+            // 记录工具调用日志（保持原有格式，按模型顺序）
             String argsPreview = StringUtils.truncate(
-                    toolCall.getArguments() != null ? toolCall.getArguments().toString() : "", 
+                    toolCall.getArguments() != null ? toolCall.getArguments().toString() : "",
                     200
             );
             logger.info("Tool call", Map.of(
@@ -605,9 +774,12 @@ public class ReActExecutor {
                     "iteration", iteration,
                     "args_preview", argsPreview
             ));
-            
-            // 执行工具并保存结果
-            String result = executeToolCall(toolCall, sessionKey);
+            if (currentRun != null) currentRun.emit(
+                    com.zl.ai.gladosclaw.runtime.ExecutionEventType.TOOL_FINISHED,
+                    Map.of("tool", toolCall.getName(), "success",
+                            result != null && !result.startsWith("Error:")));
+
+            // 保存结果
             Message toolResultMsg = Message.tool(toolCall.getId(), result);
             messages.add(toolResultMsg);
             sessions.addFullMessage(sessionKey, toolResultMsg);
@@ -624,15 +796,27 @@ public class ReActExecutor {
      * @param sessionKey 会话标识符
      * @param iteration 当前迭代次数
      */
-    private void executeToolCallsWithStream(List<Message> messages, List<ToolCall> toolCalls, 
+    private void executeToolCallsWithStream(List<Message> messages, List<ToolCall> toolCalls,
                                             String sessionKey, int iteration) {
-        for (ToolCall toolCall : toolCalls) {
+        // 调度器保证结果按模型顺序返回；单工具执行逻辑（runToolWithHooks）完全不动
+        List<String> results = ParallelToolCallScheduler.executeParallel(
+                toolCalls,
+                tc -> executeToolCallWithStream(tc, sessionKey),
+                maxParallelToolCalls,
+                this::isExecutionCancelled
+        );
+        // 提交阶段（主线程）统一按模型顺序发送流式事件并写入消息与会话存储
+        for (int i = 0; i < toolCalls.size(); i++) {
+            ToolCall toolCall = toolCalls.get(i);
             String toolName = toolCall.getName();
             Map<String, Object> args = toolCall.getArguments();
-            
-            // 记录工具调用日志
+            String result = isExecutionCancelled()
+                    ? ParallelToolCallScheduler.ABORTED_RESULT
+                    : compactToolResult(results.get(i));
+
+            // 记录工具调用日志（保持原有格式，按模型顺序）
             String argsPreview = StringUtils.truncate(
-                    args != null ? args.toString() : "", 
+                    args != null ? args.toString() : "",
                     200
             );
             logger.info("Tool call", Map.of(
@@ -640,18 +824,15 @@ public class ReActExecutor {
                     "iteration", iteration,
                     "args_preview", argsPreview
             ));
-            
-            // 通过增强回调输出工具调用开始事件
+            if (currentRun != null) currentRun.emit(
+                    com.zl.ai.gladosclaw.runtime.ExecutionEventType.TOOL_FINISHED,
+                    Map.of("tool", toolName, "success",
+                            result != null && !result.startsWith("Error:")));
+
+            // 通过增强回调输出工具调用开始/结束事件（提交阶段按模型顺序成对发送）
+            boolean success = result != null && !result.startsWith("Error:");
             if (currentEnhancedCallback != null) {
                 currentEnhancedCallback.onEvent(StreamEvent.toolStart(toolName, args));
-            }
-            
-            // 执行工具
-            String result = executeToolCallWithStream(toolCall, sessionKey);
-            boolean success = result != null && !result.startsWith("Error:");
-            
-            // 通过增强回调输出工具调用结束事件
-            if (currentEnhancedCallback != null) {
                 currentEnhancedCallback.onEvent(StreamEvent.toolEnd(toolName, result, success));
             }
 
@@ -679,22 +860,35 @@ public class ReActExecutor {
      * @param sessionKey 会话标识符
      * @return 工具执行结果，如果执行失败返回以 "Error:" 开头的错误信息
      */
+    private String compactToolResult(String result) {
+        if (result == null || result.length() <= MAX_TOOL_RESULT_CHARS) {
+            return result;
+        }
+        int head = MAX_TOOL_RESULT_CHARS * 2 / 3;
+        int tail = MAX_TOOL_RESULT_CHARS - head;
+        return result.substring(0, head)
+                + "\n...[tool result truncated; original length: " + result.length() + "]...\n"
+                + result.substring(result.length() - tail);
+    }
+
     private String executeToolCall(ToolCall toolCall, String sessionKey) {
-        return runToolWithHooks(toolCall, sessionKey, null);
+        return toolInvocationService.execute(toolCall, sessionKey, null, executionContext,
+                feedbackManager, currentSessionKey);
     }
 
     /**
      * 执行单个工具调用（流式模式）。
      *
-     * <p>与非流式版本的唯一差异在于会将当前的流式回调传递给支持流式输出的工具
-     * （如 SpawnTool、CollaborateTool）。</p>
+     * <p>流式回调与会话上下文由 {@link ToolInvocationService} 在实际调用的 worker
+     * 线程中绑定，因此不同会话和同轮并行工具调用不会共享可变上下文。</p>
      *
      * @param toolCall   工具调用信息
      * @param sessionKey 会话标识符
      * @return 工具执行结果，如果执行失败返回以 "Error:" 开头的错误信息
      */
     private String executeToolCallWithStream(ToolCall toolCall, String sessionKey) {
-        return runToolWithHooks(toolCall, sessionKey, currentEnhancedCallback);
+        return toolInvocationService.execute(toolCall, sessionKey, currentEnhancedCallback, executionContext,
+                feedbackManager, currentSessionKey);
     }
 
     /**
@@ -712,106 +906,6 @@ public class ReActExecutor {
      *
      * <p>Hook 内部任何异常均由 {@link HookDispatcher} 吞掉并 fail-open，不会影响工具本身的执行。</p>
      */
-    private String runToolWithHooks(ToolCall toolCall, String sessionKey,
-                                    LLMProvider.EnhancedStreamCallback streamCallback) {
-        String toolName = toolCall.getName();
-        Map<String, Object> effectiveArgs = toolCall.getArguments();
-
-        // ---------- PreToolUse ----------
-        HookContext preCtx = HookContext.builder(HookEvent.PRE_TOOL_USE)
-                .sessionKey(sessionKey)
-                .toolName(toolName)
-                .toolInput(effectiveArgs)
-                .build();
-        HookDecision preDecision = hookDispatcher.fire(HookEvent.PRE_TOOL_USE, preCtx);
-
-        if (preDecision.isDeny()) {
-            String reason = preDecision.getReason() == null ? "blocked by hook" : preDecision.getReason();
-            String blocked = "Error: blocked by hook: " + reason;
-            if (feedbackManager != null && currentSessionKey != null) {
-                feedbackManager.recordToolResult(currentSessionKey, toolName, false);
-            }
-            return blocked;
-        }
-        if (preDecision.getModifiedInput() != null) {
-            effectiveArgs = preDecision.getModifiedInput();
-            logger.info("PreToolUse hook modified tool input", Map.of(
-                    "tool", toolName, "session_key", sessionKey == null ? "" : sessionKey));
-        }
-
-        // ---------- 工具执行 ----------
-        boolean success = false;
-        String result;
-        try {
-            setToolContext(toolName, sessionKey, streamCallback);
-            result = tools.execute(toolName, effectiveArgs);
-            success = result != null && !result.startsWith("Error:");
-        } catch (Exception e) {
-            result = "Error: " + e.getMessage();
-        }
-
-        // ---------- PostToolUse ----------
-        HookContext postCtx = HookContext.builder(HookEvent.POST_TOOL_USE)
-                .sessionKey(sessionKey)
-                .toolName(toolName)
-                .toolInput(effectiveArgs)
-                .toolOutput(result)
-                .build();
-        HookDecision postDecision = hookDispatcher.fire(HookEvent.POST_TOOL_USE, postCtx);
-
-        if (postDecision.isDeny()) {
-            String reason = postDecision.getReason() == null ? "blocked by hook" : postDecision.getReason();
-            result = "Error: blocked by hook: " + reason;
-            success = false;
-            logger.info("PostToolUse hook denied result", Map.of(
-                    "tool", toolName, "reason", reason));
-        } else if (postDecision.getModifiedOutput() != null) {
-            result = postDecision.getModifiedOutput();
-            // 结果被 hook 改写后，重新判断 success
-            success = result != null && !result.startsWith("Error:");
-            logger.info("PostToolUse hook modified tool output", Map.of(
-                    "tool", toolName));
-        }
-
-        // ---------- 反馈记录 ----------
-        if (feedbackManager != null && currentSessionKey != null) {
-            feedbackManager.recordToolResult(currentSessionKey, toolName, success);
-        }
-
-        return result;
-    }
-    
-    /**
-     * 设置工具的上下文信息（channel、chatId 和流式回调）。
-     * 
-     * 对于需要上下文感知的工具（如 SpawnTool、CollaborateTool、MessageTool、CronTool），
-     * 在执行前设置当前的通道、聊天 ID 和流式回调。
-     * 
-     * @param toolName 工具名称
-     * @param sessionKey 会话标识符（格式：channel:chatId）
-     * @param streamCallback 流式回调（用于子代理和协同工具，可为 null）
-     */
-    private void setToolContext(String toolName, String sessionKey, 
-                               LLMProvider.EnhancedStreamCallback streamCallback) {
-        if (sessionKey == null || !sessionKey.contains(":")) {
-            return;
-        }
-        
-        String[] parts = sessionKey.split(":", 2);
-        String channel = parts[0];
-        String chatId = parts[1];
-        
-        // 获取工具实例并设置上下文
-        tools.get(toolName).ifPresent(tool -> {
-            if (tool instanceof ToolContextAware contextAware) {
-                contextAware.setChannelContext(channel, chatId);
-            }
-            if (tool instanceof StreamAwareTool streamAware) {
-                streamAware.setStreamCallback(streamCallback);
-            }
-        });
-    }
-    
     /**
      * 判断 LLM 响应内容是否为空。
      * 
@@ -880,7 +974,7 @@ public class ReActExecutor {
     }
     
     /**
-     * 执行 LLM 请求之间的固定间隔等待。
+     * 执行 LLM 请求之间的可配置最小间隔等待。
      * 
      * 在每次 LLM 请求前调用（第一次请求除外），用于控制请求频率，避免过于频繁的 API 调用。
      * 在等待期间会检查中断标志，如果检测到中断则立即退出。
@@ -888,16 +982,17 @@ public class ReActExecutor {
      * @throws InterruptedException 如果等待被中断
      */
     private void waitForRequestInterval() throws InterruptedException {
-        if (REQUEST_INTERVAL_SECONDS <= 0) {
+        long configuredIntervalMillis = requestIntervalMillis;
+        if (configuredIntervalMillis <= 0) {
             return;
         }
         
         logger.debug("Waiting for request interval", Map.of(
-                "interval_seconds", REQUEST_INTERVAL_SECONDS
+                "interval_millis", configuredIntervalMillis
         ));
         
         // 将总延迟时间分解为多个小片段，以便能够及时响应中断
-        long totalMillis = REQUEST_INTERVAL_SECONDS * 1000;
+        long totalMillis = configuredIntervalMillis;
         long intervalMillis = 100; // 每100毫秒检查一次中断
         long elapsedMillis = 0;
         
@@ -930,7 +1025,7 @@ public class ReActExecutor {
         }
         
         logger.debug("Request interval completed", Map.of(
-                "interval_seconds", REQUEST_INTERVAL_SECONDS
+                "interval_millis", configuredIntervalMillis
         ));
     }
     

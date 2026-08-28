@@ -9,8 +9,8 @@ import java.util.Map;
  */
 public class MessageTool implements Tool, ToolContextAware {
     
-    private String currentChannel;
-    private String currentChatId;
+    private final ThreadLocal<String> currentChannel = new ThreadLocal<>();
+    private final ThreadLocal<String> currentChatId = new ThreadLocal<>();
     private TriConsumer sendCallback;
     
     public MessageTool() {
@@ -20,13 +20,19 @@ public class MessageTool implements Tool, ToolContextAware {
      * 设置当前消息上下文
      */
     public void setContext(String channel, String chatId) {
-        this.currentChannel = channel;
-        this.currentChatId = chatId;
+        this.currentChannel.set(channel);
+        this.currentChatId.set(chatId);
     }
     
     @Override
     public void setChannelContext(String channel, String chatId) {
         setContext(channel, chatId);
+    }
+
+    @Override
+    public void clearChannelContext() {
+        currentChannel.remove();
+        currentChatId.remove();
     }
     
     /**
@@ -94,10 +100,10 @@ public class MessageTool implements Tool, ToolContextAware {
         String chatId = (String) args.get("chat_id");
         
         if (channel == null || channel.isEmpty()) {
-            channel = currentChannel;
+            channel = currentChannel.get();
         }
         if (chatId == null || chatId.isEmpty()) {
-            chatId = currentChatId;
+            chatId = currentChatId.get();
         }
         
         if (channel == null || chatId == null) {

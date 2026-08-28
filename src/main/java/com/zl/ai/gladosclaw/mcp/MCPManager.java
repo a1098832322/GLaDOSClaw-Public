@@ -5,6 +5,7 @@ import com.zl.ai.gladosclaw.config.MCPServersConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.tools.MCPTool;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.extension.ExtensionHealth;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -123,6 +124,7 @@ public class MCPManager {
         MCPMessage toolsResponse = client.sendRequest("tools/list", Collections.emptyMap());
         List<MCPServerInfo.ToolInfo> tools = parseTools(toolsResponse.getResult());
         serverInfo.setTools(tools);
+        serverInfo.setHealth(ExtensionHealth.healthy("connected; tools=" + tools.size()));
         
         // 保存客户端和服务器信息
         clients.put(name, client);
@@ -228,6 +230,7 @@ public class MCPManager {
         MCPMessage toolsResponse = newClient.sendRequest("tools/list", Collections.emptyMap());
         List<MCPServerInfo.ToolInfo> tools = parseTools(toolsResponse.getResult());
         serverInfo.setTools(tools);
+        serverInfo.setHealth(ExtensionHealth.healthy("reconnected; tools=" + tools.size()));
         
         clients.put(name, newClient);
         serverInfos.put(name, serverInfo);
@@ -323,6 +326,7 @@ public class MCPManager {
                         toolRegistry.unregister("mcp_" + name + "_" + toolInfo.getName());
                     }
                 }
+                if (info != null) info.setHealth(ExtensionHealth.stopped());
                 
                 // 关闭客户端连接
                 client.close();
@@ -372,5 +376,11 @@ public class MCPManager {
     public boolean isServerConnected(String name) {
         MCPClient client = clients.get(name);
         return client != null && client.isConnected();
+    }
+
+    /** Returns whether the configured MCP transport uses a network endpoint. */
+    public boolean isNetworkServer(String name) {
+        MCPServersConfig.MCPServerConfig server = serverConfigs.get(name);
+        return server != null && !server.isStdio();
     }
 }

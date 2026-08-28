@@ -11,6 +11,8 @@ import com.zl.ai.gladosclaw.harness.HarnessResult;
 import com.zl.ai.gladosclaw.harness.HarnessStatus;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.Message;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import com.zl.ai.gladosclaw.runtime.ExecutionEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +33,7 @@ public class LoopBasedHarness implements Harness {
     private ReActExecutor executor;
     private volatile boolean running;
     private String executionId;
+    private volatile CancellationToken cancellationToken;
 
     public LoopBasedHarness(HarnessComponents components, HarnessConfig config) {
         this.components = components;
@@ -46,6 +49,7 @@ public class LoopBasedHarness implements Harness {
             executor = new ReActExecutor(
                     components.provider(), components.tools(), components.sessions(),
                     model, providerName, config.getMaxIterations(), config.getMaxTokens());
+            executor.setMaxParallelToolCalls(config.getMaxParallelToolCalls());
             if (components.tokenUsageStore() != null) {
                 executor.setTokenUsageStore(components.tokenUsageStore());
             }
@@ -66,7 +70,15 @@ public class LoopBasedHarness implements Harness {
         }
         this.executionId = "loop-" + UUID.randomUUID().toString().substring(0, 8);
         this.running = true;
+        this.cancellationToken = new CancellationToken();
         ReActExecutor ex = getExecutor();
+        ex.setExecutionId(executionId);
+        Object sink = context.getMetadata().get("executionEventSink");
+        if (sink instanceof java.util.function.Consumer<?> consumer) {
+            @SuppressWarnings("unchecked")
+            java.util.function.Consumer<ExecutionEvent> eventSink = (java.util.function.Consumer<ExecutionEvent>) consumer;
+            ex.setExecutionEventSink(eventSink);
+        }
         long started = System.currentTimeMillis();
         try {
             List<Message> messages = new ArrayList<>();
@@ -78,7 +90,7 @@ public class LoopBasedHarness implements Harness {
 
             String sessionKey = context.getSessionKey() != null
                     ? context.getSessionKey() : "harness:" + executionId;
-            String output = ex.execute(messages, sessionKey);
+            String output = ex.execute(messages, sessionKey, cancellationToken);
             long tokens = ex.getLastUsage() != null
                     ? ex.getLastUsage().getTotalTokens() : 0;
 
@@ -93,6 +105,7 @@ public class LoopBasedHarness implements Harness {
             return HarnessResult.failed(executionId, String.valueOf(e.getMessage()));
         } finally {
             this.running = false;
+            this.cancellationToken = null;
         }
     }
 
@@ -101,6 +114,7 @@ public class LoopBasedHarness implements Harness {
         if (executor != null) {
             executor.abort();
         }
+        if (cancellationToken != null) cancellationToken.cancel();
     }
 
     @Override

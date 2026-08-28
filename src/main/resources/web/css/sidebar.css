@@ -13,17 +13,206 @@
 }
 
 .logo {
-    padding: 20px;
+    padding: 16px 20px;
     display: flex;
     align-items: center;
     gap: 12px;
     border-bottom: 1px solid var(--border);
 }
 
-.logo-icon {
-    width: 60px;
-    height: 40px;
-    flex-shrink: 0;
+.logo-mark {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+    overflow: visible;
+    filter: drop-shadow(0 6px 12px rgba(79, 70, 229, 0.18));
+    background: url('/img/glados-mark.png') center / contain no-repeat;
+}
+
+.logo-mark > *,
+.login-logo > * {
+    display: none;
+}
+
+.login-logo {
+    background: url('/img/glados-logo.png') center / contain no-repeat;
+}
+
+/* Unified brand asset used by the sidebar and authentication screen. */
+svg.logo-mark { display: none; }
+.brand-logo {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+    display: block;
+    object-fit: contain;
+    filter: drop-shadow(0 5px 10px rgba(245, 115, 22, 0.20));
+}
+
+/* The light asset keeps the same orange aperture but darkens the wordmark
+   and core so the logo remains legible on the light theme surface. */
+body:not(.dark-theme) .brand-logo {
+    content: url('/img/glados-logo-light.png?v=20260820e');
+}
+
+body:not(.dark-theme) .logo > .brand-logo {
+    content: url('/img/glados-mark-light.png?v=20260821f');
+    transform-origin: center;
+}
+
+body:not(.dark-theme) .logo > .brand-logo.logo-motion-hop {
+    animation: light-logo-hop 820ms cubic-bezier(.36, .04, .22, 1.2);
+}
+
+body:not(.dark-theme) .logo > .brand-logo.logo-motion-wiggle {
+    animation: light-logo-wiggle 920ms ease-in-out;
+}
+
+body:not(.dark-theme) .logo > .brand-logo.logo-motion-twirl {
+    animation: light-logo-twirl 1050ms cubic-bezier(.3, .8, .25, 1);
+}
+
+body:not(.dark-theme) .logo > .brand-logo.logo-motion-pop {
+    animation: light-logo-pop 760ms cubic-bezier(.2, 1.45, .45, 1);
+}
+
+@keyframes light-logo-hop {
+    0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+    26% { transform: translateY(-7px) rotate(-5deg) scale(1.04); }
+    48% { transform: translateY(0) rotate(4deg) scale(.96); }
+    70% { transform: translateY(-3px) rotate(-2deg) scale(1.02); }
+}
+
+@keyframes light-logo-wiggle {
+    0%, 100% { transform: rotate(0) translateY(0); }
+    18% { transform: rotate(-9deg) translateY(-2px); }
+    36% { transform: rotate(8deg) translateY(0); }
+    54% { transform: rotate(-6deg) translateY(-1px); }
+    72% { transform: rotate(4deg) translateY(0); }
+}
+
+@keyframes light-logo-twirl {
+    0% { transform: rotate(0) scale(1); }
+    46% { transform: rotate(385deg) scale(1.08); }
+    72% { transform: rotate(350deg) scale(.98); }
+    100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes light-logo-pop {
+    0%, 100% { transform: translateY(0) scale(1); }
+    32% { transform: translateY(2px) scale(.9); }
+    62% { transform: translateY(-5px) scale(1.12); }
+    82% { transform: translateY(-1px) scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:not(.dark-theme) .logo > .brand-logo.logo-motion-hop,
+    body:not(.dark-theme) .logo > .brand-logo.logo-motion-wiggle,
+    body:not(.dark-theme) .logo > .brand-logo.logo-motion-twirl,
+    body:not(.dark-theme) .logo > .brand-logo.logo-motion-pop {
+        animation: none;
+    }
+}
+
+/* The inline legacy login mark is kept only for old templates; the image
+   above is the single visible login logo. */
+.login-header > svg.login-logo {
+    display: none !important;
+}
+
+.login-brand-logo {
+    width: 164px;
+    height: 164px;
+    margin: 0 auto 4px;
+}
+
+.logo-shell {
+    fill: var(--logo-shell-fill, #f3f5f1);
+    stroke: var(--logo-outline, rgba(99, 102, 241, 0.28));
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+}
+
+.logo-wire {
+    fill: none;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+}
+
+.logo-wire-blue { stroke: var(--logo-accent, #38bdf8); }
+.logo-wire-orange { stroke: var(--logo-portal-orange, var(--warning)); }
+
+.logo-shell-shadow {
+    fill: var(--logo-shell-shadow, rgba(148, 163, 184, 0.42));
+    opacity: 0.72;
+}
+
+.logo-shell-highlight {
+    fill: var(--logo-shell-highlight, rgba(255, 220, 160, 0.32));
+    opacity: 0.78;
+}
+
+.logo-potato-crease {
+    fill: none;
+    stroke: var(--logo-crease, rgba(120, 72, 35, 0.48));
+    stroke-width: 0.8;
+    stroke-linecap: round;
+}
+
+.logo-potato-spot {
+    fill: var(--logo-potato-spot, rgba(91, 58, 28, 0.62));
+}
+
+.logo-orbit {
+    fill: none;
+    stroke: var(--logo-accent, var(--primary));
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    opacity: 0.92;
+}
+
+.logo-orbit-secondary {
+    stroke: var(--logo-portal-orange, var(--warning));
+    stroke-width: 1.45;
+    opacity: 0.78;
+}
+
+.logo-eye-shadow {
+    fill: var(--logo-eye-shadow, #1f2937);
+    opacity: 0.9;
+}
+
+.logo-eye-plate {
+    fill: var(--logo-eye-plate, #e5e7eb);
+    stroke: var(--logo-eye-outline, #64748b);
+    stroke-width: 0.7;
+}
+
+.logo-eye-slot {
+    fill: var(--logo-eye-slot, #030712);
+}
+
+.logo-eye-tab {
+    fill: var(--logo-eye-tab, #111827);
+    stroke: var(--logo-eye-tab, #111827);
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+
+.logo-lens {
+    fill: var(--logo-lens, var(--warning));
+    stroke: var(--logo-lens-ring, #f97316);
+    stroke-width: 1;
+    filter: drop-shadow(0 0 2px var(--logo-lens-glow, rgba(251, 191, 36, 0.82)));
+}
+
+.logo-lens-highlight {
+    fill: var(--logo-lens-highlight, #fff7ed);
+    opacity: 0.88;
+}
+
+.legacy-logo {
+    display: none;
 }
 
 .logo-info {
@@ -33,18 +222,21 @@
 }
 
 .logo-text {
-    font-size: 20px;
-    font-weight: 700;
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: -0.025em;
     color: var(--text);
 }
 
 .version-badge {
     font-size: 10px;
+    font-weight: 600;
     color: var(--text-secondary);
-    background: var(--bg);
-    padding: 1px 6px;
+    background: rgba(255, 255, 255, 0.48);
+    padding: 2px 6px;
     border-radius: 8px;
     border: 1px solid var(--border);
+    letter-spacing: -0.01em;
 }
 
 .nav-section {
@@ -90,6 +282,7 @@
 }
 
 .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -99,6 +292,11 @@
     border-radius: 8px;
     margin: 2px 8px;
     transition: all 0.2s;
+}
+
+/* Keep the native hidden state effective despite the flex layout above. */
+.nav-item[hidden] {
+    display: none !important;
 }
 
 .nav-item:hover {
@@ -117,15 +315,75 @@
     text-align: center;
 }
 
+.nav-item-label {
+    position: relative;
+    min-width: 0;
+}
+
+.nav-review-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    position: absolute;
+    top: -9px;
+    right: -15px;
+    margin: 0;
+    background: var(--error);
+    border: 2px solid var(--card);
+    border-radius: 999px;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--error) 38%, transparent);
+    white-space: nowrap;
+}
+
+.nav-review-badge[hidden] {
+    display: none;
+}
+
+/* Light theme only: colorful SVG icons replace the legacy emoji while the
+   original emoji remains available in dark mode until it is redesigned. */
+.menu-icon-svg {
+    display: none;
+}
+
+body:not(.dark-theme).light-menu-icons-ready .nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+}
+
+body:not(.dark-theme).light-menu-icons-ready .menu-icon-svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+    overflow: visible;
+    filter: saturate(1.1) contrast(1.04) drop-shadow(0 2px 3px var(--menu-icon-shadow, rgba(130, 112, 192, 0.25)));
+    opacity: 0.98;
+    transition: filter 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+body:not(.dark-theme).light-menu-icons-ready .nav-item:hover .menu-icon-svg,
+body:not(.dark-theme).light-menu-icons-ready .nav-item.active .menu-icon-svg,
+body:not(.dark-theme).light-menu-icons-ready .nav-group-header:hover .menu-icon-svg {
+    filter: saturate(1.22) contrast(1.08) drop-shadow(0 3px 5px var(--menu-icon-shadow, rgba(130, 112, 192, 0.34)));
+    opacity: 1;
+    transform: translateY(-0.5px) scale(1.045);
+}
+
 /* 皮肤切换按钮 */
 .theme-toggle {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    z-index: 1000;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+    position: static;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 6px;
     background: var(--card);
     border: 1px solid var(--border);
     cursor: pointer;
@@ -138,14 +396,8 @@
 }
 
 .theme-toggle:hover {
-    transform: scale(1.1);
+    transform: none;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-body.dark-theme .theme-toggle {
-    background: #2a2a2a;
-    border-color: #00ff41;
-    box-shadow: 0 0 10px rgba(0, 255, 65, 0.3);
 }
 
 /* 导航菜单标签（如 BETA） */
@@ -154,14 +406,9 @@ body.dark-theme .theme-toggle {
     font-weight: 700;
     padding: 1px 5px;
     border-radius: 4px;
-    background: #6366f1;
+    background: var(--primary);
     color: #fff;
     margin-left: auto;
     line-height: 1.4;
     letter-spacing: 0.5px;
-}
-
-body.dark-theme .nav-tag {
-    background: #00ff41;
-    color: #1a1a1a;
 }

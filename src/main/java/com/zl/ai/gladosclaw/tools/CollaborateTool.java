@@ -8,15 +8,19 @@ import com.zl.ai.gladosclaw.collaboration.workflow.WorkflowGenerator;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 多Agent协同工具
  * 允许主Agent启动多Agent协同完成复杂任务
  */
-public class CollaborateTool implements Tool, StreamAwareTool {
+public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextAware {
     
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
     
@@ -28,15 +32,18 @@ public class CollaborateTool implements Tool, StreamAwareTool {
 
     /** 模型名称 */
     private String model;
+    private Supplier<AgentExecutionContext> contextSupplier;
+    private Function<AgentExecutionContext, AgentOrchestrator> orchestratorFactory;
+    private final ThreadLocal<AgentExecutionContext> invocationContext = new ThreadLocal<>();
 
     /** 流式回调（用于输出协同过程） */
-    private volatile LLMProvider.EnhancedStreamCallback streamCallback;
+    private final ThreadLocal<LLMProvider.EnhancedStreamCallback> streamCallback = new ThreadLocal<>();
 
     /** 协同消息处理器（将每个 Agent 发言写入群聊历史），参数为 (agentName, content) */
     private volatile java.util.function.BiConsumer<String, String> collaborationMessageHandler;
 
     /** 当前正在执行的编排器（用于外部中止协同） */
-    private volatile AgentOrchestrator activeOrchestrator;
+    private final Set<AgentOrchestrator> activeOrchestrators = ConcurrentHashMap.newKeySet();
 
     /** 智能体注册中心（用于查找已注册 agent 的模型配置） */
     private volatile com.zl.ai.gladosclaw.multiagent.AgentRegistry agentRegistry;
@@ -47,6 +54,13 @@ public class CollaborateTool implements Tool, StreamAwareTool {
     
     public CollaborateTool(AgentOrchestrator orchestrator) {
         this.orchestrator = orchestrator;
+    }
+
+    /** Uses a fresh orchestrator for every invocation, bound to that call's snapshot. */
+    public CollaborateTool(Supplier<AgentExecutionContext> contextSupplier,
+                           Function<AgentExecutionContext, AgentOrchestrator> orchestratorFactory) {
+        this.contextSupplier = contextSupplier;
+        this.orchestratorFactory = orchestratorFactory;
     }
     
     /**
@@ -63,13 +77,18 @@ public class CollaborateTool implements Tool, StreamAwareTool {
         this.provider = provider;
         this.model = model;
     }
+
+    @Override
+    public void setExecutionContext(AgentExecutionContext context) {
+        if (context == null) invocationContext.remove(); else invocationContext.set(context);
+    }
     
     /**
      * 设置流式回调，用于输出协同的执行过程。
      */
     @Override
     public void setStreamCallback(LLMProvider.EnhancedStreamCallback callback) {
-        this.streamCallback = callback;
+        if (callback == null) streamCallback.remove(); else streamCallback.set(callback);
     }
 
     /**
@@ -89,9 +108,8 @@ public class CollaborateTool implements Tool, StreamAwareTool {
 
     /** 中止正在执行的协同 */
     public void abortCollaboration() {
-        AgentOrchestrator orch = this.activeOrchestrator;
-        if (orch != null) {
-            orch.shutdown();
+        for (AgentOrchestrator orchestrator : activeOrchestrators) {
+            orchestrator.shutdown();
         }
     }
     
@@ -170,9 +188,14 @@ public class CollaborateTool implements Tool, StreamAwareTool {
     @Override
     @SuppressWarnings("unchecked")
     public String execute(Map<String, Object> args) throws ToolException {
-        if (orchestrator == null) {
-            throw new ToolException("协同编排器未初始化");
-        }
+        try {
+            AgentExecutionContext context = invocationContext.get();
+            if (context == null && contextSupplier != null) context = contextSupplier.get();
+            AgentOrchestrator effectiveOrchestrator = orchestratorFactory != null && context != null
+                    ? orchestratorFactory.apply(context) : orchestrator;
+            if (effectiveOrchestrator == null) {
+                throw new ToolException("协同编排器未初始化");
+            }
 
         String modeStr = (String) args.get("mode");
         String topic = (String) args.get("topic");
@@ -205,15 +228,17 @@ public class CollaborateTool implements Tool, StreamAwareTool {
 
             // workflow 模式：自动生成执行计划
             if (config.getMode() == CollaborationConfig.Mode.WORKFLOW && config.getWorkflow() == null) {
-                if (provider == null) {
+                LLMProvider workflowProvider = context != null ? context.provider() : provider;
+                String workflowModel = context != null ? context.actualModel() : model;
+                if (workflowProvider == null) {
                     throw new ToolException("workflow模式需要配置LLM Provider");
                 }
-                WorkflowGenerator generator = new WorkflowGenerator(provider, model);
+                WorkflowGenerator generator = new WorkflowGenerator(workflowProvider, workflowModel);
                 config.setWorkflow(generator.generate(topic, rolesData));
             }
 
             // 记录当前编排器，支持外部中止
-            this.activeOrchestrator = orchestrator;
+            activeOrchestrators.add(effectiveOrchestrator);
             try {
             // 执行协同：如有消息处理器，走流式路径以便捕获轮次进度
             java.util.function.BiConsumer<String, String> msgHandler = this.collaborationMessageHandler;
@@ -221,10 +246,11 @@ public class CollaborateTool implements Tool, StreamAwareTool {
             int totalRounds = config.getMaxRounds() > 0 ? config.getMaxRounds() : 0;
             String roundInfo = totalRounds > 0 ? "，预计 " + totalRounds + " 轮" : "";
             String result;
-            if (streamCallback != null || msgHandler != null) {
+            LLMProvider.EnhancedStreamCallback currentStreamCallback = streamCallback.get();
+            if (currentStreamCallback != null || msgHandler != null) {
                 LLMProvider.EnhancedStreamCallback effectiveCallback = event -> {
-                    if (streamCallback != null) {
-                        streamCallback.onEvent(event);
+                    if (currentStreamCallback != null) {
+                        currentStreamCallback.onEvent(event);
                     }
                     if (msgHandler != null) {
                         var type = event.getType();
@@ -242,15 +268,15 @@ public class CollaborateTool implements Tool, StreamAwareTool {
                         }
                     }
                 };
-                result = orchestrator.orchestrateWithStream(config, topic, effectiveCallback);
+                result = effectiveOrchestrator.orchestrateWithStream(config, topic, effectiveCallback);
             } else {
-                result = orchestrator.orchestrate(config, topic);
+                result = effectiveOrchestrator.orchestrate(config, topic);
             }
 
             logger.info("协同完成", Map.of("mode", modeStr));
             return result;
             } finally {
-                activeOrchestrator = null;
+                activeOrchestrators.remove(effectiveOrchestrator);
             }
 
         } catch (IllegalArgumentException e) {
@@ -258,6 +284,9 @@ public class CollaborateTool implements Tool, StreamAwareTool {
         } catch (Exception e) {
             logger.error("协同执行失败", Map.of("error", e.getMessage()));
             throw new ToolException("协同执行失败: " + e.getMessage());
+        }
+        } finally {
+            invocationContext.remove();
         }
     }
 

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 上下文构建器，用于构建 Agent 运行所需的完整上下文。
@@ -44,11 +45,9 @@ public class ContextBuilder {
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("context");
     
     private static final String SECTION_SEPARATOR = "\n\n---\n\n";
-
-    /** 历史消息超过此数量时触发前缀压缩 */
-    private static final int HISTORY_COMPRESS_THRESHOLD = 30;
-    /** 压缩后保留的最近消息数 */
-    private static final int HISTORY_KEEP_RECENT = 12;
+    private static final int MAX_HISTORY_MESSAGE_CHARS = 32000;
+    private static final int MAX_HISTORY_CHARS_MIN = 100000;
+    private static final int MAX_HISTORY_CHARS_MAX = 400000;
 
     private final String workspace;
     private ToolRegistry tools;
@@ -57,9 +56,11 @@ public class ContextBuilder {
     
     private volatile PromptOptimizer promptOptimizer;
     
-    private int contextWindow = AgentConstants.DEFAULT_CONTEXT_WINDOW;
+    private volatile int contextWindow = AgentConstants.DEFAULT_CONTEXT_WINDOW;
+    private volatile int maxOutputTokens = AgentConstants.DEFAULT_MAX_TOKENS;
+    private volatile String pythonExecutablePath = "";
     
-    private final List<ContextSection> sections = new ArrayList<>();
+    private final List<ContextSection> sections = new CopyOnWriteArrayList<>();
     
     /**
      * 创建上下文构建器。
@@ -174,7 +175,7 @@ public class ContextBuilder {
     public String buildSystemPrompt(String currentMessage) {
         SectionContext ctx = new SectionContext(
             currentMessage, workspace, contextWindow,
-            tools, promptOptimizer, skillsLoader, memory
+            tools, promptOptimizer, skillsLoader, memory, pythonExecutablePath, "", "", ""
         );
         
         List<String> parts = new ArrayList<>();
@@ -194,7 +195,17 @@ public class ContextBuilder {
      * @param contextWindow 上下文窗口 token 数
      */
     public void setContextWindow(int contextWindow) {
-        this.contextWindow = contextWindow;
+        this.contextWindow = contextWindow > 0 ? contextWindow : AgentConstants.DEFAULT_CONTEXT_WINDOW;
+    }
+
+    /** Sets the output reservation used by the request-time context budget planner. */
+    public void setMaxOutputTokens(int maxOutputTokens) {
+        this.maxOutputTokens = Math.max(1, maxOutputTokens);
+    }
+
+    /** Sets the interpreter shown in skill execution guidance. */
+    public void setPythonExecutablePath(String pythonExecutablePath) {
+        this.pythonExecutablePath = pythonExecutablePath == null ? "" : pythonExecutablePath.trim();
     }
 
     /**
@@ -211,7 +222,7 @@ public class ContextBuilder {
      */
     public List<Message> buildMessages(List<Message> history, String summary, String currentMessage, 
                                         String channel, String chatId) {
-        return buildMessages(history, summary, currentMessage, null, channel, chatId);
+        return buildMessages(history, summary, currentMessage, null, channel, chatId, null);
     }
     
     /**
@@ -230,10 +241,17 @@ public class ContextBuilder {
      */
     public List<Message> buildMessages(List<Message> history, String summary, String currentMessage, 
                                         List<String> images, String channel, String chatId) {
+        return buildMessages(history, summary, currentMessage, images, channel, chatId, null);
+    }
+
+    /** Builds a request context with the exact session key used for memory isolation. */
+    public List<Message> buildMessages(List<Message> history, String summary, String currentMessage,
+                                        List<String> images, String channel, String chatId,
+                                        String sessionKey) {
         List<Message> messages = new ArrayList<>();
         
         // 构建系统提示词（传入当前消息用于记忆相关性检索）
-        String systemPrompt = buildSystemPromptWithSession(currentMessage, channel, chatId, summary);
+        String systemPrompt = buildSystemPromptWithSession(currentMessage, channel, chatId, sessionKey, summary);
         
         logger.debug("System prompt built", Map.of(
                 "total_chars", systemPrompt.length(),
@@ -243,13 +261,11 @@ public class ContextBuilder {
         // 添加系统消息
         messages.add(Message.system(systemPrompt));
         
-        // 添加历史记录（清理 + 前缀压缩）
+        // 添加历史记录（仅清理开头孤立的 tool 消息）
+        // 上下文压缩统一由 SessionSummarizer 负责（异步、LLM 摘要、保留数可配置），
+        // 请求层不再做第二次前缀压缩，避免两套阈值不一致且硬编码不可控。
         if (history != null && !history.isEmpty()) {
-            List<Message> working = new ArrayList<>(sanitizeHistory(new ArrayList<>(history)));
-            // 历史过长时压缩旧消息为摘要，减少 token 消耗
-            if (working.size() > HISTORY_COMPRESS_THRESHOLD) {
-                working = compressHistory(working);
-            }
+            List<Message> working = limitHistoryForPrompt(history);
             List<Message> processedHistory = processHistoryImages(working);
             messages.addAll(processedHistory);
         }
@@ -263,7 +279,17 @@ public class ContextBuilder {
             messages.add(Message.user(currentMessage));
         }
         
-        return messages;
+        ContextBudgetPlanner.Plan plan = ContextBudgetPlanner.plan(messages, contextWindow, maxOutputTokens);
+        if (plan.droppedMessages() > 0) {
+            logger.info("Context budget applied before provider request", Map.of(
+                    "contextWindow", plan.contextWindow(),
+                    "inputBudget", plan.inputBudget(),
+                    "reservedOutput", plan.reservedOutput(),
+                    "droppedMessages", plan.droppedMessages()));
+        }
+        // ReAct appends the assistant response and tool results during a single run.
+        // The planner's snapshot is immutable, so hand execution its own mutable copy.
+        return new ArrayList<>(plan.messages());
     }
     
     /**
@@ -325,6 +351,54 @@ public class ContextBuilder {
      * 随每轮对话重复发送，会导致上下文窗口迅速膨胀。
      * 因此历史消息中的图片一律丢弃——模型在当轮已经看过图片，后续轮次无需重复传入。
      */
+    private List<Message> limitHistoryForPrompt(List<Message> history) {
+        int budget = Math.min(MAX_HISTORY_CHARS_MAX,
+                Math.max(MAX_HISTORY_CHARS_MIN, contextWindow * 2));
+        List<Message> selected = new ArrayList<>();
+        int used = 0;
+
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Message original = history.get(i);
+            String content = compactHistoryContent(original.getContent(), MAX_HISTORY_MESSAGE_CHARS);
+            int chars = content == null ? 0 : content.length();
+            if (!selected.isEmpty() && used + chars > budget) {
+                break;
+            }
+            selected.add(copyMessageForPrompt(original, content));
+            used += chars;
+        }
+
+        java.util.Collections.reverse(selected);
+        List<Message> sanitized = sanitizeHistory(selected);
+        if (selected.size() < history.size()) {
+            logger.debug("Prompt history capped to protect active context", Map.of(
+                    "original_messages", history.size(),
+                    "selected_messages", sanitized.size(),
+                    "char_budget", budget));
+        }
+        return sanitized;
+    }
+
+    private String compactHistoryContent(String content, int maxChars) {
+        if (content == null || content.length() <= maxChars) return content;
+        int head = maxChars * 2 / 3;
+        int tail = maxChars - head;
+        return content.substring(0, head)
+                + "\n...[history content truncated; original length: " + content.length() + "]...\n"
+                + content.substring(content.length() - tail);
+    }
+
+    private Message copyMessageForPrompt(Message original, String content) {
+        Message copy = new Message(original.getRole(), content);
+        copy.setToolCalls(original.getToolCalls());
+        copy.setToolCallId(original.getToolCallId());
+        copy.setImages(original.getImages());
+        copy.setThinkingContent(original.getThinkingContent());
+        copy.setTokenUsage(original.getTokenUsage());
+        copy.setCreatedAt(original.getCreatedAt());
+        return copy;
+    }
+
     private List<Message> processHistoryImages(List<Message> history) {
         List<Message> processed = new ArrayList<>();
         for (Message msg : history) {
@@ -354,9 +428,20 @@ public class ContextBuilder {
      * @param summary 对话摘要
      * @return 完整的系统提示词
      */
-    private String buildSystemPromptWithSession(String currentMessage, String channel, String chatId, String summary) {
+    private String buildSystemPromptWithSession(String currentMessage, String channel, String chatId,
+                                                String sessionKey, String summary) {
 
-        StringBuilder systemPrompt = new StringBuilder(buildSystemPrompt(currentMessage));
+        SectionContext ctx = new SectionContext(
+                currentMessage, workspace, contextWindow,
+                tools, promptOptimizer, skillsLoader, memory, pythonExecutablePath, channel, chatId, sessionKey);
+        List<String> parts = new ArrayList<>();
+        for (ContextSection section : sections) {
+            String content = section.build(ctx);
+            if (StringUtils.isNotBlank(content)) {
+                parts.add(content);
+            }
+        }
+        StringBuilder systemPrompt = new StringBuilder(String.join(SECTION_SEPARATOR, parts));
         
         // 添加当前会话信息
         if (StringUtils.isNotBlank(channel) && StringUtils.isNotBlank(chatId)) {
@@ -382,77 +467,6 @@ public class ContextBuilder {
      * @param history 原始历史消息列表
      * @return 清理后的历史消息列表
      */
-    /**
-     * 前缀压缩：历史消息超阈值时，保留最近 N 条，旧消息替换为结构化摘要。
-     * 用少量 token 保留旧对话的关键信息（文件操作、工具调用、重要结论）。
-     */
-    private List<Message> compressHistory(List<Message> history) {
-        int trimCount = history.size() - HISTORY_KEEP_RECENT;
-        if (trimCount <= 0) return history;
-
-        List<Message> trimmed = new ArrayList<>(history.subList(0, trimCount));
-        List<Message> recent = new ArrayList<>(history.subList(trimCount, history.size()));
-
-        // 从被裁剪的消息中提取关键信息
-        StringBuilder summary = new StringBuilder();
-        summary.append("[系统提示] 之前的对话已压缩为摘要（节省 token）。以下是较早对话中的关键信息：\n");
-        int fileOps = 0, toolCalls = 0;
-        java.util.Set<String> files = new java.util.LinkedHashSet<>();
-        for (Message m : trimmed) {
-            if ("tool".equals(m.getRole())) {
-                toolCalls++;
-                String content = m.getContent();
-                if (content != null) {
-                    // 提取文件相关操作
-                    for (String line : content.split("\n")) {
-                        if (line.contains("write_file") || line.contains("edit_file")
-                                || line.contains("read_file") || line.contains("list_dir")) {
-                            fileOps++;
-                            // 尝试提取文件名
-                            int idx = Math.max(
-                                Math.max(line.indexOf(".java"), line.indexOf(".md")),
-                                Math.max(line.indexOf(".json"), line.indexOf(".html")));
-                            if (idx > 0) {
-                                int start = line.lastIndexOf('/', idx);
-                                if (start < 0) start = line.lastIndexOf('\\', idx);
-                                if (start < 0) start = line.lastIndexOf(' ', idx);
-                                String fname = line.substring(Math.max(0, start + 1), idx + 5).trim();
-                                if (fname.length() < 80) files.add(fname);
-                            }
-                        }
-                    }
-                }
-            } else if ("assistant".equals(m.getRole()) && m.getContent() != null) {
-                // 提取 assistant 中的关键结论（含"结论"/"完成"/"修复"等关键词的句子）
-                String[] sentences = m.getContent().split("[。！\\n]");
-                for (String s : sentences) {
-                    String t = s.trim();
-                    if (t.length() > 10 && t.length() < 200
-                            && (t.contains("完成") || t.contains("修复") || t.contains("结论")
-                             || t.contains("结果") || t.contains("发现") || t.contains("确认"))) {
-                        summary.append("- ").append(t).append("\n");
-                        if (summary.length() > 600) break;
-                    }
-                }
-            }
-        }
-        summary.append("- 共 ").append(trimCount).append(" 条旧消息（含 ").append(toolCalls)
-              .append(" 次工具调用，").append(fileOps).append(" 次文件操作）\n");
-        if (!files.isEmpty()) {
-            summary.append("- 涉及文件：" + String.join(", ", files) + "\n");
-        }
-
-        List<Message> result = new ArrayList<>();
-        result.add(Message.system(summary.toString()));
-        result.addAll(recent);
-
-        logger.debug("History compressed", Map.of(
-                "originalSize", history.size(),
-                "compressedTo", result.size(),
-                "trimmedCount", trimCount));
-        return result;
-    }
-
     private List<Message> sanitizeHistory(List<Message> history) {
         if (history.isEmpty()) {
             return history;

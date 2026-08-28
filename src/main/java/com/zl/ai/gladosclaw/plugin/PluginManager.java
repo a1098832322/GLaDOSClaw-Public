@@ -3,9 +3,14 @@ package com.zl.ai.gladosclaw.plugin;
 import com.zl.ai.gladosclaw.hooks.HookDispatcher;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.extension.ExtensionHealth;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -19,9 +24,12 @@ public class PluginManager {
     private final PluginLoader loader;
     private final ToolRegistry toolRegistry;
     private final HookDispatcher hookDispatcher;
+    private final PluginStateStore stateStore;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private final Map<String, PluginEntry> plugins = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<PluginLifecycleListener> lifecycleListeners = new CopyOnWriteArrayList<>();
     private volatile boolean initialized;
+    private volatile String nodeExecutablePath = "node";
 
     /** Node.js 桥接超时（毫秒） */
     private volatile long bridgeTimeoutMs = 30_000;
@@ -30,6 +38,7 @@ public class PluginManager {
         this.loader = new PluginLoader(workspace);
         this.toolRegistry = toolRegistry;
         this.hookDispatcher = hookDispatcher;
+        this.stateStore = new PluginStateStore(workspace);
     }
 
     // ---- 初始化 ----
@@ -46,9 +55,15 @@ public class PluginManager {
             for (PluginEntry entry : discovered) {
                 plugins.put(entry.getId(), entry);
                 loader.load(entry);
-                // 自动启用设为 onStartup 的插件
-                if (entry.getManifest() != null && entry.getManifest().isAutoStart()) {
-                    enable(entry.getId());
+                // A user choice overrides the manifest default. This keeps
+                // manual enable/disable decisions across service restarts
+                // without changing a third-party plugin package.
+                Boolean override = stateStore.getEnabledOverride(entry.getId()).orElse(null);
+                if (override != null ? override
+                        : entry.getManifest() != null && entry.getManifest().isAutoStart()) {
+                    enableInternal(entry.getId());
+                } else if (override != null) {
+                    disableInternal(entry.getId());
                 }
             }
             initialized = true;
@@ -64,6 +79,13 @@ public class PluginManager {
 
     /** 启用插件 */
     public boolean enable(String id) {
+        boolean enabled = enableInternal(id);
+        if (enabled) stateStore.setEnabled(id, true);
+        if (enabled) notifyEnabled(get(id));
+        return enabled;
+    }
+
+    private boolean enableInternal(String id) {
         PluginEntry entry = get(id);
         if (entry == null) return false;
 
@@ -81,7 +103,7 @@ public class PluginManager {
             if (capability == null) {
                 // 桥接插件：通过 PluginBridge 创建适配器
                 if (PluginLoader.isNodePlugin(entry.getPluginDir())) {
-                    capability = BridgeToolAdapter.create(entry, bridgeTimeoutMs);
+                    capability = BridgeToolAdapter.create(entry, bridgeTimeoutMs, resolveNodeExecutable());
                     if (capability == null) {
                         entry.setState(PluginEntry.State.ERROR);
                         // error 已在 BridgeToolAdapter.create() 中设置
@@ -96,14 +118,17 @@ public class PluginManager {
                 entry.setCapability(capability);
             }
 
-            capability.registerTools(toolRegistry);
+            // P1-PLUGIN-01：按 owner（pluginId）注册，便于禁用/卸载时批量反注册
+            capability.registerTools(toolRegistry, id);
             capability.registerHooks(hookDispatcher);
             entry.setState(PluginEntry.State.ENABLED);
+            entry.setHealth(ExtensionHealth.healthy("enabled"));
             logger.info("Plugin enabled", Map.of("id", id));
             return true;
         } catch (Exception e) {
             entry.setState(PluginEntry.State.ERROR);
             entry.setError(e.getMessage());
+            entry.setHealth(ExtensionHealth.failed(e.getMessage()));
             logger.error("Failed to enable plugin", Map.of("id", id, "error", e.getMessage()));
             return false;
         } finally {
@@ -113,6 +138,13 @@ public class PluginManager {
 
     /** 禁用插件 */
     public boolean disable(String id) {
+        boolean disabled = disableInternal(id);
+        if (disabled) stateStore.setEnabled(id, false);
+        if (disabled) notifyDisabled(get(id));
+        return disabled;
+    }
+
+    private boolean disableInternal(String id) {
         PluginEntry entry = get(id);
         if (entry == null) return false;
 
@@ -121,7 +153,12 @@ public class PluginManager {
             if (entry.getCapability() != null) {
                 entry.getCapability().onDisable();
             }
+            hookDispatcher.unregisterOwner(id);
+            // P1-PLUGIN-01：禁用时可靠反注册该插件注册的所有工具，
+            // 避免"界面已禁用、能力仍可被模型调用"的不一致状态
+            toolRegistry.unregisterAllByOwner(id);
             entry.setState(PluginEntry.State.DISABLED);
+            entry.setHealth(ExtensionHealth.stopped());
             logger.info("Plugin disabled", Map.of("id", id));
             return true;
         } catch (Exception e) {
@@ -146,7 +183,13 @@ public class PluginManager {
     /** 卸载插件 */
     public boolean uninstall(String id) {
         disable(id);
+        stateStore.remove(id);
         return plugins.remove(id) != null;
+    }
+
+    /** Removes a saved activation choice when an external handler deletes a plugin directory. */
+    public void removePersistedState(String id) {
+        stateStore.remove(id);
     }
 
     /** 重新扫描目录并加载新插件 */
@@ -155,8 +198,37 @@ public class PluginManager {
         for (PluginEntry entry : newEntries) {
             plugins.put(entry.getId(), entry);
             loader.load(entry);
+            notifyRefreshed(entry);
         }
         return newEntries;
+    }
+
+    /**
+     * Refreshes entries after an on-disk installation or update. Unlike scan(),
+     * this also reloads an existing plugin id whose files were replaced.
+     */
+    public List<PluginEntry> refresh() {
+        lock.writeLock().lock();
+        try {
+            List<PluginEntry> discovered = loader.discover();
+            for (PluginEntry entry : discovered) {
+                PluginEntry previous = plugins.get(entry.getId());
+                if (previous != null && previous.isActive()) {
+                    disableInternal(entry.getId());
+                }
+                plugins.put(entry.getId(), entry);
+                loader.load(entry);
+                Boolean override = stateStore.getEnabledOverride(entry.getId()).orElse(null);
+                if (override != null) {
+                    if (override) enableInternal(entry.getId());
+                    else disableInternal(entry.getId());
+                }
+                notifyRefreshed(entry);
+            }
+            return discovered;
+        } finally {
+            lock.writeLock().unlock();
+        }
     }
 
     // ---- 查询 ----
@@ -193,20 +265,73 @@ public class PluginManager {
         return bridgeTimeoutMs;
     }
 
+    /** Sets the Node.js executable or a bin directory containing node. */
+    public void setNodeExecutablePath(String path) {
+        this.nodeExecutablePath = path == null || path.isBlank() ? "node" : path.trim();
+    }
+
+    public String getNodeExecutablePath() {
+        return resolveNodeExecutable();
+    }
+
     public PluginLoader getLoader() {
         return loader;
+    }
+
+    public void addLifecycleListener(PluginLifecycleListener listener) {
+        if (listener != null) lifecycleListeners.addIfAbsent(listener);
+    }
+
+    public void removeLifecycleListener(PluginLifecycleListener listener) {
+        lifecycleListeners.remove(listener);
+    }
+
+    /** Exposes the already-created bridge to capability-specific registries. */
+    public Optional<PluginBridge> bridgeFor(PluginEntry entry) {
+        if (entry == null || !(entry.getCapability() instanceof BridgeToolAdapter adapter)) return Optional.empty();
+        return Optional.of(adapter.getBridge());
+    }
+
+    private void notifyEnabled(PluginEntry entry) {
+        if (entry == null) return;
+        lifecycleListeners.forEach(listener -> { try { listener.onPluginEnabled(entry); } catch (Exception e) {
+            logger.warn("Plugin lifecycle listener failed", Map.of("plugin", entry.getId(), "error", String.valueOf(e.getMessage())));
+        }});
+    }
+
+    private void notifyDisabled(PluginEntry entry) {
+        if (entry == null) return;
+        lifecycleListeners.forEach(listener -> { try { listener.onPluginDisabled(entry); } catch (Exception e) {
+            logger.warn("Plugin lifecycle listener failed", Map.of("plugin", entry.getId(), "error", String.valueOf(e.getMessage())));
+        }});
+    }
+
+    private void notifyRefreshed(PluginEntry entry) {
+        if (entry == null) return;
+        lifecycleListeners.forEach(listener -> { try { listener.onPluginRefreshed(entry); } catch (Exception e) {
+            logger.warn("Plugin lifecycle listener failed", Map.of("plugin", entry.getId(), "error", String.valueOf(e.getMessage())));
+        }});
     }
 
     /** 检查 Node.js 是否可用 */
     public boolean isNodeAvailable() {
         try {
-            ProcessBuilder pb = new ProcessBuilder("node", "--version");
+            ProcessBuilder pb = new ProcessBuilder(resolveNodeExecutable(), "--version");
             Process p = pb.start();
             int exitCode = p.waitFor();
             return exitCode == 0;
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private String resolveNodeExecutable() {
+        String configured = nodeExecutablePath == null ? "" : nodeExecutablePath.trim();
+        if (configured.isEmpty()) return "node";
+        if (configured.startsWith("~/")) {
+            configured = Paths.get(System.getProperty("user.home"), configured.substring(2)).toString();
+        }
+        return configured;
     }
 
     private void ensurePluginDirs() {

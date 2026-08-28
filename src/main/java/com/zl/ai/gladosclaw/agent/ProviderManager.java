@@ -14,11 +14,17 @@ import com.zl.ai.gladosclaw.memory.MemoryEvolver;
 import com.zl.ai.gladosclaw.memory.MemoryStore;
 import com.zl.ai.gladosclaw.providers.HTTPProvider;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.providers.ContextWindowAware;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.TokenUsageStore;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.tools.ToolInvocationPolicy;
+import com.zl.ai.gladosclaw.security.SandboxInvocationPolicy;
+import com.zl.ai.gladosclaw.security.SandboxMode;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Provider 管理器，负责 LLM Provider 的初始化、热重载和组件构建。
@@ -42,9 +48,12 @@ class ProviderManager {
     private volatile boolean providerConfigured = false;
     private final Object providerLock = new Object();
     private volatile ProviderComponents components;
+    private final AtomicLong contextRevision = new AtomicLong();
+    private volatile AgentExecutionContext executionContext;
 
     /** Hook 调度器，由 {@link AgentRuntime} 注入，供新构造的 ReActExecutor 使用。 */
     private volatile HookDispatcher hookDispatcher = HookDispatcher.noop();
+    private volatile SecurityApprovalService securityApprovalService;
 
     ProviderManager(Config config, ContextBuilder contextBuilder, ToolRegistry tools,
                     SessionManager sessions, String workspace) {
@@ -66,6 +75,12 @@ class ProviderManager {
         if (current != null && current.reActExecutor != null) {
             current.reActExecutor.setHookDispatcher(this.hookDispatcher);
         }
+    }
+
+    void setSecurityApprovalService(SecurityApprovalService service) {
+        this.securityApprovalService = service;
+        ProviderComponents current = this.components;
+        if (current != null && current.reActExecutor != null) current.reActExecutor.setSecurityApprovalService(service);
     }
 
     // ==================== Provider 管理 ====================
@@ -144,14 +159,25 @@ class ProviderManager {
      * @param modelName 模型名称（配置的 name）
      * @return 上下文窗口 token 数
      */
-    private int resolveContextWindow(String modelName) {
+    private ContextWindowInfo resolveContextWindowInfo(String modelName) {
+        LLMProvider currentProvider = provider;
+        if (currentProvider instanceof ContextWindowAware aware) {
+            java.util.OptionalInt confirmed = aware.getKnownContextWindow(modelName);
+            if (confirmed.isPresent() && confirmed.getAsInt() > 0) {
+                return new ContextWindowInfo(confirmed.getAsInt(), ContextWindowInfo.Source.PROVIDER_CONFIRMED);
+            }
+        }
         ModelsConfig.ModelDefinition definition = config.getModels().getDefinitions().get(modelName);
         if (definition != null && definition.getMaxContextSize() != null) {
-            return definition.getMaxContextSize();
+            return new ContextWindowInfo(definition.getMaxContextSize(), ContextWindowInfo.Source.CONFIGURED);
         }
         logger.warn("Model not found in ModelsConfig, using default context window",
                 Map.of("model", modelName, "default", AgentConstants.DEFAULT_CONTEXT_WINDOW));
-        return AgentConstants.DEFAULT_CONTEXT_WINDOW;
+        return new ContextWindowInfo(AgentConstants.DEFAULT_CONTEXT_WINDOW, ContextWindowInfo.Source.FALLBACK);
+    }
+
+    private int resolveContextWindow(String modelName) {
+        return resolveContextWindowInfo(modelName).tokens();
     }
 
     /**
@@ -161,6 +187,10 @@ class ProviderManager {
      */
     public int getModelContextWindow() {
         return resolveContextWindow(config.getAgent().getModel());
+    }
+
+    public ContextWindowInfo getModelContextWindowInfo() {
+        return resolveContextWindowInfo(config.getAgent().getModel());
     }
 
     /**
@@ -177,18 +207,23 @@ class ProviderManager {
         
         int maxIterations = config.getAgent().getMaxToolIterations();
         int maxTokens = config.getAgent().getMaxTokens();
-        int contextWindow = resolveContextWindow(modelName);
+        ContextWindowInfo contextWindowInfo = resolveContextWindowInfo(modelName);
+        int contextWindow = contextWindowInfo.tokens();
         String providerName = resolveProviderName(modelName);
 
         // 同步上下文窗口到 ContextBuilder，用于计算记忆 token 预算
         contextBuilder.setContextWindow(contextWindow);
+        contextBuilder.setMaxOutputTokens(maxTokens);
 
         MemoryStore memoryStore = contextBuilder.getMemoryStore();
         MemoryEvolver memoryEvolver = new MemoryEvolver(memoryStore, newProvider, actualModelName);
 
         TokenUsageStore tokenUsageStore = new TokenUsageStore(workspace);
         ReActExecutor reActExecutor = new ReActExecutor(newProvider, tools, sessions, actualModelName, providerName, maxIterations, maxTokens);
+        reActExecutor.setMaxParallelToolCalls(config.getAgent().getMaxParallelToolCalls());
+        reActExecutor.setRequestIntervalMillis(config.getAgent().getLlmRequestIntervalMillis());
         reActExecutor.setModelContextWindow(contextWindow);  // 设置模型的上下文窗口，用于上下文截断和记忆预算计算
+        reActExecutor.setContextWindowSource(contextWindowInfo.source().wireValue());
         // 设置思考过程开关：需同时满足「用户启用」和「模型支持」
         boolean modelSupportsThinking = modelDef != null && modelDef.isSupportsThinking();
         reActExecutor.setThinkingEnabled(config.getAgent().isThinkingEnabled() && modelSupportsThinking);
@@ -196,12 +231,33 @@ class ProviderManager {
         reActExecutor.setTemperature(config.getAgent().getTemperature());
         reActExecutor.setTokenUsageStore(tokenUsageStore);
         reActExecutor.setHookDispatcher(hookDispatcher);
+        reActExecutor.setSecurityApprovalService(securityApprovalService);
 
         SessionSummarizer summarizer = new SessionSummarizer(
-                sessions, newProvider, actualModelName, contextWindow, memoryStore, memoryEvolver);
+                sessions, newProvider, actualModelName, contextWindow, memoryStore, memoryEvolver,
+                config.getAgent().getCompressMessageThreshold(),
+                config.getAgent().getCompressTokenPercentage());
 
+        ProviderComponents previousComponents = this.components;
         this.components = buildOptionalComponents(
                 newProvider, actualModelName, maxIterations, maxTokens, reActExecutor, summarizer, memoryEvolver, tokenUsageStore);
+        retireComponents(previousComponents);
+
+        var securityConfig = config.getAgent().getSecurity();
+        boolean networkAllowed = securityConfig.getNetworkPolicy()
+                != com.zl.ai.gladosclaw.config.AgentSecurityConfig.NetworkPolicy.DISABLED;
+        var invocationPolicy = new ToolInvocationPolicy(java.util.Set.of(), java.util.Set.of(),
+                networkAllowed, true,
+                new SandboxInvocationPolicy(securityConfig.getEffectiveSandboxMode(),
+                        java.nio.file.Path.of(workspace), networkAllowed, "agent", false));
+        AgentExecutionContext context = new AgentExecutionContext(newProvider, providerName, actualModelName,
+                maxIterations, maxTokens, contextWindow,
+                config.getAgent().isThinkingEnabled() && modelSupportsThinking,
+                config.getAgent().getTemperature(), config.getAgent().getMaxParallelToolCalls(),
+                tokenUsageStore, hookDispatcher, contextRevision.incrementAndGet(),
+                new com.zl.ai.gladosclaw.runtime.CancellationToken(), invocationPolicy, "", "");
+        reActExecutor.setExecutionContext(context);
+        this.executionContext = context;
 
         this.providerConfigured = true;
     }
@@ -272,7 +328,8 @@ class ProviderManager {
             if (reflectionConfig != null && reflectionConfig.isEnabled()) {
                 logStore = new ToolCallLogStore(workspace);
                 healthAggregator = new ToolHealthAggregator();
-                failureDetector = new FailureDetector(reflectionConfig, healthAggregator);
+                failureDetector = new FailureDetector(reflectionConfig, healthAggregator,
+                        java.nio.file.Paths.get(workspace, "evolution", "reflection"));
                 recorder = new ToolCallRecorder(logStore, healthAggregator);
                 patternMiner = new PatternMiner(logStore);
                 repairApplier = new RepairApplier(workspace);
@@ -292,7 +349,7 @@ class ProviderManager {
             }
         }
 
-        return new ProviderComponents(reActExecutor, summarizer, memoryEvolver, tokenUsageStore,
+        return new ProviderComponents(newProvider, reActExecutor, summarizer, memoryEvolver, tokenUsageStore,
                 feedbackManager, promptOptimizer, orchestrator,
                 recorder, logStore, healthAggregator, failureDetector,
                 patternMiner, reflectionEngine, repairApplier);
@@ -304,12 +361,98 @@ class ProviderManager {
         return provider;
     }
 
+    AgentExecutionContext captureExecutionContext() {
+        AgentExecutionContext context = executionContext;
+        if (context == null) throw new IllegalStateException("LLM provider is not configured");
+        return context;
+    }
+
+    /** Acquires one immutable provider generation for a complete top-level turn. */
+    ProviderExecution acquireExecution() {
+        AgentExecutionContext base;
+        ProviderComponents current;
+        synchronized (providerLock) {
+            base = captureExecutionContext();
+            current = components;
+            if (current == null) throw new IllegalStateException("LLM provider is not configured");
+            current.retainExecution();
+        }
+        try {
+            ReActExecutor executor = new ReActExecutor(base.provider(), tools, sessions,
+                    base.actualModel(), base.providerName(), base.maxIterations(), base.maxTokens());
+            executor.setMaxParallelToolCalls(base.maxParallelToolCalls());
+            executor.setRequestIntervalMillis(config.getAgent().getLlmRequestIntervalMillis());
+            executor.setModelContextWindow(base.modelContextWindow());
+            executor.setContextWindowSource(resolveContextWindowInfo(config.getAgent().getModel()).source().wireValue());
+            executor.setThinkingEnabled(base.thinkingEnabled());
+            executor.setTemperature(base.temperature());
+            executor.setTokenUsageStore(base.tokenUsageStore());
+            executor.setHookDispatcher(base.hookDispatcher());
+            executor.setSecurityApprovalService(securityApprovalService);
+            executor.setFeedbackManager(current.feedbackManager);
+            executor.setExecutionContext(new AgentExecutionContext(base.provider(), base.providerName(),
+                    base.actualModel(), base.maxIterations(), base.maxTokens(), base.modelContextWindow(),
+                    base.thinkingEnabled(), base.temperature(), base.maxParallelToolCalls(),
+                    base.tokenUsageStore(), base.hookDispatcher(), base.revision(),
+                    new com.zl.ai.gladosclaw.runtime.CancellationToken(), base.toolInvocationPolicy(),
+                    base.executionId(), base.parentExecutionId()));
+            return new ProviderExecution(current, executor);
+        } catch (RuntimeException e) {
+            current.releaseExecution();
+            throw e;
+        }
+    }
+
     boolean isConfigured() {
         return providerConfigured;
     }
 
     ProviderComponents getComponents() {
         return components;
+    }
+
+    void shutdown() {
+        ProviderComponents current = components;
+        if (current != null && current.markClosed()) closeComponentsNow(current);
+    }
+
+    private void retireComponents(ProviderComponents value) {
+        if (value != null) value.retire(() -> closeComponentsGracefully(value));
+    }
+
+    private void closeComponentsGracefully(ProviderComponents value) {
+        if (value == null) return;
+        if (value.summarizer != null) {
+            value.summarizer.shutdownGracefully(() -> closeResources(value));
+        } else {
+            closeResources(value);
+        }
+    }
+
+    private void closeComponentsNow(ProviderComponents value) {
+        if (value == null) return;
+        if (value.summarizer != null) value.summarizer.shutdown();
+        closeResources(value);
+    }
+
+    private void closeResources(ProviderComponents value) {
+        if (value.recorder != null) {
+            try {
+                value.recorder.close();
+            } catch (Exception e) {
+                logger.warn("Failed to close ToolCallRecorder", Map.of("error", e.getMessage()));
+            }
+        }
+        if (value.failureDetector != null) {
+            value.failureDetector.close();
+        }
+        if (value.provider instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                logger.warn("Failed to close LLM provider", Map.of("error", e.getMessage()));
+            }
+        }
     }
 
     public SessionSummarizer getSummarizer() {

@@ -1,5 +1,6 @@
 package com.zl.ai.gladosclaw.agent.context;
 
+import com.zl.ai.gladosclaw.config.RuntimeEnvironmentDetector;
 import com.zl.ai.gladosclaw.util.StringUtils;
 
 import java.nio.file.Paths;
@@ -26,7 +27,7 @@ public class SkillsSection implements ContextSection {
             appendInstalledSkillsSummary(sb, skillsSummary);
         }
         
-        appendSkillSelfLearningGuide(sb, context.getWorkspace());
+        appendSkillSelfLearningGuide(sb, context.getWorkspace(), context.getPythonExecutablePath());
         
         return sb.toString();
     }
@@ -43,8 +44,15 @@ public class SkillsSection implements ContextSection {
         sb.append("加载技能后，严格按照技能内容中的指令执行。\n\n");
     }
 
-    private void appendSkillSelfLearningGuide(StringBuilder sb, String workspace) {
+    private void appendSkillSelfLearningGuide(StringBuilder sb, String workspace, String configuredPython) {
         String skillsPath = Paths.get(workspace).toAbsolutePath() + "/skills/";
+        String python = configuredPython == null || configuredPython.isBlank()
+                ? "python3"
+                : RuntimeEnvironmentDetector.resolveConfiguredExecutable(configuredPython, "python3", "python");
+        if (python == null || python.isBlank()) {
+            python = configuredPython.trim();
+        }
+        String pythonToken = shellToken(python);
 
         sb.append("""
                 ## 技能自主学习
@@ -61,10 +69,17 @@ public class SkillsSection implements ContextSection {
                 遇到无法处理的任务时：先 search → 找到则 install → 再 invoke；搜索不到再 create。
 
                 技能包含可执行脚本时，invoke 返回的 base-path 可直接用于执行：
-                `exec(command='python3 {base-path}/script.py')`
+                `exec(command='PYTHON_COMMAND {base-path}/script.py')`
 
-                """);
-
+                """.replace("PYTHON_COMMAND", pythonToken));
         sb.append("你创建的技能保存在 `").append(skillsPath).append("`，将在未来的对话中自动可用。\n");
+    }
+
+    private String shellToken(String value) {
+        if (value.matches("[A-Za-z0-9_./~:+\\-]+")) {
+            return value;
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("$", "\\$").replace("`", "\\`") + "\"";
     }
 }

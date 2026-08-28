@@ -15,26 +15,23 @@
     gap: 12px;
     align-items: flex-end;
     min-width: 0;
+    --chat-control-height: 52px;
+    --chat-input-max-height: 104px;
 }
 
 .chat-input {
     flex: 1;
+    min-height: var(--chat-control-height);
     padding: 12px 16px;
     border: 1px solid var(--border);
     border-radius: 12px;
     font-size: 14px;
     resize: none;
-    max-height: 120px;
+    max-height: var(--chat-input-max-height);
+    overflow-y: auto;
     font-family: inherit;
     background: var(--card);
     color: var(--text);
-}
-
-body.dark-theme .chat-input {
-    background: #0a0a0a;
-    border: 1px solid #00ff41;
-    color: #00ff41;
-    font-family: 'Courier New', 'Consolas', monospace;
 }
 
 .chat-input:focus {
@@ -42,30 +39,17 @@ body.dark-theme .chat-input {
     border-color: var(--primary);
 }
 
-body.dark-theme .chat-input:focus {
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.3);
-}
-
 /* 暗色主题下的光标闪烁效果 */
-@keyframes blink {
-    0%, 50% { opacity: 1; }
-    51%, 100% { opacity: 0; }
-}
-
-body.dark-theme .chat-input::after {
-    content: '█';
-    animation: blink 1s infinite;
-    color: #00ff41;
-}
-
 .chat-input.drag-over {
     border-color: var(--primary);
     background: var(--primary-light);
 }
 
 .btn-send {
-    width: 44px;
-    height: 44px;
+    width: var(--chat-control-height);
+    height: var(--chat-control-height);
+    min-width: var(--chat-control-height);
+    min-height: var(--chat-control-height);
     padding: 0;
     border-radius: 50%;
     font-size: 18px;
@@ -80,8 +64,9 @@ body.dark-theme .chat-input::after {
 }
 
 .btn-send.loading {
-    border-radius: 10px;
-    background: #ef4444;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--error);
     color: white;
     opacity: 1;
     cursor: pointer;
@@ -93,22 +78,20 @@ body.dark-theme .chat-input::after {
 }
 
 .btn-send.loading:hover {
-    background: #dc2626;
+    background: var(--error-strong);
 }
 
-body.dark-theme .btn-send {
-    background: #00ff41;
-    color: #1a1a1a;
-}
-
-body.dark-theme .btn-send:hover {
-    background: #00cc33;
+.btn-send.loading.queue-ready,
+.btn-send.loading.queue-ready:hover {
+    background: var(--primary);
 }
 
 /* 图片上传按钮 */
 .btn-upload {
-    width: 44px;
-    height: 44px;
+    width: var(--chat-control-height);
+    height: var(--chat-control-height);
+    min-width: var(--chat-control-height);
+    min-height: var(--chat-control-height);
     padding: 0;
     border-radius: 50%;
     font-size: 18px;
@@ -125,18 +108,6 @@ body.dark-theme .btn-send:hover {
 .btn-upload:hover {
     background: var(--bg-dark);
     border-color: var(--primary);
-}
-
-body.dark-theme .btn-upload {
-    background: #2a2a2a;
-    border-color: #00ff41;
-    color: #00ff41;
-}
-
-body.dark-theme .btn-upload:hover {
-    background: #00ff41;
-    color: #1a1a1a;
-    border-color: #00ff41;
 }
 
 /* 图片预览区域 */
@@ -296,13 +267,53 @@ body.dark-theme .btn-upload:hover {
     color: var(--primary);
 }
 
-body.dark-theme .at-mention-popup {
-    background: #1a1a1a;
-    border-color: #333;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+.queued-message-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 148px;
+    overflow-y: auto;
+    padding-bottom: 4px;
 }
 
-body.dark-theme .at-mention-item:hover,
-body.dark-theme .at-mention-item.selected {
-    background: rgba(0, 255, 65, 0.1);
+.queued-message-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    font-size: 13px;
+}
+
+.queued-message-order {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    border-radius: 50%;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.queued-message-text {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.queued-message-meta {
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
 }

@@ -40,6 +40,7 @@ public class FeedbackStore {
     }
 
     public FeedbackEntry get(String id) {
+        if (!isValidId(id)) return null;
         Path p = dir.resolve(id + ".json");
         if (Files.exists(p)) {
             try { return MAPPER.readValue(p.toFile(), FeedbackEntry.class); } catch (Exception ignored) {}
@@ -48,12 +49,18 @@ public class FeedbackStore {
     }
 
     public void save(FeedbackEntry entry) {
+        if (entry == null || !isValidId(entry.getId())) return;
         entry.setUpdatedAt(System.currentTimeMillis());
         Path p = dir.resolve(entry.getId() + ".json");
         try { MAPPER.writeValue(p.toFile(), entry); } catch (IOException ignored) {}
     }
 
     public boolean delete(String id) {
+        if (!isValidId(id)) return false;
         try { return Files.deleteIfExists(dir.resolve(id + ".json")); } catch (IOException e) { return false; }
+    }
+
+    private boolean isValidId(String id) {
+        return id != null && id.matches("^[A-Za-z0-9_-]{1,128}$");
     }
 }

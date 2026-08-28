@@ -4,6 +4,7 @@ import com.zl.ai.gladosclaw.collaboration.strategy.CollaborationStrategy;
 import com.zl.ai.gladosclaw.collaboration.strategy.DiscussionStrategy;
 import com.zl.ai.gladosclaw.collaboration.strategy.TasksStrategy;
 import com.zl.ai.gladosclaw.collaboration.strategy.WorkflowStrategy;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.evolution.EvaluationFeedback;
 import com.zl.ai.gladosclaw.evolution.FeedbackManager;
@@ -44,7 +45,26 @@ public class AgentOrchestrator {
     public AgentOrchestrator(LLMProvider provider, ToolRegistry tools, String workspace,
                               String model, int maxIterations, int maxTokens,
                               ModelsConfig modelsConfig) {
-        this.executionContext = new ExecutionContext(provider, tools, workspace, model, maxIterations, maxTokens, modelsConfig);
+        this(provider, tools, workspace, model, maxIterations, maxTokens, modelsConfig,
+                new RoleModelBinding(provider, provider != null ? provider.getName() : null, model, "caller_context"), null);
+    }
+
+    public AgentOrchestrator(LLMProvider provider, ToolRegistry tools, String workspace,
+                             String model, int maxIterations, int maxTokens,
+                             ModelsConfig modelsConfig, RoleModelBinding defaultBinding,
+                             RoleModelResolver roleModelResolver) {
+        this.executionContext = new ExecutionContext(provider, tools, workspace, model, maxIterations, maxTokens,
+                modelsConfig, defaultBinding, roleModelResolver);
+        this.executorPool = new CollaborationExecutorPool();
+        initStrategies();
+    }
+
+    /** Creates an orchestrator whose default roles inherit one caller execution snapshot. */
+    public AgentOrchestrator(AgentExecutionContext agentExecutionContext, ToolRegistry tools, String workspace,
+                             ModelsConfig modelsConfig, RoleModelBinding defaultBinding,
+                             RoleModelResolver roleModelResolver) {
+        this.executionContext = new ExecutionContext(agentExecutionContext, tools, workspace, modelsConfig,
+                defaultBinding, roleModelResolver);
         this.executorPool = new CollaborationExecutorPool();
         initStrategies();
     }
@@ -199,6 +219,9 @@ public class AgentOrchestrator {
                     "error", e.getMessage()
             ));
 
+            saveCollaborationRecord(context, config, "协同执行失败: " + e.getMessage(),
+                    CollaborationRecord.Status.FAILURE);
+
             // 记录失败反馈
             recordCollaborationFeedback(context, config, false);
 
@@ -229,6 +252,11 @@ public class AgentOrchestrator {
      * @param result  协同结果
      */
     private void saveCollaborationRecord(SharedContext context, CollaborationConfig config, String result) {
+        saveCollaborationRecord(context, config, result, null);
+    }
+
+    private void saveCollaborationRecord(SharedContext context, CollaborationConfig config, String result,
+                                         CollaborationRecord.Status forcedStatus) {
         try {
             String sessionId = executionContext.getSessionId();
             String workspace = executionContext.getWorkspace();
@@ -236,7 +264,7 @@ public class AgentOrchestrator {
             // 构建协同记录
             CollaborationRecord record = CollaborationRecord.fromContext(context, config, sessionId);
             record.setConclusion(result);
-            record.setStatus(CollaborationRecord.Status.SUCCESS.name());
+            record.setStatus((forcedStatus != null ? forcedStatus : resolveRecordStatus(context, config)).name());
             
             // 保存到 workspace/collaboration/ 目录
             String collabDir = Paths.get(workspace, "collaboration").toString();
@@ -253,6 +281,35 @@ public class AgentOrchestrator {
                     "error", e.getMessage()
             ));
         }
+    }
+
+    /**
+     * A task workflow may finish its scheduling loop after every task failed.
+     * Persist that outcome faithfully instead of treating a returned summary as success.
+     */
+    static CollaborationRecord.Status resolveRecordStatus(SharedContext context, CollaborationConfig config) {
+        if (context.isTokenBudgetExceeded()) {
+            return CollaborationRecord.Status.TIMEOUT;
+        }
+        if (config.getMode() == CollaborationConfig.Mode.TASKS && config.getTasks() != null
+                && !config.getTasks().isEmpty()) {
+            long completed = config.getTasks().stream()
+                    .filter(task -> task.getStatus() == TeamTask.TaskStatus.COMPLETED).count();
+            long failed = config.getTasks().stream()
+                    .filter(task -> task.getStatus() == TeamTask.TaskStatus.FAILED).count();
+            long cancelled = config.getTasks().stream()
+                    .filter(task -> task.getStatus() == TeamTask.TaskStatus.CANCELLED).count();
+            if (completed == 0 && cancelled > 0 && failed == 0) {
+                return CollaborationRecord.Status.CANCELLED;
+            }
+            if (completed > 0 && (failed > 0 || cancelled > 0)) {
+                return CollaborationRecord.Status.PARTIAL_SUCCESS;
+            }
+            if (completed == 0 && (failed > 0 || cancelled > 0)) {
+                return CollaborationRecord.Status.FAILURE;
+            }
+        }
+        return CollaborationRecord.Status.SUCCESS;
     }
     
     /**

@@ -1,5 +1,6 @@
 package com.zl.ai.gladosclaw.skills;
 
+import com.zl.ai.gladosclaw.marketplace.MarketplaceArchiveInstaller;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
 import java.io.BufferedInputStream;
@@ -57,6 +58,9 @@ public class SkillsInstaller {
     
     // GitHub 基础 URL
     private static final String GITHUB_BASE_URL = "https://github.com/";
+    private static final long MAX_DOWNLOAD_BYTES = 200L * 1024 * 1024;
+    private static final long MAX_EXTRACTED_BYTES = 200L * 1024 * 1024;
+    private static final int MAX_ARCHIVE_ENTRIES = 10_000;
     
     // 工作空间路径
     private final String workspace;
@@ -217,6 +221,10 @@ public class SkillsInstaller {
             Path sourceDir = (repoInfo.subdir != null && !repoInfo.subdir.isEmpty())
                     ? tempDir.resolve(repoInfo.subdir)
                     : tempDir;
+            sourceDir = sourceDir.toAbsolutePath().normalize();
+            if (!sourceDir.startsWith(tempDir.toAbsolutePath().normalize())) {
+                throw new Exception("技能子目录超出临时工作目录范围");
+            }
 
             if (!Files.exists(sourceDir.resolve("SKILL.md"))) {
                 throw new Exception("仓库中未找到 SKILL.md 文件。请确保这是一个有效的技能仓库。");
@@ -238,13 +246,21 @@ public class SkillsInstaller {
      */
     private String runInstall(String skillName, SkillSourcePreparer prepareSourceDir, String successSuffix)
             throws Exception {
+        skillName = MarketplaceArchiveInstaller.safeInstallName(skillName, skillName);
         if (installing.putIfAbsent(skillName, true) != null) {
             throw new Exception("技能 '" + skillName + "' 正在安装中，请稍候...");
         }
 
         try {
-            Path targetPath = Paths.get(skillsDir, skillName);
-            if (Files.exists(targetPath)) {
+            Path skillsRoot = Paths.get(skillsDir).toAbsolutePath().normalize();
+            rejectSymlinkComponents(skillsRoot);
+            Files.createDirectories(skillsRoot);
+            rejectSymlinkComponents(skillsRoot);
+            Path targetPath = skillsRoot.resolve(skillName).normalize();
+            if (!targetPath.startsWith(skillsRoot)) {
+                throw new Exception("技能安装目标路径非法");
+            }
+            if (Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 throw new Exception("技能 '" + skillName + "' 已存在。请先使用 'skills remove " + skillName + "' 移除后再安装。");
             }
 
@@ -293,7 +309,18 @@ public class SkillsInstaller {
         }
 
         try (InputStream inputStream = response.body()) {
-            Files.copy(inputStream, targetFile);
+            try (var output = Files.newOutputStream(targetFile)) {
+                byte[] buffer = new byte[8192];
+                long total = 0;
+                int count;
+                while ((count = inputStream.read(buffer)) != -1) {
+                    total += count;
+                    if (total > MAX_DOWNLOAD_BYTES) {
+                        throw new Exception("下载文件超过大小限制");
+                    }
+                    output.write(buffer, 0, count);
+                }
+            }
         }
     }
 
@@ -334,22 +361,65 @@ public class SkillsInstaller {
      * 解压 ZIP 格式压缩包。
      */
     private void extractZip(Path archiveFile, Path targetDir) throws Exception {
+        long extractedBytes = 0;
+        int entries = 0;
         try (ZipInputStream zipInputStream = new ZipInputStream(
                 new BufferedInputStream(Files.newInputStream(archiveFile)))) {
             ZipEntry entry;
             while ((entry = zipInputStream.getNextEntry()) != null) {
+                if (++entries > MAX_ARCHIVE_ENTRIES) {
+                    throw new Exception("压缩包文件数超过限制");
+                }
                 Path entryPath = targetDir.resolve(entry.getName()).normalize();
                 // 防止 Zip Slip 攻击
-                if (!entryPath.startsWith(targetDir)) {
+                Path absoluteTarget = targetDir.toAbsolutePath().normalize();
+                entryPath = entryPath.toAbsolutePath().normalize();
+                if (!entryPath.startsWith(absoluteTarget)) {
                     throw new Exception("检测到非法的压缩包路径: " + entry.getName());
                 }
+                rejectSymlinkPath(absoluteTarget, entryPath);
                 if (entry.isDirectory()) {
                     Files.createDirectories(entryPath);
                 } else {
                     Files.createDirectories(entryPath.getParent());
-                    Files.copy(zipInputStream, entryPath);
+                    rejectSymlinkPath(absoluteTarget, entryPath.getParent().toAbsolutePath().normalize());
+                    try (var output = Files.newOutputStream(entryPath)) {
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = zipInputStream.read(buffer)) != -1) {
+                            extractedBytes += count;
+                            if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                                throw new Exception("压缩包解压后超过 200MB 限制");
+                            }
+                            output.write(buffer, 0, count);
+                        }
+                    }
                 }
                 zipInputStream.closeEntry();
+            }
+        }
+    }
+
+    private void rejectSymlinkPath(Path root, Path candidate) throws IOException {
+        Path current = root;
+        if (!candidate.startsWith(root)) {
+            throw new IOException("压缩包路径超出解压目录");
+        }
+        for (Path part : root.relativize(candidate)) {
+            current = current.resolve(part);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("压缩包路径包含符号链接: " + current);
+            }
+        }
+    }
+
+    private void rejectSymlinkComponents(Path path) throws IOException {
+        Path absolute = path.toAbsolutePath().normalize();
+        Path current = absolute.getRoot();
+        for (Path part : absolute) {
+            current = current == null ? part : current.resolve(part);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("技能目录路径不能包含符号链接: " + current);
             }
         }
     }
@@ -358,6 +428,9 @@ public class SkillsInstaller {
      * 解压 tar.gz 格式压缩包（通过系统 tar 命令）。
      */
     private void extractTarGz(Path archiveFile, Path targetDir) throws Exception {
+        // 先读取 tar 清单，拒绝绝对路径、.. 路径以及符号链接/硬链接，
+        // 再执行解压；否则系统 tar 可能把文件写到临时目录之外。
+        validateTarEntries(archiveFile, targetDir);
         ProcessBuilder pb = new ProcessBuilder(
                 "tar", "-xzf", archiveFile.toAbsolutePath().toString(),
                 "-C", targetDir.toAbsolutePath().toString()
@@ -369,6 +442,33 @@ public class SkillsInstaller {
         int exitCode = process.waitFor();
         if (exitCode != 0) {
             throw new Exception("解压 tar.gz 失败: " + output);
+        }
+    }
+
+    private void validateTarEntries(Path archiveFile, Path targetDir) throws Exception {
+        ProcessBuilder list = new ProcessBuilder("tar", "-tzf", archiveFile.toAbsolutePath().toString());
+        list.redirectErrorStream(true);
+        Process process = list.start();
+        String output = new String(process.getInputStream().readAllBytes());
+        if (process.waitFor() != 0) throw new Exception("读取 tar.gz 清单失败: " + output);
+        Path root = targetDir.toAbsolutePath().normalize();
+        for (String name : output.split("\\R")) {
+            if (name.isBlank()) continue;
+            Path entry = root.resolve(name).normalize();
+            if (!entry.startsWith(root)) {
+                throw new Exception("tar.gz 包含非法路径: " + name);
+            }
+        }
+
+        ProcessBuilder verbose = new ProcessBuilder("tar", "-tvzf", archiveFile.toAbsolutePath().toString());
+        verbose.redirectErrorStream(true);
+        Process details = verbose.start();
+        String detailOutput = new String(details.getInputStream().readAllBytes());
+        if (details.waitFor() != 0) throw new Exception("读取 tar.gz 类型清单失败: " + detailOutput);
+        for (String line : detailOutput.split("\\R")) {
+            if (!line.isEmpty() && (line.charAt(0) == 'l' || line.charAt(0) == 'h')) {
+                throw new Exception("tar.gz 包含符号链接或硬链接，已拒绝: " + line);
+            }
         }
     }
 
@@ -603,9 +703,12 @@ public class SkillsInstaller {
             })
             .forEach(sourcePath -> {
                 try {
+                    if (Files.isSymbolicLink(sourcePath)) {
+                        throw new IOException("技能源目录包含符号链接: " + sourcePath);
+                    }
                     Path relativePath = source.relativize(sourcePath);
                     Path targetPath = target.resolve(relativePath);
-                    if (Files.isDirectory(sourcePath)) {
+                    if (Files.isDirectory(sourcePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                         Files.createDirectories(targetPath);
                     } else {
                         Files.copy(sourcePath, targetPath);

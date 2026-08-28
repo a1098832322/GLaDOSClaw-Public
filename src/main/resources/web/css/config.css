@@ -146,19 +146,12 @@
 
 /* Active Badge */
 .badge-active {
-    background: linear-gradient(135deg, #e0e7ff 0%, #f0f4ff 100%);
+    background: linear-gradient(135deg, var(--primary-light) 0%, #f0f4ff 100%);
     border: 1px solid var(--primary);
     color: var(--primary);
     padding: 6px 16px;
     border-radius: 20px;
     font-size: 13px;
-}
-
-body.dark-theme .badge-active {
-    background: rgba(0, 255, 65, 0.15);
-    border: 1px solid #00ff41;
-    color: #00ff41;
-    font-weight: 600;
 }
 
 /* Success Button */
@@ -167,26 +160,702 @@ body.dark-theme .badge-active {
     color: white;
 }
 
-body.dark-theme .btn-success {
-    background: #00cc33;
-    color: #1a1a1a;
-    font-weight: 600;
-}
-
 .btn-success:hover {
     background: #16a34a;
 }
 
-body.dark-theme .btn-success:hover {
-    background: #00ff41;
-}
-
 .btn-success:disabled {
-    background: #86efac;
+    background: var(--success-strong);
     cursor: default;
     opacity: 1;
 }
 
 .btn-icon {
     font-size: 14px;
+}
+
+/* Environment settings use a focused sidebar/detail arrangement. */
+#agentConfigForm.environment-settings-shell {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    /* The settings workspace itself is a fixed viewport.  Long panels scroll
+       inside the detail column instead of extending the document. */
+    height: min(560px, calc(100vh - 150px));
+    min-height: 0;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 16px;
+    align-items: start;
+    border: 1px solid color-mix(in srgb, var(--border) 78%, var(--text-secondary));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--text) 9%, transparent);
+    backdrop-filter: blur(14px);
+    overflow: hidden;
+}
+
+.environment-settings-sidebar {
+    position: sticky;
+    top: 20px;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 0;
+    /* Keep the secondary menu at its original viewport height.  A longer
+       settings panel must not make the left navigation grow with it. */
+    grid-column: 1;
+    grid-row: 1;
+    align-self: stretch;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    padding-right: 16px;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    overflow: hidden;
+}
+
+.environment-settings-search {
+    position: relative;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.environment-settings-search input {
+    width: 100%;
+    height: 34px;
+    padding: 6px 10px 6px 30px;
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--text-secondary));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--bg) 74%, var(--card));
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+}
+
+.environment-settings-search input::placeholder {
+    color: var(--text-secondary);
+}
+
+.environment-settings-search input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--primary) 62%, var(--border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.environment-settings-brand {
+    display: grid;
+    min-height: 112px;
+    padding: 14px 12px;
+    place-content: center;
+    justify-items: center;
+}
+
+.environment-brand-mark {
+    display: grid;
+    width: 78px;
+    height: 78px;
+    margin-bottom: 1px;
+    perspective: 480px;
+    place-items: center;
+}
+
+.environment-brand-logo {
+    display: block;
+    width: 78px;
+    height: 78px;
+    object-fit: contain;
+    transform-style: preserve-3d;
+    animation: environment-brand-turn 12s linear 2s infinite;
+}
+
+@keyframes environment-brand-turn {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(360deg); }
+}
+
+body:not(.dark-theme) .environment-brand-logo {
+    content: url('/img/glados-logo-light.png?v=20260820e');
+    filter: drop-shadow(0 4px 7px rgba(53, 68, 96, .15));
+}
+
+body.dark-theme .environment-brand-logo {
+    animation: none;
+    filter: drop-shadow(0 4px 8px rgba(34, 211, 238, .18));
+}
+
+.environment-search-icon {
+    position: absolute;
+    z-index: 1;
+    top: 21px;
+    left: 21px;
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.environment-search-icon svg {
+    display: block;
+    width: 17px;
+    height: 17px;
+    overflow: visible;
+    filter: drop-shadow(0 2px 2px rgba(116, 139, 200, .22)) drop-shadow(0 0 5px rgba(157, 122, 219, .18));
+    opacity: .94;
+    transition: filter .18s ease, transform .18s ease, opacity .18s ease;
+}
+
+.environment-search-lens {
+    fill: color-mix(in srgb, var(--card) 58%, transparent);
+    stroke: url(#environmentSearchLens);
+    stroke-width: 2.1;
+}
+
+.environment-search-glow {
+    fill: none;
+    stroke: url(#environmentSearchLens);
+    stroke-width: 2.4;
+    opacity: .48;
+    filter: url(#environmentSearchGlow);
+}
+
+.environment-search-glint {
+    fill: none;
+    stroke: rgba(255, 255, 255, .92);
+    stroke-linecap: round;
+    stroke-width: 1.35;
+}
+
+.environment-search-handle {
+    fill: none;
+    stroke: url(#environmentSearchHandle);
+    stroke-linecap: round;
+    stroke-width: 2.35;
+}
+
+.environment-settings-search:focus-within .environment-search-icon svg {
+    filter: drop-shadow(0 2px 3px rgba(116, 139, 200, .3)) drop-shadow(0 0 8px rgba(217, 107, 153, .28));
+    opacity: 1;
+    transform: translateY(-.5px) scale(1.06);
+}
+
+.environment-settings-menu {
+    display: grid;
+    gap: 2px;
+    min-height: 0;
+    padding: 8px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.environment-settings-group-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 18px 10px 5px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.4;
+    opacity: .82;
+}
+
+.environment-settings-group-label:first-child {
+    margin-top: 2px;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.environment-settings-nav {
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+.environment-settings-nav:hover,
+.environment-settings-nav:focus-visible {
+    outline: none;
+    border-color: transparent;
+    background: color-mix(in srgb, var(--primary) 8%, var(--card));
+    color: var(--text);
+}
+
+.environment-settings-nav.active {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--primary) 16%, var(--card));
+    color: var(--primary);
+    box-shadow: inset 2px 0 0 var(--primary), 0 2px 7px color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.environment-settings-no-results {
+    margin: 8px 6px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.environment-search-match {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+    color: var(--text);
+    box-decoration-break: clone;
+    animation: environment-search-match-pulse 1.15s ease-out 2;
+}
+
+@keyframes environment-search-match-pulse {
+    0%, 100% { background: color-mix(in srgb, var(--primary) 28%, transparent); box-shadow: 0 0 0 transparent; }
+    45% { background: color-mix(in srgb, var(--primary) 50%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 42%, transparent); }
+}
+
+body.dark-theme #agentConfigForm.environment-settings-shell {
+    border-color: rgba(167, 139, 250, .3);
+    background: rgba(24, 14, 48, .58);
+    box-shadow: 0 18px 34px rgba(3, 1, 12, .28), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+body.dark-theme .environment-settings-sidebar {
+    border-right-color: rgba(167, 139, 250, .24);
+}
+
+body.dark-theme #agentConfigForm .environment-settings-nav {
+    border-color: transparent !important;
+    box-shadow: none;
+}
+
+body.dark-theme #agentConfigForm .environment-settings-nav:hover,
+body.dark-theme #agentConfigForm .environment-settings-nav:focus-visible {
+    border-color: transparent !important;
+    background: rgba(34, 211, 238, .09);
+}
+
+body.dark-theme #agentConfigForm .environment-settings-nav.active {
+    border-color: transparent !important;
+    background: linear-gradient(90deg, rgba(34, 211, 238, .23), rgba(139, 92, 246, .24));
+    box-shadow: inset 2px 0 0 var(--primary-hover), 0 4px 12px rgba(3, 1, 12, .16);
+}
+
+body.dark-theme .environment-search-match {
+    background: rgba(34, 211, 238, .24);
+    color: #f1edff;
+}
+
+.environment-settings-detail {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 14px 16px 76px 32px;
+    background: transparent;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.environment-settings-panel {
+    animation: environment-panel-enter .2s ease both;
+}
+
+.environment-settings-panel[hidden] {
+    display: none;
+}
+
+.environment-panel-heading {
+    padding-bottom: 22px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.environment-panel-heading h2 {
+    margin: 0 0 6px;
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.environment-panel-heading p,
+.environment-security-heading p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.environment-field-grid {
+    display: grid;
+    gap: 18px 16px;
+}
+
+.environment-field-grid-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.environment-field-grid-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.environment-field-grid-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 24px;
+}
+
+.environment-field-grid .form-group {
+    min-width: 0;
+    margin: 0;
+}
+
+/* Keep native selects and text/number inputs visually identical in environment settings. */
+.environment-settings-panel .environment-field-grid .form-control {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.environment-settings-panel .environment-field-grid select.form-control {
+    padding-right: 40px;
+}
+
+.environment-settings-panel .form-control:hover,
+.environment-toggle-row input[type="number"]:hover {
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+
+.environment-settings-panel .form-control:focus,
+.environment-toggle-row input[type="number"]:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.environment-architecture-guide {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 22px;
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary) 5%, var(--card));
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.environment-architecture-guide div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 8px 10px;
+    border-left: 2px solid color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.environment-architecture-guide strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+#agentConfigForm .environment-settings-detail .help-tip::after {
+    position: absolute;
+    left: 0;
+    top: auto;
+    right: auto;
+    bottom: calc(100% + 8px);
+    transform: translateY(4px);
+}
+
+#agentConfigForm .environment-settings-detail .help-tip:hover::after,
+#agentConfigForm .environment-settings-detail .help-tip:focus-visible::after {
+    transform: translateY(0);
+}
+
+#agentConfigForm .environment-settings-detail .help-tip[data-tooltip-placement="bottom"]::after {
+    top: calc(100% + 8px);
+    bottom: auto;
+    transform: translateY(-4px);
+}
+
+#agentConfigForm .environment-settings-detail .help-tip[data-tooltip-placement="bottom"]:hover::after,
+#agentConfigForm .environment-settings-detail .help-tip[data-tooltip-placement="bottom"]:focus-visible::after {
+    transform: translateY(0);
+}
+
+#agentConfigForm .environment-settings-detail .help-tip[data-tooltip-placement="left"]::after {
+    left: auto;
+    right: 0;
+}
+
+.environment-toggle-list {
+    display: grid;
+}
+
+.environment-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    gap: 18px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.environment-toggle-row.has-sub-item {
+    min-height: 68px;
+}
+
+.environment-dependent-row {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 76px;
+    gap: 18px;
+    padding: 12px 4px 12px 18px;
+    border-bottom: 1px solid var(--border);
+    border-left: 2px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.environment-dependent-row.show {
+    display: flex;
+}
+
+.environment-dependent-row .form-control {
+    flex: 0 0 124px;
+    width: 124px;
+    height: 42px;
+    text-align: center;
+}
+
+.environment-toggle-row .toggle-label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    gap: 16px;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.environment-setting-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.environment-setting-copy strong {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.environment-setting-copy > span {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.55;
+}
+
+.environment-setting-name {
+    color: var(--text);
+    font-size: 14px;
+}
+
+.environment-toggle-row .toggle-sub-item {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.environment-toggle-row .toggle-sub-item.show {
+    display: flex;
+}
+
+.environment-toggle-row .toggle-sub-item label {
+    color: var(--text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.environment-toggle-row .toggle-sub-item input {
+    width: 82px;
+    height: 32px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    text-align: center;
+}
+
+.environment-toggle-list-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+}
+
+.environment-security-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 0 4px 18px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.environment-security-heading strong {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--text);
+    font-size: 15px;
+}
+
+.environment-security-heading > div {
+    min-width: 0;
+}
+
+.environment-security-heading .security-inline-select {
+    flex: 0 0 520px;
+    width: 520px;
+    min-height: 42px;
+}
+
+.environment-security-approval-options {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-end;
+    gap: 22px;
+}
+
+.environment-security-approval-options .toggle-label {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 86px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+}
+
+.environment-textarea-label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#cfgCommandBlacklist {
+    min-height: 260px;
+    resize: vertical;
+}
+
+#blacklistHint {
+    margin: 0 0 14px;
+    color: var(--warning-strong);
+}
+
+.environment-runtime-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.environment-runtime-check .btn,
+.environment-form-actions .btn {
+    min-height: 42px;
+}
+
+.environment-runtime-check .form-hint {
+    margin: 0;
+}
+
+.runtime-check-success {
+    color: var(--success-strong);
+}
+
+.runtime-check-warning {
+    color: var(--warning-strong);
+}
+
+.environment-settings-shell + .environment-form-actions {
+    display: flex;
+    width: min(1220px, 100%);
+    margin: 0 auto;
+    justify-content: flex-end;
+    padding: 12px 16px 0;
+}
+
+@keyframes environment-panel-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .environment-settings-nav,
+    .environment-settings-panel,
+    .environment-search-match,
+    .environment-brand-logo { animation: none; transition: none; }
+}
+
+@media (max-width: 960px) {
+    #agentConfigForm.environment-settings-shell { grid-template-columns: 190px minmax(0, 1fr); }
+    .environment-settings-detail { padding: 26px 24px 76px; }
+    .environment-field-grid-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .environment-field-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .environment-field-grid-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+    #agentConfigForm.environment-settings-shell { display: block; height: auto; min-height: 0; padding: 10px; overflow: visible; }
+    .environment-settings-sidebar { position: static; display: block; height: auto; max-height: none; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--border); margin-bottom: 10px; overflow: visible; }
+    .environment-settings-brand { display: none; }
+    .environment-settings-menu { display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 6px; }
+    .environment-settings-group-label { flex: 0 0 auto; margin: 0 2px 0 8px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--border); }
+    .environment-settings-group-label:first-child { margin-left: 2px; padding-left: 0; border-left: 0; }
+    .environment-settings-nav { width: auto; min-width: max-content; white-space: nowrap; }
+    .environment-settings-no-results { flex: 1 0 max-content; }
+    .environment-settings-detail { height: auto; min-height: 0; padding: 18px 8px 8px; overflow: visible; }
+    .environment-settings-shell + .environment-form-actions { padding: 16px 0 0; }
+    .environment-security-approval-heading { align-items: flex-start; flex-direction: column; }
+    .environment-security-approval-options { width: 100%; justify-content: flex-end; }
+    .environment-security-heading { align-items: stretch; flex-direction: column; }
+    .environment-field-grid-three,
+    .environment-field-grid-four,
+    .environment-field-grid-two { grid-template-columns: minmax(0, 1fr); }
+    .environment-architecture-guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .environment-toggle-list-compact { grid-template-columns: minmax(0, 1fr); }
+    .environment-toggle-row { align-items: flex-start; flex-direction: column; gap: 10px; padding: 14px 4px; }
+    .environment-toggle-row .toggle-label { width: 100%; }
+    .environment-toggle-row .toggle-sub-item { align-self: flex-end; }
+    .environment-dependent-row { align-items: stretch; flex-direction: column; padding-left: 14px; }
+    .environment-dependent-row .form-control { flex-basis: auto; width: 100%; }
+    .environment-security-heading .security-inline-select { flex-basis: 100%; width: 100%; }
+    .environment-form-actions { justify-content: stretch; padding-top: 16px; }
+    .environment-form-actions .btn { width: 100%; }
 }

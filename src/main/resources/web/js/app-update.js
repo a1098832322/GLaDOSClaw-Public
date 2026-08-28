@@ -4,23 +4,10 @@
  * 加载在线更新页面数据，绑定事件。
  */
 GLaDOSConsole.prototype.loadUpdatePage = async function () {
-    // 加载更新 URL 配置
-    await this.loadUpdateConfig();
     // 加载版本状态
     await this.checkUpdateStatus();
     // 绑定事件
     this.bindUpdateEvents();
-};
-
-GLaDOSConsole.prototype.loadUpdateConfig = async function () {
-    try {
-        const response = await this.authFetch('/api/update/config');
-        const data = await response.json();
-        document.getElementById('updateUrlInput').value = data.updateUrl || '';
-        document.getElementById('autoCheckToggle').checked = data.autoCheckEnabled !== false;
-    } catch (error) {
-        console.error('Failed to load update config:', error);
-    }
 };
 
 GLaDOSConsole.prototype.checkUpdateStatus = async function () {
@@ -60,59 +47,6 @@ GLaDOSConsole.prototype.checkUpdateStatus = async function () {
 };
 
 GLaDOSConsole.prototype.bindUpdateEvents = function () {
-    var self = this;
-
-    // 自动检查开关：勾选/取消时自动保存
-    const autoCheckToggle = document.getElementById('autoCheckToggle');
-    if (autoCheckToggle) {
-        autoCheckToggle.addEventListener('change', async function () {
-            const url = document.getElementById('updateUrlInput').value.trim();
-            const enabled = this.checked;
-            try {
-                const response = await self.authFetch('/api/update/config', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ updateUrl: url, autoCheckEnabled: enabled })
-                });
-                if (response.ok) {
-                    self.showToast(enabled ? '已开启自动检查更新' : '已关闭自动检查更新', 'success');
-                } else {
-                    this.checked = !enabled; // 回滚
-                    const r = await response.json();
-                    self.showToast('保存失败: ' + (r.error || '未知错误'), 'error');
-                }
-            } catch (error) {
-                this.checked = !enabled;
-                self.showToast('保存失败', 'error');
-            }
-        });
-    }
-
-    // 保存更新 URL
-    const saveBtn = document.getElementById('saveUpdateUrlBtn');
-    if (saveBtn) {
-        saveBtn.onclick = async () => {
-            const url = document.getElementById('updateUrlInput').value.trim();
-            const autoCheck = document.getElementById('autoCheckToggle').checked;
-
-            try {
-                const response = await self.authFetch('/api/update/config', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ updateUrl: url, autoCheckEnabled: autoCheck })
-                });
-                if (response.ok) {
-                    self.showToast('更新设置已保存', 'success');
-                } else {
-                    const r = await response.json();
-                    self.showToast('保存失败: ' + (r.error || '未知错误'), 'error');
-                }
-            } catch (error) {
-                self.showToast('保存失败', 'error');
-            }
-        };
-    }
-
     // 检查更新
     const checkBtn = document.getElementById('checkUpdateBtn');
     if (checkBtn) {
@@ -151,7 +85,11 @@ GLaDOSConsole.prototype.bindUpdateEvents = function () {
                     badge.className = 'update-status-badge up-to-date';
                     document.getElementById('latestVersion').textContent = data.currentVersion || '-';
                     if (data.error) {
-                        this.showToast('检查更新失败: ' + data.error, 'warning');
+                        const securityHint = data.error.includes('必须使用 HTTPS')
+                            && !data.error.includes('环境配置 > 安全配置')
+                            ? ' 可在环境配置 > 安全配置中关闭“强制使用 HTTPS 更新源”。'
+                            : '';
+                        this.showToast('检查更新失败: ' + data.error + securityHint, 'warning');
                     } else {
                         this.showToast('当前已是最新版本', 'info');
                     }
@@ -197,7 +135,7 @@ GLaDOSConsole.prototype.bindUpdateEvents = function () {
     const applyBtn = document.getElementById('applyUpdateBtn');
     if (applyBtn) {
         applyBtn.onclick = async () => {
-            if (!confirm('确定要安装更新吗？应用将自动重启。')) return;
+            if (!await this.customConfirm('确定要安装更新吗？应用将自动重启。', '安装更新', '安装并重启', '取消')) return;
 
             applyBtn.disabled = true;
             applyBtn.textContent = '⏳ 安装中...';
@@ -216,7 +154,7 @@ GLaDOSConsole.prototype.bindUpdateEvents = function () {
                 }
             } catch (error) {
                 // 请求可能因服务器重启而失败，这是预期行为
-                console.log('Apply update request completed (server may restart):', error.message);
+                GLaDOSLogger.debug('Apply update request completed (server may restart):', error.message);
             }
         };
     }

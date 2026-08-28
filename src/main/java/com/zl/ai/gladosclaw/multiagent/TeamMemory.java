@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.multiagent;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.zl.ai.gladosclaw.util.AtomicJsonStore;
 
 import java.io.File;
 import java.io.IOException;
@@ -86,17 +87,13 @@ public class TeamMemory {
     /** 从磁盘加载，不存在则返回空实例 */
     static TeamMemory load(File file) {
         if (!file.exists()) return new TeamMemory();
-        try {
-            return MAPPER.readValue(file, TeamMemory.class);
-        } catch (IOException e) {
-            return new TeamMemory();
-        }
+        TeamMemory memory = AtomicJsonStore.readJsonOrNull(file.toPath(), MAPPER, TeamMemory.class);
+        return memory != null ? memory : new TeamMemory();
     }
 
     /** 保存到磁盘 */
     void save(File file) throws IOException {
-        file.getParentFile().mkdirs();
-        MAPPER.writeValue(file, this);
+        AtomicJsonStore.write(file.toPath(), MAPPER.writeValueAsString(this));
     }
 
     // -------------------------------------------------------------------------

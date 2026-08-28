@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.plugin;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
 import java.io.IOException;
@@ -16,6 +18,7 @@ public class PluginLoader {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("plugin");
     private static final String MANIFEST_FILE = "openclaw.plugin.json";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final Path workspaceDir;
     private final Path globalDir;
@@ -42,6 +45,11 @@ public class PluginLoader {
 
         // 按优先级：workspace > global > extra
         scanDirectory(workspaceDir, entries, seenIds);
+        // OpenClaw 原生安装目录：允许直接复用已安装的官方插件，而不要求
+        // 用户再复制一份到 GLaDOSClaw 的插件目录。
+        scanDirectory(Path.of(workspaceDir.getParent().toString(), ".openclaw", "extensions"), entries, seenIds);
+        scanDirectory(Path.of(System.getProperty("user.home"), ".openclaw", "extensions"), entries, seenIds);
+        scanDirectory(Path.of(System.getProperty("user.home"), ".qclaw", "plugins"), entries, seenIds);
         scanDirectory(globalDir, entries, seenIds);
         for (Path extra : extraDirs) {
             scanDirectory(extra, entries, seenIds);
@@ -86,6 +94,7 @@ public class PluginLoader {
                 entry.setError("Invalid manifest: id and name are required");
                 return entry;
             }
+            fillPackageVersion(manifest, entry.getPluginDir());
             entry.setManifest(manifest);
             entry.setState(PluginEntry.State.VALIDATED);
 
@@ -123,6 +132,7 @@ public class PluginLoader {
                     try {
                         PluginManifest manifest = PluginManifest.load(manifestPath);
                         if (manifest.isValid() && seenIds.add(manifest.getId())) {
+                            fillPackageVersion(manifest, subDir);
                             PluginEntry entry = new PluginEntry(manifest.getId(), subDir);
                             entry.setManifest(manifest);
                             entry.setState(PluginEntry.State.VALIDATED);
@@ -137,6 +147,22 @@ public class PluginLoader {
         } catch (IOException e) {
             logger.warn("Failed to scan plugin directory", Map.of(
                     "dir", dir.toString(), "error", e.getMessage()));
+        }
+    }
+
+    /** 官方 OpenClaw 清单通常没有 version，版本位于 package.json。 */
+    private static void fillPackageVersion(PluginManifest manifest, Path pluginDir) {
+        if (manifest.getVersion() != null && !manifest.getVersion().isBlank()) return;
+        Path packageJson = pluginDir.resolve("package.json");
+        if (!Files.isRegularFile(packageJson)) return;
+        try {
+            JsonNode version = MAPPER.readTree(Files.readString(packageJson)).get("version");
+            if (version != null && version.isTextual() && !version.asText().isBlank()) {
+                manifest.setVersion(version.asText());
+            }
+        } catch (Exception e) {
+            logger.debug("Failed to read plugin package version", Map.of("dir", pluginDir.toString(),
+                    "error", String.valueOf(e.getMessage())));
         }
     }
 

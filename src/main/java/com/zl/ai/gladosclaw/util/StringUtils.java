@@ -112,12 +112,27 @@ public class StringUtils {
     }
     
     /**
-     * 估算字符串的 token 数量（简单启发式：每 4 个字符约等于 1 个 token）
+     * Conservative token estimate: CJK code points cost one token, while other text uses
+     * the historical four characters per token heuristic. This intentionally overestimates
+     * mixed-language prompts so context budgeting does not exceed a provider window.
      */
     public static int estimateTokens(String s) {
         if (s == null || s.isEmpty()) {
             return 0;
         }
-        return s.length() / ESTIMATED_CHARS_PER_TOKEN;
+        int cjk = 0;
+        int other = 0;
+        for (int offset = 0; offset < s.length();) {
+            int codePoint = s.codePointAt(offset);
+            if ((codePoint >= 0x2E80 && codePoint <= 0x9FFF)
+                    || (codePoint >= 0xF900 && codePoint <= 0xFAFF)
+                    || (codePoint >= 0xFF00 && codePoint <= 0xFFEF)) {
+                cjk++;
+            } else {
+                other++;
+            }
+            offset += Character.charCount(codePoint);
+        }
+        return cjk + (other + ESTIMATED_CHARS_PER_TOKEN - 1) / ESTIMATED_CHARS_PER_TOKEN;
     }
 }

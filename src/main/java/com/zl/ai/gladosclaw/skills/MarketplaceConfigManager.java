@@ -68,12 +68,15 @@ public class MarketplaceConfigManager {
      *
      * @return 市场 URL，如果未配置则返回 null
      */
-    // 默认市场地址留空，用户可在配置中填写自己的技能市场服务
-    private static final String DEFAULT_MARKET_URL = "";
-
     public String getMarketplaceUrl() {
         String url = config.get("url");
-        return (url != null && !url.isBlank()) ? url : DEFAULT_MARKET_URL;
+        return (url != null && !url.isBlank()) ? url : "";
+    }
+
+    /** 读取旧版工作空间配置中的自定义市场地址，用于兼容升级。 */
+    public String getConfiguredMarketplaceUrl() {
+        String url = config.get("url");
+        return url != null && !url.isBlank() ? url : "";
     }
 
     /**

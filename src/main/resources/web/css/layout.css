@@ -18,6 +18,13 @@
     align-items: center;
 }
 
+.page-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+}
+
 .page-title {
     font-size: 24px;
     font-weight: 600;

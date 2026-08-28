@@ -68,21 +68,9 @@
     color: #166534;
 }
 
-body.dark-theme .badge-success {
-    background: rgba(0, 255, 65, 0.2);
-    color: #00ff41;
-    border: 1px solid #00ff41;
-}
-
 .badge-disabled {
     background: #fee2e2;
     color: #991b1b;
-}
-
-body.dark-theme .badge-disabled {
-    background: rgba(239, 68, 68, 0.2);
-    color: #f87171;
-    border: 1px solid #ef4444;
 }
 
 .badge-outline {

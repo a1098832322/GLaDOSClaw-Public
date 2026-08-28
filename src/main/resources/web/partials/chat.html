@@ -6,7 +6,8 @@
                             <div class="chat-history" id="chatHistory"></div>
                         </div>
                         <div class="chat-main">
-                            <div class="chat-messages" id="chatMessages">
+                            <div class="chat-body">
+                                <div class="chat-messages" id="chatMessages">
                                 <div class="chat-welcome">
                                     <div class="welcome-icon">💻</div>
                                     <h2>你好，今天我能帮你什么？</h2>
@@ -34,20 +35,25 @@
                                         </div>
                                     </div>
                                 </div>
+                                </div>
+                                <aside class="chat-turn-outline" id="chatTurnOutline" aria-label="对话大纲" hidden>
+                                    <div class="chat-turn-outline-title">对话大纲</div>
+                                    <div class="chat-turn-outline-items" id="chatTurnOutlineItems"></div>
+                                </aside>
+                                <div class="chat-turn-outline-scroll-indicator" id="chatTurnOutlineScrollIndicator" aria-hidden="true"></div>
                             </div>
-                            <button class="scroll-to-top-btn" id="scrollToTopBtn" title="滚动到顶部">
-                                <span class="btn-icon">↑</span>
-                                <span>滑到顶部</span>
+                            <button class="scroll-to-top-btn" id="scrollToTopBtn" type="button" title="回到顶部" aria-label="回到顶部">
+                                <span class="btn-icon" aria-hidden="true">↑</span>
                             </button>
-                            <button class="scroll-to-bottom-btn" id="scrollToBottomBtn" title="滚动到底部">
-                                <span class="btn-icon">↓</span>
-                                <span>滑到底部</span>
+                            <button class="scroll-to-bottom-btn" id="scrollToBottomBtn" type="button" title="前往底部" aria-label="前往底部">
+                                <span class="btn-icon" aria-hidden="true">↓</span>
                             </button>
                             <div class="chat-input-container">
+                                <div class="queued-message-list" id="queuedMessageList" aria-live="polite" style="display: none;"></div>
                                 <div class="chat-image-preview" id="chatImagePreview" style="display: none;"></div>
                                 <div class="chat-input-row">
                                     <button class="btn btn-icon btn-upload" id="uploadBtn" title="上传文件">📎</button>
-                                    <input type="file" id="imageUpload" accept="image/*,.txt,.json,.docx,.xlsx,.pdf" multiple style="display: none;">
+                                    <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/gif,image/webp,.txt,.json,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" multiple style="display: none;">
                                     <textarea class="chat-input" id="chatInput" placeholder="输入消息...（Enter 发送，Shift+Enter 换行）" rows="1"></textarea>
                                     <button class="btn btn-primary btn-send" id="sendBtn">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

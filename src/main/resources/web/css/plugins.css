@@ -1,5 +1,359 @@
 /* Plugin Management Page Styles */
 
+.plugins-page {
+    max-width: 1440px;
+    margin: 0 auto;
+}
+
+.plugin-section {
+    margin-bottom: 28px;
+}
+
+.plugin-section:last-child {
+    margin-bottom: 0;
+}
+
+.plugin-section-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px;
+    margin-bottom: 16px;
+}
+
+.plugin-section-heading {
+    min-width: 0;
+}
+
+.plugin-section-kicker {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.plugin-section .section-title {
+    margin-bottom: 5px;
+    font-size: 19px;
+}
+
+.plugin-section .page-desc {
+    max-width: 720px;
+    margin-bottom: 0;
+    line-height: 1.55;
+}
+
+.plugin-section-tools,
+.plugin-market-tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex: 0 0 auto;
+}
+
+.plugin-search-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 220px;
+}
+
+.plugin-search-field > span {
+    position: absolute;
+    left: 12px;
+    z-index: 1;
+    color: var(--text-secondary);
+    font-size: 20px;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.plugin-search-field input {
+    width: 240px;
+    padding-left: 36px;
+}
+
+.plugin-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.plugin-summary strong {
+    color: var(--text);
+    font-size: 16px;
+}
+
+.plugin-summary-success strong {
+    color: var(--success);
+}
+
+.plugin-summary-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+}
+
+.plugin-button-icon {
+    display: inline-block;
+    font-size: 17px;
+    line-height: 1;
+}
+
+.plugin-scan-btn.is-loading .plugin-button-icon,
+.plugin-refresh-btn.is-loading .plugin-button-icon {
+    animation: plugin-spin 0.8s linear infinite;
+}
+
+.plugin-table-shell {
+    position: relative;
+    min-height: 132px;
+    overflow: hidden;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+.plugin-install-progress {
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 24px 28px;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    backdrop-filter: blur(3px);
+}
+
+.plugin-install-progress[hidden] {
+    display: none;
+}
+
+.plugin-install-progress-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.plugin-install-progress-track {
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--border);
+}
+
+.plugin-install-progress-fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--primary), var(--accent, var(--primary)));
+    transition: width 180ms ease;
+}
+
+.plugin-table {
+    table-layout: fixed;
+}
+
+.plugin-table th,
+.plugin-table td {
+    vertical-align: middle;
+}
+
+.plugin-table th {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+}
+
+.plugin-table td {
+    padding-top: 15px;
+    padding-bottom: 15px;
+}
+
+.plugin-name-column {
+    width: 39%;
+}
+
+.plugin-version-column {
+    width: 13%;
+}
+
+.plugin-type-column {
+    width: 14%;
+    text-align: center;
+}
+
+.plugin-status-column {
+    width: 14%;
+    text-align: center;
+}
+
+.plugin-author-column {
+    width: 20%;
+}
+
+.plugin-action-column {
+    width: 20%;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* ClawHub 使用独立列宽，避免复用本地五列表格时留下未分配的宽度。 */
+.plugin-market-name-column {
+    width: 48%;
+}
+
+.plugin-market-version-column {
+    width: 15%;
+}
+
+.plugin-market-author-column {
+    width: 17%;
+}
+
+.plugin-market-action-column {
+    width: 20%;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.plugin-table td:first-child strong {
+    display: inline-block;
+    margin-bottom: 3px;
+    font-size: 14px;
+}
+
+.plugin-table td small {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plugin-table code {
+    padding: 3px 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg-dark);
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.plugin-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-height: 30px;
+    white-space: nowrap;
+}
+
+.plugin-empty-state {
+    min-height: 96px;
+    padding: 32px 20px !important;
+    font-size: 13px;
+}
+
+.plugin-loading-overlay {
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 150px;
+    background: color-mix(in srgb, var(--card) 84%, transparent);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.plugin-loading-overlay[hidden] {
+    display: none;
+}
+
+.plugin-loading-spinner {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    border: 3px solid var(--border);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: plugin-spin 0.8s linear infinite;
+}
+
+.plugin-button-spinner {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+    border-width: 2px;
+}
+
+.plugin-node-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 13px 16px;
+    border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.plugin-warning-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--warning) 18%, transparent);
+    color: var(--warning);
+    font-weight: 700;
+}
+
+.plugin-node-warning strong,
+.plugin-node-warning span:not(.plugin-warning-icon) {
+    display: block;
+}
+
+.plugin-node-warning strong {
+    margin-bottom: 3px;
+}
+
+.plugin-node-warning span:not(.plugin-warning-icon) {
+    color: var(--text-secondary);
+}
+
+.plugin-node-warning code {
+    color: var(--text);
+}
+
+@keyframes plugin-spin {
+    to { transform: rotate(360deg); }
+}
+
 .col-version { width: 80px; }
 th.col-type, td.col-type { width: 90px; text-align: center; }
 th.col-status, td.col-status { width: 100px; text-align: center; }
@@ -14,7 +368,7 @@ th.col-status, td.col-status { width: 100px; text-align: center; }
 
 .badge-enabled {
     background: rgba(34, 197, 94, 0.1);
-    color: #22c55e;
+    color: var(--success);
     border: 1px solid rgba(34, 197, 94, 0.3);
 }
 
@@ -26,13 +380,13 @@ th.col-status, td.col-status { width: 100px; text-align: center; }
 
 .badge-error {
     background: rgba(239, 68, 68, 0.1);
-    color: #ef4444;
+    color: var(--error);
     border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 .badge-loaded {
     background: rgba(99, 102, 241, 0.1);
-    color: #6366f1;
+    color: var(--primary);
     border: 1px solid rgba(99, 102, 241, 0.3);
 }
 
@@ -47,35 +401,16 @@ th.col-status, td.col-status { width: 100px; text-align: center; }
     border: 1px solid var(--border);
 }
 
-/* Dark theme */
-body.dark-theme .badge-enabled {
-    background: rgba(0, 255, 65, 0.1);
-    color: #00ff41;
-    border-color: rgba(0, 255, 65, 0.3);
-}
-
-body.dark-theme .badge-disabled {
-    background: rgba(102, 102, 102, 0.15);
-    color: #666;
-    border-color: rgba(102, 102, 102, 0.3);
-}
-
-body.dark-theme .badge-error {
-    background: rgba(255, 68, 68, 0.1);
-    color: #ff4444;
-    border-color: rgba(255, 68, 68, 0.3);
-}
-
-body.dark-theme .badge-loaded {
-    background: rgba(99, 102, 241, 0.15);
-    color: #818cf8;
-    border-color: rgba(99, 102, 241, 0.3);
+.plugin-runtime-badge {
+    margin-left: 7px;
+    color: var(--primary);
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+    background: var(--primary-light);
 }
 
 /* Plugin action buttons */
-.plugin-actions {
-    display: flex;
-    gap: 6px;
+.plugin-market-actions {
+    min-height: 30px;
 }
 
 .btn-sm-toggle {
@@ -100,8 +435,66 @@ body.dark-theme .badge-loaded {
     border-color: var(--primary);
 }
 
-body.dark-theme .btn-sm-toggle.active {
-    background: #00ff41;
-    color: #1a1a1a;
-    border-color: #00ff41;
+.plugin-market-install {
+    min-width: 58px;
+}
+
+.plugin-local-version {
+    color: var(--text-secondary);
+}
+
+.plugin-error-detail {
+    color: var(--error);
+}
+
+body.dark-theme .plugin-table-shell {
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+body.dark-theme .plugin-loading-overlay {
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+
+@media (max-width: 820px) {
+    .plugin-section-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .plugin-section-tools,
+    .plugin-market-tools {
+        justify-content: flex-start;
+        width: 100%;
+    }
+
+    .plugin-market-tools {
+        flex-wrap: wrap;
+    }
+
+    .plugin-search-field {
+        flex: 1 1 220px;
+    }
+}
+
+@media (max-width: 560px) {
+    .plugin-summary {
+        display: none;
+    }
+
+    .plugin-table-shell {
+        overflow-x: auto;
+    }
+
+    .plugin-table {
+        min-width: 680px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plugin-scan-btn.is-loading .plugin-button-icon,
+    .plugin-refresh-btn.is-loading .plugin-button-icon,
+    .plugin-loading-spinner {
+        animation-duration: 1.6s;
+    }
 }

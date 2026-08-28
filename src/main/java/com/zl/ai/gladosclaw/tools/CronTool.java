@@ -52,8 +52,8 @@ public class CronTool implements Tool, ToolContextAware {
     private final JobExecutor executor;      // 任务执行器
     private final MessageBus msgBus;         // 消息总线
     
-    private String channel = "";             // 当前通道
-    private String chatId = "";              // 当前聊天 ID
+    private final ThreadLocal<String> channel = ThreadLocal.withInitial(() -> "");
+    private final ThreadLocal<String> chatId = ThreadLocal.withInitial(() -> "");
     
     /**
      * 通过 Agent 执行任务的接口。
@@ -143,13 +143,19 @@ public class CronTool implements Tool, ToolContextAware {
      * 设置上下文
      */
     public void setContext(String channel, String chatId) {
-        this.channel = channel != null ? channel : "";
-        this.chatId = chatId != null ? chatId : "";
+        this.channel.set(channel != null ? channel : "");
+        this.chatId.set(chatId != null ? chatId : "");
     }
     
     @Override
     public void setChannelContext(String channel, String chatId) {
         setContext(channel, chatId);
+    }
+
+    @Override
+    public void clearChannelContext() {
+        channel.remove();
+        chatId.remove();
     }
     
     @Override
@@ -177,7 +183,7 @@ public class CronTool implements Tool, ToolContextAware {
      */
     private String addJob(Map<String, Object> args) {
         // 验证上下文
-        if (channel.isEmpty() || chatId.isEmpty()) {
+        if (channel.get().isEmpty() || chatId.get().isEmpty()) {
             return "错误: 无会话上下文（通道/聊天ID未设置）。请在活跃对话中使用此工具。";
         }
         
@@ -195,7 +201,7 @@ public class CronTool implements Tool, ToolContextAware {
         
         // 创建任务
         String messagePreview = StringUtils.truncate(message, MESSAGE_PREVIEW_LENGTH);
-        CronJob job = cronService.addJob(messagePreview, schedule, message, channel, chatId);
+        CronJob job = cronService.addJob(messagePreview, schedule, message, channel.get(), chatId.get());
         
         logger.info("Added cron job", Map.of(
                 "job_id", job.getId(),

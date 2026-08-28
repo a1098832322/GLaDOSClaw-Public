@@ -225,6 +225,9 @@ public class AgentTool implements Tool {
         if (allowedTools != null) existing.setAllowedTools(allowedTools);
 
         agentRegistry.update(existing);
+        if (multiAgentService != null) {
+            multiAgentService.invalidateRoleAgent(agentId);
+        }
         return "智能体更新成功: " + agentId;
     }
 
@@ -238,7 +241,11 @@ public class AgentTool implements Tool {
             return "错误: 智能体不存在: " + agentId;
         }
 
-        agentRegistry.delete(agentId);
+        if (multiAgentService != null) {
+            multiAgentService.deleteAgent(agentId);
+        } else {
+            agentRegistry.delete(agentId);
+        }
         return "智能体已删除: " + agentId;
     }
 

@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.skills;
 
+import com.zl.ai.gladosclaw.web.WebUtils;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -205,9 +207,11 @@ public class SkillsLoader {
      * 从指定目录加载技能
      */
     private String loadSkillFromDir(String dir, String name) {
-        if (dir == null) return null;
+        if (dir == null || !WebUtils.isValidIdentifier(name)) return null;
 
-        Path skillFile = Paths.get(dir, name, "SKILL.md");
+        Path root = Paths.get(dir).toAbsolutePath().normalize();
+        Path skillFile = root.resolve(name).resolve("SKILL.md").normalize();
+        if (!skillFile.startsWith(root)) return null;
         if (Files.exists(skillFile)) {
             try {
                 String content = Files.readString(skillFile);
@@ -283,6 +287,97 @@ public class SkillsLoader {
      * 解析简单的 YAML 格式（key: value）
      */
     private Map<String, String> parseSimpleYAML(String content) {
+        Map<String, String> result = new HashMap<>();
+        String[] lines = content.split("\\R", -1);
+
+        for (int i = 0; i < lines.length; i++) {
+            String rawLine = lines[i];
+            String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+
+            int colonIndex = line.indexOf(':');
+            if (colonIndex <= 0) continue;
+
+            String key = line.substring(0, colonIndex).trim();
+            String value = line.substring(colonIndex + 1).trim();
+            if (value.startsWith("|") || value.startsWith(">")) {
+                BlockScalar block = readBlockScalar(lines, i + 1, leadingSpaces(rawLine), value.charAt(0));
+                result.put(key, block.value);
+                i = block.lastLine;
+            } else {
+                result.put(key, unquoteYamlValue(value));
+            }
+        }
+        return result;
+    }
+
+    private BlockScalar readBlockScalar(String[] lines, int start, int parentIndent, char style) {
+        List<String> blockLines = new ArrayList<>();
+        int minimumIndent = Integer.MAX_VALUE;
+        int lastLine = start - 1;
+
+        for (int i = start; i < lines.length; i++) {
+            String line = lines[i];
+            if (!line.trim().isEmpty()) {
+                int indent = leadingSpaces(line);
+                if (indent <= parentIndent) break;
+                minimumIndent = Math.min(minimumIndent, indent);
+            }
+            blockLines.add(line);
+            lastLine = i;
+        }
+
+        if (minimumIndent == Integer.MAX_VALUE) return new BlockScalar("", lastLine);
+
+        List<String> normalized = new ArrayList<>();
+        for (String line : blockLines) {
+            normalized.add(line.trim().isEmpty()
+                    ? ""
+                    : line.substring(Math.min(minimumIndent, line.length())));
+        }
+
+        if (style == '|') {
+            return new BlockScalar(String.join("\n", normalized), lastLine);
+        }
+
+        StringBuilder folded = new StringBuilder();
+        for (String line : normalized) {
+            if (folded.length() > 0) {
+                folded.append(line.isEmpty() || folded.charAt(folded.length() - 1) == '\n' ? '\n' : ' ');
+            }
+            folded.append(line);
+        }
+        return new BlockScalar(folded.toString(), lastLine);
+    }
+
+    private int leadingSpaces(String line) {
+        int count = 0;
+        while (count < line.length() && line.charAt(count) == ' ') count++;
+        return count;
+    }
+
+    private String unquoteYamlValue(String value) {
+        if (value.length() >= 2) {
+            char first = value.charAt(0);
+            char last = value.charAt(value.length() - 1);
+            if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
+                return value.substring(1, value.length() - 1);
+            }
+        }
+        return value;
+    }
+
+    private static final class BlockScalar {
+        private final String value;
+        private final int lastLine;
+
+        private BlockScalar(String value, int lastLine) {
+            this.value = value;
+            this.lastLine = lastLine;
+        }
+    }
+
+    private Map<String, String> parseSimpleYAMLLegacy(String content) {
         Map<String, String> result = new HashMap<>();
 
         for (String line : content.split("\n")) {
@@ -393,8 +488,10 @@ public class SkillsLoader {
      * @return true 表示成功，false 表示技能不存在或非工作空间技能
      */
     public boolean deleteWorkspaceSkill(String name) {
-        if (workspaceSkills == null) return false;
-        Path skillDir = Paths.get(workspaceSkills, name);
+        if (workspaceSkills == null || !WebUtils.isValidIdentifier(name)) return false;
+        Path root = Paths.get(workspaceSkills).toAbsolutePath().normalize();
+        Path skillDir = root.resolve(name).normalize();
+        if (!skillDir.startsWith(root)) return false;
         if (!Files.exists(skillDir) || !Files.isDirectory(skillDir)) return false;
         try {
             deleteDirectoryRecursively(skillDir);
@@ -426,8 +523,10 @@ public class SkillsLoader {
      * @return true 表示成功
      */
     public boolean saveWorkspaceSkill(String name, String content) {
-        if (workspaceSkills == null) return false;
-        Path skillDir = Paths.get(workspaceSkills, name);
+        if (workspaceSkills == null || !WebUtils.isValidIdentifier(name)) return false;
+        Path root = Paths.get(workspaceSkills).toAbsolutePath().normalize();
+        Path skillDir = root.resolve(name).normalize();
+        if (!skillDir.startsWith(root)) return false;
         Path skillFile = skillDir.resolve("SKILL.md");
         try {
             Files.createDirectories(skillDir);

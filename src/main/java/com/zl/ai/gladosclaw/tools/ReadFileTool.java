@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
+import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,11 +32,13 @@ import java.util.Map;
  * - 获取文档内容进行分析
  * - 读取数据文件进行处理
  */
-public class ReadFileTool implements Tool {
+public class ReadFileTool implements Tool, SecurityApprovalAware {
     
     private static final long MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
     
     private final SecurityGuard securityGuard;
+    private volatile SecurityApprovalService approvalService;
+    private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
     
     public ReadFileTool() {
         this.securityGuard = null;
@@ -78,16 +82,20 @@ public class ReadFileTool implements Tool {
             throw new IllegalArgumentException("路径参数是必需的");
         }
         
+        // P2-FILE-01：相对路径统一基于 workspace 解析，与 WriteFile/EditFile 一致
+        String resolvedPath = resolvePath(path);
+
         // 安全检查
         if (securityGuard != null) {
-            String error = securityGuard.checkFilePath(path);
+            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
+                    approvalSessionKey.get(), resolvedPath, false);
             if (error != null) {
                 throw new SecurityException(error);
             }
         }
-        
+
         try {
-            Path filePath = Paths.get(path);
+            Path filePath = Paths.get(resolvedPath);
             
             // 检查文件是否存在
             if (!Files.exists(filePath)) {
@@ -108,5 +116,24 @@ public class ReadFileTool implements Tool {
         } catch (IOException e) {
             throw new ToolException("读取文件失败: " + e.getMessage(), e);
         }
+    }
+
+    @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
+    @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
+
+    /**
+     * P2-FILE-01：相对路径统一基于 workspace 解析（与 WriteFile/EditFile 一致）。
+     * 如果 guard 存在且路径不是绝对路径，则相对于 workspace 解析。
+     */
+    private String resolvePath(String path) {
+        if (securityGuard == null || securityGuard.getWorkspace() == null) {
+            return path;
+        }
+        Path p = Paths.get(path);
+        if (p.isAbsolute()) {
+            return path;
+        }
+        return Paths.get(securityGuard.getWorkspace(), path).normalize().toString();
     }
 }

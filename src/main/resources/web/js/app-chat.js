@@ -9,12 +9,16 @@ GLaDOSConsole.prototype.bindChat = function () {
         const scrollToTopBtn = document.getElementById('scrollToTopBtn');
         const scrollToBottomBtn = document.getElementById('scrollToBottomBtn');
         const messagesDiv = document.getElementById('chatMessages');
+        const chatMain = document.querySelector('#page-chat .chat-main');
+        const turnOutline = document.getElementById('chatTurnOutline');
 
         // 如果元素不存在，说明 chat 页面还未加载，跳过绑定
         if (!sendBtn || !input || !newChatBtn) {
-            console.log('Chat elements not loaded yet, will bind when page is loaded');
+            GLaDOSLogger.debug('Chat elements not loaded yet, will bind when page is loaded');
             return;
         }
+
+        this.startSecurityApprovalPolling();
 
         // 按钮点击：运行中点击 = 中断任务；空闲时点击 = 发送消息
         sendBtn.addEventListener('click', () => this.sendButtonClick());
@@ -31,8 +35,9 @@ GLaDOSConsole.prototype.bindChat = function () {
 
         input.addEventListener('input', () => {
             input.style.height = 'auto';
-            input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+            input.style.height = Math.min(input.scrollHeight, 104) + 'px';
             this.handleAtMention(input);
+            this.updateSendButtonMode();
         });
 
         newChatBtn.addEventListener('click', () => this.createNewChatSession());
@@ -58,6 +63,7 @@ GLaDOSConsole.prototype.bindChat = function () {
 
         // 滚动到顶部按钮
         scrollToTopBtn.addEventListener('click', () => {
+            this.revealChatScrollControls();
             messagesDiv.scrollTo({
                 top: 0,
                 behavior: 'smooth'
@@ -69,34 +75,284 @@ GLaDOSConsole.prototype.bindChat = function () {
 
         // 滚动到底部按钮
         scrollToBottomBtn.addEventListener('click', () => {
+            this.revealChatScrollControls();
             messagesDiv.scrollTo({
                 top: messagesDiv.scrollHeight,
                 behavior: 'smooth'
             });
         });
 
-        // 监听滚动事件，控制按钮显示/隐藏
+        if (turnOutline) {
+            turnOutline.addEventListener('click', (event) => {
+                const item = event.target.closest('[data-chat-turn-target]');
+                if (item) this.jumpToChatTurn(item.dataset.chatTurnTarget);
+            });
+            turnOutline.addEventListener('scroll', () => this.revealChatTurnOutlineScrollbar());
+            turnOutline.addEventListener('pointerenter', () => this.revealChatTurnOutlineScrollbar());
+        }
+
+        // 监听滚动事件，控制按钮显示/隐藏，并追踪用户是否"钉在底部"。
+        // _chatPinnedToBottom 供流式输出期间决定是否自动跟随滚动：
+        // 用户上翻阅读历史时置为 false，AI 生成内容将静默追加，不强行拉回底部。
         messagesDiv.addEventListener('scroll', () => {
             const isNearTop = messagesDiv.scrollTop < 100;
             const isNearBottom = messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 100;
-            
+            this._chatPinnedToBottom = isNearBottom;
+
             // 控制顶部按钮
             if (isNearTop) {
                 scrollToTopBtn.classList.remove('visible');
             } else {
                 scrollToTopBtn.classList.add('visible');
             }
-            
+
             // 控制底部按钮
             if (isNearBottom) {
                 scrollToBottomBtn.classList.remove('visible');
             } else {
                 scrollToBottomBtn.classList.add('visible');
             }
+
+            this.revealChatScrollControls();
+            this.updateActiveChatTurn();
+        });
+
+        // Wheel/trackpad input also reveals navigation before a scroll position changes.
+        messagesDiv.addEventListener('wheel', () => this.revealChatScrollControls(), { passive: true });
+        [scrollToTopBtn, scrollToBottomBtn].forEach(button => {
+            button.addEventListener('focus', () => this.revealChatScrollControls());
+        });
+
+        if (chatMain) {
+            chatMain.addEventListener('pointermove', (event) => {
+                const bounds = chatMain.getBoundingClientRect();
+                if (bounds.right - event.clientX <= 88) this.revealChatScrollControls();
+            });
+        }
+
+        document.addEventListener('keydown', (event) => {
+            if (this.currentPage !== 'chat') return;
+            if (['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
+                this.revealChatScrollControls();
+            }
         });
 
         // 绑定初始的快捷提示语
         this.bindQuickPrompts();
+};
+
+GLaDOSConsole.prototype.startSecurityApprovalPolling = function () {
+    if (this._securityApprovalTimer) return;
+    var self = this;
+    var refresh = async function () {
+        try {
+            var response = await self.authFetch('/api/security/approvals', { cache: 'no-store' });
+            if (!response.ok) return;
+            var data = await response.json();
+            self.renderSecurityApprovals(data.approvals || []);
+        } catch (e) {
+            // Approval polling must not disturb normal chat operation.
+        }
+    };
+    refresh();
+    this._securityApprovalTimer = setInterval(refresh, 1500);
+};
+
+GLaDOSConsole.prototype.stopSecurityApprovalPolling = function () {
+    if (!this._securityApprovalTimer) return;
+    clearInterval(this._securityApprovalTimer);
+    this._securityApprovalTimer = null;
+};
+
+var GLaDOS_PERMISSION_LABELS = {
+    'SENSITIVE_OPERATION': '敏感操作',
+    'WORKSPACE_OUTSIDE_ACCESS': '工作空间外访问',
+    'DANGER_FULL_ACCESS': '完全访问',
+    'WORKSPACE_WRITE': '工作空间写入'
+};
+
+GLaDOSConsole.prototype.renderSecurityApprovals = function (approvals) {
+    var self = this;
+    var panel = document.getElementById('securityApprovalPanel');
+    if (!approvals.length) {
+        if (panel) panel.remove();
+        return;
+    }
+    if (!panel) {
+        panel = document.createElement('section');
+        panel.id = 'securityApprovalPanel';
+        panel.className = 'security-approval-panel';
+        var messages = document.getElementById('chatMessages');
+        if (messages && messages.parentNode) messages.parentNode.insertBefore(panel, messages);
+        else document.body.appendChild(panel);
+    }
+    panel.innerHTML = '<div class="security-approval-heading">' +
+        '<span class="security-approval-heading-icon" aria-hidden="true">!</span>' +
+        '<div class="security-approval-heading-copy"><strong>需要你的确认</strong>' +
+        '<span>AI 请求使用受限权限，确认后才会继续执行</span></div>' +
+        '<span class="security-approval-count">' + approvals.length + ' 项待处理</span></div>' +
+        approvals.map(function (item) {
+            var safeId = self.escapeHtml(item.id);
+            var rawPermission = item.permission || '';
+            var permission = self.escapeHtml(GLaDOS_PERMISSION_LABELS[rawPermission] || rawPermission || '未命名权限');
+            var sessionKey = self.escapeHtml(item.sessionKey || '当前对话');
+            return '<div class="security-approval-item" data-approval-id="' + safeId + '">' +
+                '<div class="security-approval-item-header"><div class="security-approval-permission">' +
+                '<span class="security-approval-detail-label">权限请求</span><strong>' + permission + '</strong></div>' +
+                '<div class="security-approval-session" title="' + sessionKey + '"><span class="security-approval-detail-label">会话</span>' +
+                '<span>' + sessionKey + '</span></div></div>' +
+                '<div class="security-approval-reason"><span class="security-approval-detail-label">申请理由</span>' +
+                '<span>' + self.escapeHtml(item.justification || '未提供理由') + '</span></div>' +
+                '<div class="security-approval-command"><span class="security-approval-detail-label">执行内容</span>' +
+                '<code>' + self.escapeHtml(item.command || '未提供命令') + '</code></div>' +
+                '<div class="security-approval-actions"><button class="btn btn-sm btn-primary" data-approval-action="approve-once">允许本次</button>' +
+                '<button class="btn btn-sm btn-secondary" data-approval-action="approve-session">允许本轮对话</button>' +
+                '<button class="btn btn-sm security-approval-reject" data-approval-action="reject">拒绝</button></div></div>';
+        }).join('');
+    panel.querySelectorAll('[data-approval-action]').forEach(function (button) {
+        button.onclick = async function () {
+            var item = button.closest('[data-approval-id]');
+            var id = item && item.getAttribute('data-approval-id');
+            if (!id) return;
+            item.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+            var action = button.getAttribute('data-approval-action');
+            await self.authFetch('/api/security/approvals/' + encodeURIComponent(id), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    approved: action === 'approve-once' || action === 'approve-session',
+                    scope: action === 'approve-session' ? 'SESSION' : 'ONCE'
+                })
+            });
+        };
+    });
+};
+
+/**
+ * Keep scroll navigation available while the user is navigating, then let it fade away.
+ */
+GLaDOSConsole.prototype.revealChatScrollControls = function () {
+        const topButton = document.getElementById('scrollToTopBtn');
+        const bottomButton = document.getElementById('scrollToBottomBtn');
+        if (!topButton || !bottomButton) return;
+
+        topButton.classList.add('scroll-nav-active');
+        bottomButton.classList.add('scroll-nav-active');
+        clearTimeout(this._chatScrollControlsHideTimer);
+        this._chatScrollControlsHideTimer = setTimeout(() => {
+            topButton.classList.remove('scroll-nav-active');
+            bottomButton.classList.remove('scroll-nav-active');
+        }, 1500);
+};
+
+/**
+ * The native scrollbar cannot animate consistently, so light mode uses a tiny synced thumb.
+ */
+GLaDOSConsole.prototype.revealChatTurnOutlineScrollbar = function () {
+        if (document.body.classList.contains('dark-theme')) return;
+
+        const outline = document.getElementById('chatTurnOutline');
+        const indicator = document.getElementById('chatTurnOutlineScrollIndicator');
+        if (!outline || !indicator || outline.hidden || outline.scrollHeight <= outline.clientHeight) return;
+
+        const trackHeight = Math.max(0, outline.clientHeight - 16);
+        const thumbHeight = Math.max(28, Math.round(trackHeight * outline.clientHeight / outline.scrollHeight));
+        const maxOffset = Math.max(0, trackHeight - thumbHeight);
+        const maxScroll = Math.max(1, outline.scrollHeight - outline.clientHeight);
+        const offset = Math.round(maxOffset * outline.scrollTop / maxScroll);
+
+        indicator.style.height = thumbHeight + 'px';
+        indicator.style.setProperty('--outline-scroll-thumb-y', offset + 'px');
+        indicator.classList.add('visible');
+        clearTimeout(this._chatTurnOutlineScrollbarHideTimer);
+        this._chatTurnOutlineScrollbarHideTimer = setTimeout(() => {
+            indicator.classList.remove('visible');
+        }, 900);
+};
+
+/**
+ * Give every user message a stable, session-local target for the conversation outline.
+ */
+GLaDOSConsole.prototype.registerChatTurn = function (messageEl, content, images) {
+        if (!messageEl || messageEl.dataset.chatTurnId) return;
+
+        this._chatTurnSequence = (this._chatTurnSequence || 0) + 1;
+        const turnId = 'chat-turn-' + this._chatTurnSequence;
+        const text = String(content || '').replace(/\s+/g, ' ').trim();
+        const fallback = images && images.length ? '附件' : '空消息';
+
+        messageEl.id = turnId;
+        messageEl.dataset.chatTurnId = turnId;
+        messageEl.dataset.chatTurnSummary = text || fallback;
+};
+
+/**
+ * Rebuild the clickable round list from user messages. Assistant output belongs to its preceding question.
+ */
+GLaDOSConsole.prototype.updateChatTurnOutline = function () {
+        const outline = document.getElementById('chatTurnOutline');
+        const items = document.getElementById('chatTurnOutlineItems');
+        const messagesDiv = document.getElementById('chatMessages');
+        if (!outline || !items || !messagesDiv) return;
+
+        const turns = Array.from(messagesDiv.querySelectorAll('.message.user[data-chat-turn-id]'));
+        outline.hidden = turns.length === 0;
+        items.innerHTML = '';
+
+        turns.forEach((turn, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'chat-turn-outline-item';
+            button.dataset.chatTurnTarget = turn.dataset.chatTurnId;
+            button.title = turn.dataset.chatTurnSummary;
+
+            const number = document.createElement('span');
+            number.className = 'chat-turn-outline-number';
+            number.textContent = '第 ' + (index + 1) + ' 轮';
+
+            const summary = document.createElement('span');
+            summary.className = 'chat-turn-outline-summary';
+            summary.textContent = turn.dataset.chatTurnSummary;
+
+            button.append(number, summary);
+            items.appendChild(button);
+        });
+        this.updateActiveChatTurn();
+        this.revealChatTurnOutlineScrollbar();
+};
+
+GLaDOSConsole.prototype.updateActiveChatTurn = function () {
+        const messagesDiv = document.getElementById('chatMessages');
+        const items = document.getElementById('chatTurnOutlineItems');
+        if (!messagesDiv || !items) return;
+
+        const turns = Array.from(messagesDiv.querySelectorAll('.message.user[data-chat-turn-id]'));
+        if (turns.length === 0) return;
+
+        const readingLine = messagesDiv.getBoundingClientRect().top + 52;
+        let activeTurn = turns[0];
+        for (const turn of turns) {
+            if (turn.getBoundingClientRect().top <= readingLine) activeTurn = turn;
+            else break;
+        }
+
+        items.querySelectorAll('.chat-turn-outline-item').forEach(item => {
+            item.classList.toggle('active', item.dataset.chatTurnTarget === activeTurn.dataset.chatTurnId);
+        });
+};
+
+GLaDOSConsole.prototype.jumpToChatTurn = function (turnId) {
+        const messagesDiv = document.getElementById('chatMessages');
+        const target = document.getElementById(turnId);
+        if (!messagesDiv || !target) return;
+
+        messagesDiv.scrollTo({
+            top: Math.max(0, target.offsetTop - 16),
+            behavior: 'smooth'
+        });
+        target.classList.remove('chat-turn-focus');
+        void target.offsetWidth;
+        target.classList.add('chat-turn-focus');
+        this.updateActiveChatTurn();
 };
 
     /**
@@ -160,11 +416,16 @@ GLaDOSConsole.prototype.createNewChatSession = async function () {
                 body: JSON.stringify({ sessionKey: newSessionId })
             });
         } catch (error) {
-            console.error('Failed to create session on server:', error);
+            GLaDOSLogger.error('Failed to create session on server:', error);
         }
+        this.botChannelContext = null;
+        this.syncBotChannelHistoryPolling();
         this.chatSessionId = newSessionId;
         localStorage.setItem('glados_chat_session', this.chatSessionId);
+        if (!this.isCurrentSessionTaskRunning()) this.resetChatSendButton();
         document.getElementById('chatMessages').innerHTML = this.getWelcomeHtml();
+        this._chatTurnSequence = 0;
+        this.updateChatTurnOutline();
         this.bindQuickPrompts();
         this.loadChatSessions();
         this.clearPendingImages();
@@ -187,12 +448,7 @@ GLaDOSConsole.prototype.handleImageSelect = function (e) {
 GLaDOSConsole.prototype.handleImageDrop = function (e) {
         const files = e.dataTransfer.files;
         if (files) {
-            const validFiles = Array.from(files).filter(f => 
-                f.type.startsWith('image/') || 
-                ['.txt', '.json', '.docx', '.xlsx', '.pdf'].some(ext => 
-                    f.name.toLowerCase().endsWith(ext)
-                )
-            );
+            const validFiles = Array.from(files).filter(f => this.isSupportedAttachment(f));
             this.processFiles(validFiles);
         }
 };
@@ -223,6 +479,10 @@ GLaDOSConsole.prototype.handleImagePaste = function (e) {
      */
 GLaDOSConsole.prototype.processFiles = async function (files) {
         for (const file of files) {
+            if (!this.isSupportedAttachment(file)) {
+                this.showToast(`不支持的附件类型：${file.name}`, 'warning');
+                continue;
+            }
             if (file.size > 10 * 1024 * 1024) {
                 this.showToast(`文件 ${file.name} 超过 10MB 限制`, 'warning');
                 continue;
@@ -231,7 +491,7 @@ GLaDOSConsole.prototype.processFiles = async function (files) {
             try {
                 let base64;
                 // 判断是否为图片文件
-                if (file.type.startsWith('image/')) {
+                if (file.type && file.type.startsWith('image/')) {
                     base64 = await this.compressImage(file);
                 } else {
                     // 文档文件直接读取为 Base64
@@ -244,7 +504,7 @@ GLaDOSConsole.prototype.processFiles = async function (files) {
                     type: file.type || this.getFileTypeFromName(file.name)
                 });
             } catch (err) {
-                console.error('Failed to read file:', err);
+                GLaDOSLogger.error('Failed to read file:', err);
             }
         }
         this.updateFilePreview();
@@ -258,8 +518,12 @@ GLaDOSConsole.prototype.getFileTypeFromName = function (filename) {
         const mimeTypes = {
             'txt': 'text/plain',
             'json': 'application/json',
+            'doc': 'application/msword',
             'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls': 'application/vnd.ms-excel',
             'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'ppt': 'application/vnd.ms-powerpoint',
+            'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
             'pdf': 'application/pdf'
         };
         return mimeTypes[ext] || 'application/octet-stream';
@@ -341,6 +605,7 @@ GLaDOSConsole.prototype.updateFilePreview = function () {
         if (this.pendingFiles.length === 0) {
             previewDiv.style.display = 'none';
             previewDiv.innerHTML = '';
+            this.updateSendButtonMode();
             return;
         }
 
@@ -351,7 +616,7 @@ GLaDOSConsole.prototype.updateFilePreview = function () {
                 return `
                     <div class="preview-item">
                         <img src="${file.data}" alt="Preview">
-                        <button class="preview-remove" onclick="app.removePendingFile(${idx})">×</button>
+                        <button class="preview-remove" ${this.actionAttributes('removePendingFile', [idx])}>×</button>
                     </div>
                 `;
             } else {
@@ -361,11 +626,44 @@ GLaDOSConsole.prototype.updateFilePreview = function () {
                     <div class="preview-item preview-document">
                         <div class="document-icon">${icon}</div>
                         <div class="document-name">${file.name}</div>
-                        <button class="preview-remove" onclick="app.removePendingFile(${idx})">×</button>
+                        <button class="preview-remove" ${this.actionAttributes('removePendingFile', [idx])}>×</button>
                     </div>
                 `;
             }
         }).join('');
+        this.updateSendButtonMode();
+};
+
+GLaDOSConsole.prototype.updateSendButtonMode = function () {
+        const sendBtn = document.getElementById('sendBtn');
+        const input = document.getElementById('chatInput');
+        if (!sendBtn || !this.isCurrentSessionTaskRunning()) return;
+
+        const hasPayload = (input && input.value.trim()) || this.pendingFiles.length > 0;
+        sendBtn.classList.toggle('queue-ready', hasPayload);
+        if (hasPayload) {
+            sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+            sendBtn.title = '加入待发送队列';
+            return;
+        }
+
+        sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+        sendBtn.title = '停止生成';
+};
+
+GLaDOSConsole.prototype.isCurrentSessionTaskRunning = function () {
+        return Boolean(this.currentAbortController
+            && this.activeChatSessionId === this.chatSessionId);
+};
+
+GLaDOSConsole.prototype.resetChatSendButton = function () {
+        const sendBtn = document.getElementById('sendBtn');
+        if (!sendBtn) return;
+        sendBtn.classList.remove('loading');
+        sendBtn.classList.remove('queue-ready');
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+        sendBtn.title = '发送消息';
 };
 
     /**
@@ -376,8 +674,12 @@ GLaDOSConsole.prototype.getFileIcon = function (filename) {
         const icons = {
             'txt': '📄',
             'json': '📋',
+            'doc': '📝',
             'docx': '📝',
+            'xls': '📊',
             'xlsx': '📊',
+            'ppt': '📽️',
+            'pptx': '📽️',
             'pdf': '📕'
         };
         return icons[ext] || '📎';
@@ -400,15 +702,79 @@ GLaDOSConsole.prototype.clearPendingImages = function () {
 };
 
     /**
+     * 将"单次 LLM 调用"的 TokenUsage 聚合到"本轮累计"形态（纯函数，无 DOM 依赖）。
+     *
+     * 历史回放时同一轮 ReAct 回答会拆成多条连续 assistant 消息，每条携带一次单次 usage；
+     * 合并为单个气泡时必须恢复整轮累计结构，与实时 `_currentTurnTokens` 保持一致：
+     *
+     * - 累计字段（cumulative* / llmCallCount）随每条有效 usage 累加；
+     * - requestPromptTokens / modelContextWindow / contextSource 始终以最近一次有效 usage 覆盖，不得累加；
+     * - `nextUsage` 为 null（该 assistant 片段无 Token 统计）时不增加调用次数，也不清空已有累计。
+     *
+     * @param {Object|null} turnUsage 已聚合的累计形态（可为 null 表示首条）
+     * @param {Object|null} nextUsage 单次调用形态 { promptTokens, completionTokens, totalTokens, requestPromptTokens, modelContextWindow, contextSource }
+     * @returns {Object|null} 累计形态；nextUsage 为 null 时原样返回 turnUsage
+     */
+GLaDOSConsole.prototype.mergeTokenUsage = function (turnUsage, nextUsage) {
+        if (!nextUsage) return turnUsage;
+
+        const nextPrompt = nextUsage.promptTokens || 0;
+        const nextCompletion = nextUsage.completionTokens || 0;
+        const nextTotal = nextUsage.totalTokens || 0;
+        const nextRequest = nextUsage.requestPromptTokens !== undefined
+            ? nextUsage.requestPromptTokens : nextPrompt;
+
+        if (!turnUsage) {
+            return {
+                cumulativePromptTokens: nextPrompt,
+                cumulativeCompletionTokens: nextCompletion,
+                cumulativeTotalTokens: nextTotal,
+                llmCallCount: 1,
+                requestPromptTokens: nextRequest,
+                modelContextWindow: nextUsage.modelContextWindow || 0,
+                contextSource: nextUsage.contextSource || 'unknown',
+                contextWindowSource: nextUsage.contextWindowSource || 'fallback'
+            };
+        }
+
+        return {
+            cumulativePromptTokens: (turnUsage.cumulativePromptTokens || 0) + nextPrompt,
+            cumulativeCompletionTokens: (turnUsage.cumulativeCompletionTokens || 0) + nextCompletion,
+            cumulativeTotalTokens: (turnUsage.cumulativeTotalTokens || 0) + nextTotal,
+            llmCallCount: (turnUsage.llmCallCount || 0) + 1,
+            // 以下四项始终覆盖为最近一次请求的值，不得累加。
+            requestPromptTokens: nextRequest,
+            modelContextWindow: nextUsage.modelContextWindow > 0
+                ? nextUsage.modelContextWindow
+                : (turnUsage.modelContextWindow || 0),
+            contextSource: nextUsage.contextSource || 'unknown',
+            contextWindowSource: nextUsage.contextWindowSource || turnUsage.contextWindowSource || 'fallback'
+        };
+    };
+
+    /**
      * 加载当前 session 的聊天历史。
      * 连续的 assistant 消息会合并成一个气泡，避免多轮工具调用产生的碎片感。
      */
-GLaDOSConsole.prototype.loadChatHistory = async function () {
+GLaDOSConsole.prototype.loadChatHistory = async function (messagesOverride) {
+        const sessionId = this.chatSessionId;
         try {
-            const response = await this.authFetch(`/api/sessions/${encodeURIComponent(this.chatSessionId)}`);
-            if (!response.ok) return;
-            
-            const messages = await response.json();
+            let messages;
+            if (Array.isArray(messagesOverride)) {
+                messages = messagesOverride;
+            } else {
+                const response = await this.authFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+                    cache: 'no-store'
+                });
+                if (!response.ok) return;
+                messages = await response.json();
+            }
+            // A slower response from the previously selected session must never repaint
+            // the conversation that the user has switched to.
+            if (sessionId !== this.chatSessionId) return;
+            if (this.botChannelContext && this.botChannelContext.sessionKey === sessionId) {
+                this._botHistoryRefreshSignature = JSON.stringify(messages || []);
+            }
             // 过滤出有实际内容的 user/assistant 消息
             // 注意：assistant 消息即使 content 为空，只要有 toolCallRecords 也需要保留，
             // 否则工具调用卡片会因找不到对应消息而丢失
@@ -419,7 +785,17 @@ GLaDOSConsole.prototype.loadChatHistory = async function () {
                 const hasToolCalls = msg.role === 'assistant' && msg.toolCallRecords && msg.toolCallRecords.length > 0;
                 return hasContent || hasToolCalls;
             });
-            if (visibleMessages.length === 0) return;
+            if (visibleMessages.length === 0) {
+                const messagesDiv = document.getElementById('chatMessages');
+                if (messagesDiv) messagesDiv.innerHTML = this.getWelcomeHtml();
+                this._chatTurnSequence = 0;
+                this.updateChatTurnOutline();
+                this.bindQuickPrompts();
+                // The user message may not be visible yet while a refreshed task is starting.
+                // Still restore the task indicator and polling state in that case.
+                this.checkAndRestoreRunningState(sessionId);
+                return;
+            }
 
             // 将连续的 assistant 消息合并，减少碎片气泡
             const mergedMessages = [];
@@ -434,26 +810,30 @@ GLaDOSConsole.prototype.loadChatHistory = async function () {
                 }
 
                 const last = mergedMessages[mergedMessages.length - 1];
-                // 有工具调用记录的 assistant 消息不合并，保持独立渲染，
-                // 确保工具卡片能插入在正确位置（两段文字之间）
-                const lastHasToolCalls = last && last.toolCallRecords && last.toolCallRecords.length > 0;
-                if (msg.role === 'assistant' && last && last.role === 'assistant' && !lastHasToolCalls) {
-                    // 合并：用双换行分隔，保持段落感；保留最后一条消息的 tokenUsage 和 thinkingContent
+                // 一次 ReAct 回答会产生多条连续 assistant 记录（文字片段、工具调用、最终回答）。
+                // 历史回放时将它们恢复到同一个气泡，避免刷新后被拆成碎片。
+                if (msg.role === 'assistant' && last && last.role === 'assistant') {
                     last.content = [last.content, cleanContent].filter(Boolean).join('\n\n');
+                    last.images = (last.images || []).concat(msg.images || []);
+                    last.toolCallRecords = (last.toolCallRecords || []).concat(msg.toolCallRecords || []);
+                    last.createdAt = msg.createdAt || last.createdAt;
+                    // 整轮累计聚合：把同轮多次单次 usage 合并为累计形态，避免后一条覆盖前一条
                     if (msg.tokenUsage) {
-                        last.tokenUsage = msg.tokenUsage;
+                        last.tokenUsage = this.mergeTokenUsage(last.tokenUsage, msg.tokenUsage);
                     }
                     if (msg.thinkingContent) {
                         last.thinkingContent = msg.thinkingContent;
                     }
                 } else {
+                    // 第一条 assistant 消息同样转成累计形态，避免"首条单次、后续累计"的双形态分支
                     mergedMessages.push({
                         role: msg.role,
                         content: cleanContent,
                         images: msg.images || [],
                         toolCallRecords: msg.toolCallRecords || [],
-                        tokenUsage: msg.tokenUsage || null,
-                        thinkingContent: msg.thinkingContent || null
+                        tokenUsage: msg.tokenUsage ? this.mergeTokenUsage(null, msg.tokenUsage) : null,
+                        thinkingContent: msg.thinkingContent || null,
+                        createdAt: msg.createdAt || null
                     });
                 }
             }
@@ -461,6 +841,8 @@ GLaDOSConsole.prototype.loadChatHistory = async function () {
             const messagesDiv = document.getElementById('chatMessages');
             // 清除欢迎消息，渲染历史记录
             messagesDiv.innerHTML = '';
+            this._chatTurnSequence = 0;
+            this._suppressChatTurnOutline = true;
             for (const msg of mergedMessages) {
                 // 摘要消息：渲染为折叠提示卡片，告知用户前面有内容已被压缩
                 if (msg.role === 'summary') {
@@ -492,7 +874,7 @@ GLaDOSConsole.prototype.loadChatHistory = async function () {
                     if (contentEl) {
                         const wrapper = document.createElement('div');
                         wrapper.className = 'thinking-block collapsed';
-                        wrapper.innerHTML = '<div class="thinking-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">💭 思考过程 <span class="thinking-toggle">▶</span></div><div class="thinking-content">' + this.escapeHtml(msg.thinkingContent) + '</div>';
+                        wrapper.innerHTML = '<div class="thinking-header" data-app-action="toggle-parent-class" data-app-target="collapsed">💭 思考过程 <span class="thinking-toggle">▶</span></div><div class="thinking-content">' + this.escapeHtml(msg.thinkingContent) + '</div>';
                         contentEl.parentElement.insertBefore(wrapper, contentEl);
                     }
                 }
@@ -507,88 +889,231 @@ GLaDOSConsole.prototype.loadChatHistory = async function () {
                     }
                 }
             }
-            // 历史回放完成后滚到顶部，让用户从头阅读完整会话
-            messagesDiv.scrollTop = 0;
+            this._suppressChatTurnOutline = false;
+            this.updateChatTurnOutline();
+            // 后台刷新时定位到最新消息；手动切换会话时仍从顶部开始阅读。
+            messagesDiv.scrollTop = Array.isArray(messagesOverride)
+                ? messagesDiv.scrollHeight : 0;
             
             // 渲染历史对话中的 Mermaid 图表
             this.renderMermaidCharts();
             
             // 检查后端是否有任务正在运行（刷新页面后恢复运行状态）
-            this.checkAndRestoreRunningState();
+            this.checkAndRestoreRunningState(sessionId);
         } catch (error) {
-            console.error('Failed to load chat history:', error);
+            GLaDOSLogger.error('Failed to load chat history:', error);
         }
+};
+
+/** 启动/停止当前 BOT 会话的消息轮询。 */
+GLaDOSConsole.prototype.syncBotChannelHistoryPolling = function () {
+    const context = this.botChannelContext;
+    const shouldPoll = context && context.sessionKey && context.sessionKey === this.chatSessionId;
+    if (!shouldPoll) {
+        if (this._botHistoryRefreshTimer) {
+            clearInterval(this._botHistoryRefreshTimer);
+            this._botHistoryRefreshTimer = null;
+        }
+        this._botHistoryRefreshKey = null;
+        this._botHistoryRefreshSignature = '';
+        return;
+    }
+
+    if (this._botHistoryRefreshTimer && this._botHistoryRefreshKey === this.chatSessionId) return;
+    if (this._botHistoryRefreshTimer) clearInterval(this._botHistoryRefreshTimer);
+    this._botHistoryRefreshKey = this.chatSessionId;
+    this._botHistoryRefreshTimer = setInterval(() => this.refreshBotChannelHistory(), 2000);
+    this.refreshBotChannelHistory();
+};
+
+GLaDOSConsole.prototype.refreshBotChannelHistory = async function () {
+    const context = this.botChannelContext;
+    const sessionKey = this.chatSessionId;
+    if (!context || !context.sessionKey || context.sessionKey !== sessionKey
+            || this.currentAbortController || this._botHistoryRefreshInFlight) return;
+
+    this._botHistoryRefreshInFlight = true;
+    try {
+        const response = await this.authFetch(`/api/sessions/${encodeURIComponent(sessionKey)}`, {
+            cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const messages = await response.json();
+        if (this.chatSessionId !== sessionKey || !this.botChannelContext
+                || this.botChannelContext.sessionKey !== sessionKey) return;
+        const signature = JSON.stringify(messages || []);
+        if (signature !== this._botHistoryRefreshSignature) {
+            await this.loadChatHistory(messages);
+        }
+    } catch (error) {
+        GLaDOSLogger.warn('Failed to refresh BOT channel history:', error);
+    } finally {
+        this._botHistoryRefreshInFlight = false;
+    }
 };
 
     /**
      * 检查后端是否有任务正在运行，如果有则恢复前端的运行状态指示。
      * 用于刷新页面后恢复运行状态，避免用户误以为任务已丢失。
      */
-GLaDOSConsole.prototype.checkAndRestoreRunningState = async function () {
+GLaDOSConsole.prototype.checkAndRestoreRunningState = async function (sessionId) {
+        const requestedSessionId = sessionId || this.chatSessionId;
         try {
-            const response = await this.authFetch('/api/chat/status');
+            const response = await this.authFetch(this.getChatStatusUrl(requestedSessionId), { cache: 'no-store' });
             if (!response.ok) return;
             const status = await response.json();
-            if (status.running) {
+            if (status.running && status.runningSessionId === requestedSessionId) {
+                // The user may have changed sessions while this status request was in flight.
+                if (this.chatSessionId !== requestedSessionId) return;
                 const sendBtn = document.getElementById('sendBtn');
                 if (sendBtn) {
                     sendBtn.classList.add('loading');
                     sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
                     sendBtn.title = '点击中断任务';
                 }
-                // 创建一个 AbortController 以支持中断
-                this.currentAbortController = new AbortController();
+                // 刷新后的页面没有原始 fetch，需要本地控制器来支持中断；
+                // 同页切换再返回时保留仍在读取 SSE 的原始控制器。
+                if (!this.currentAbortController || this.activeChatSessionId !== requestedSessionId) {
+                    this.currentAbortController = new AbortController();
+                    this.activeChatSessionId = requestedSessionId;
+                }
                 // 在消息区域底部添加运行中提示
                 const messagesDiv = document.getElementById('chatMessages');
-                const banner = document.createElement('div');
-                banner.className = 'running-task-banner';
-                banner.id = 'runningTaskBanner';
-                banner.innerHTML = `<span class="running-task-icon"><span class="tool-call-spinner"></span></span><span class="running-task-text">有任务正在后台运行中，SSE 连接已断开。点击停止按钮可中断任务。</span>`;
-                messagesDiv.appendChild(banner);
+                if (!document.getElementById('runningTaskBanner')) {
+                    const banner = document.createElement('div');
+                    banner.className = 'running-task-banner';
+                    banner.id = 'runningTaskBanner';
+                    banner.innerHTML = `<span class="running-task-icon"><span class="tool-call-spinner"></span></span><span class="running-task-text">AI 正在后台生成回复。页面会定时同步已生成的内容，完成后将显示完整回复。点击按钮可中断任务。</span>`;
+                    messagesDiv.appendChild(banner);
+                }
+                this.updateRunningTaskBanner(status.streamingProgress);
+                this.renderStreamingResponsePreview(status.streamingContent || '');
                 messagesDiv.scrollTop = messagesDiv.scrollHeight;
                 // 轮询等待任务完成
-                this.pollTaskCompletion();
+                this.pollTaskCompletion(requestedSessionId);
             }
         } catch (error) {
-            console.warn('Failed to check running state:', error);
+            GLaDOSLogger.warn('Failed to check running state:', error);
         }
 };
 
     /**
      * 轮询后端任务状态，任务完成后恢复按钮状态并刷新历史。
      */
-GLaDOSConsole.prototype.pollTaskCompletion = async function () {
-        const pollInterval = 3000;
+GLaDOSConsole.prototype.pollTaskCompletion = async function (sessionId) {
+        const trackedSessionId = sessionId || this.chatSessionId;
+        if (this._taskCompletionPolling) return;
+        this._taskCompletionPolling = true;
+        const pollInterval = 2000;
         const poll = async () => {
             try {
-                const response = await this.authFetch('/api/chat/status');
-                if (!response.ok) return;
-                const status = await response.json();
-                if (!status.running) {
-                    // 任务已完成，恢复按钮状态
-                    const sendBtn = document.getElementById('sendBtn');
-                    if (sendBtn) {
-                        sendBtn.classList.remove('loading');
-                        sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
-                        sendBtn.title = '发送消息';
-                    }
-                    this.currentAbortController = null;
-                    this.processQueuedMessage();
-                    // 移除运行中提示
-                    const banner = document.getElementById('runningTaskBanner');
-                    if (banner) banner.remove();
-                    // 重新加载历史以获取最新的完整回复
-                    this.loadChatHistory();
+                const response = await this.authFetch(this.getChatStatusUrl(trackedSessionId), { cache: 'no-store' });
+                if (!response.ok) {
+                    setTimeout(poll, pollInterval);
                     return;
+                }
+                const status = await response.json();
+                if (!status.running || status.runningSessionId !== trackedSessionId) {
+                    this._taskCompletionPolling = false;
+                    if (this.activeChatSessionId === trackedSessionId) {
+                        this.currentAbortController = null;
+                        this.activeChatSessionId = null;
+                    }
+                    // 切换到其他会话后，完成事件只更新原会话，不能覆盖当前页面。
+                    if (this.chatSessionId === trackedSessionId) {
+                        this.resetChatSendButton();
+                        this.processQueuedMessage();
+                        const banner = document.getElementById('runningTaskBanner');
+                        if (banner) banner.remove();
+                        this.removeStreamingResponsePreview();
+                        this.loadChatHistory();
+                    }
+                    return;
+                }
+                if (this.chatSessionId === trackedSessionId) {
+                    this.updateRunningTaskBanner(status.streamingProgress);
+                    this.renderStreamingResponsePreview(status.streamingContent || '');
                 }
                 // 继续轮询
                 setTimeout(poll, pollInterval);
             } catch (error) {
-                console.warn('Poll task status failed:', error);
+                GLaDOSLogger.warn('Poll task status failed:', error);
                 setTimeout(poll, pollInterval);
             }
         };
         setTimeout(poll, pollInterval);
+};
+
+GLaDOSConsole.prototype.getChatStatusUrl = function (sessionId) {
+        return `/api/chat/status?sessionId=${encodeURIComponent(sessionId || this.chatSessionId)}`;
+};
+
+GLaDOSConsole.prototype.updateRunningTaskBanner = function (progress) {
+        const text = document.querySelector('#runningTaskBanner .running-task-text');
+        if (!text) return;
+        const currentProgress = progress || 'AI 正在准备回复';
+        text.textContent = `AI 正在后台生成回复。当前进度：${currentProgress}。已生成的内容会每 2 秒同步，点击发送按钮可中断任务。`;
+};
+
+GLaDOSConsole.prototype.placeRunningTaskBanner = function (messagesDiv) {
+        const container = messagesDiv || document.getElementById('chatMessages');
+        const banner = document.getElementById('runningTaskBanner');
+        if (!container || !banner) return;
+
+        const preview = document.getElementById('streamingResponsePreview');
+        if (preview && preview.parentElement === container) {
+            if (preview.nextSibling !== banner) {
+                container.insertBefore(banner, preview.nextSibling);
+            }
+            return;
+        }
+
+        const assistantMessages = container.querySelectorAll('.message.assistant');
+        const lastAssistantMessage = assistantMessages[assistantMessages.length - 1];
+        if (lastAssistantMessage && lastAssistantMessage.nextSibling !== banner) {
+            container.insertBefore(banner, lastAssistantMessage.nextSibling);
+        }
+};
+
+GLaDOSConsole.prototype.renderStreamingResponsePreview = function (content) {
+        const messagesDiv = document.getElementById('chatMessages');
+        if (!messagesDiv) return;
+
+        let preview = document.getElementById('streamingResponsePreview');
+        if (!preview) {
+            preview = document.createElement('div');
+            preview.className = 'message assistant streaming-response-preview';
+            preview.id = 'streamingResponsePreview';
+            preview.innerHTML = '<div class="message-content"></div>';
+            messagesDiv.appendChild(preview);
+        }
+
+        // The running status belongs below the active assistant response.
+        this.placeRunningTaskBanner(messagesDiv);
+
+        const value = content || '';
+        if (preview.dataset.content === value) return;
+        preview.dataset.content = value;
+        const contentDiv = preview.querySelector('.message-content');
+        if (typeof marked !== 'undefined') {
+            contentDiv.classList.add('markdown-body');
+            contentDiv.innerHTML = this.renderFileImages(marked.parse(this.rewriteLocalUrls(value)))
+                + '<span class="streaming-cursor"></span>';
+        } else {
+            contentDiv.classList.remove('markdown-body');
+            contentDiv.textContent = value;
+            const cursor = document.createElement('span');
+            cursor.className = 'streaming-cursor';
+            contentDiv.appendChild(cursor);
+        }
+        this.addCopyButtonsToCodeBlocks(preview);
+        if (this._chatPinnedToBottom !== false) {
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+};
+
+GLaDOSConsole.prototype.removeStreamingResponsePreview = function () {
+        document.getElementById('streamingResponsePreview')?.remove();
 };
 
     /**
@@ -625,7 +1150,7 @@ GLaDOSConsole.prototype.appendHistoryToolCallCard = function (container, record)
         const statusText = success ? '✅ 完成' : '❌ 失败';
 
         card.innerHTML = `
-            <div class="tool-call-header" onclick="this.parentElement.classList.toggle('expanded')">
+            <div class="tool-call-header" data-app-action="toggle-parent-class" data-app-target="expanded">
                 <span class="tool-call-icon">🔧</span>
                 <span class="tool-call-name">${this.escapeHtml(toolName)}</span>
                 <span class="tool-call-status ${statusClass}">${statusText}</span>
@@ -668,7 +1193,7 @@ GLaDOSConsole.prototype.appendCollaborationTimeline = function (container, detai
 
         // 标题栏（可折叠）
         const headerHtml = `
-            <div class="collab-timeline-header" onclick="this.parentElement.classList.toggle('collapsed')">
+            <div class="collab-timeline-header" data-app-action="toggle-parent-class" data-app-target="collapsed">
                 <span class="collab-timeline-icon">🤝</span>
                 <span class="collab-timeline-title">协同过程 · ${this.escapeHtml(mode)} · ${totalRounds} 轮</span>
                 <span class="collab-timeline-participants">${participants.map(p =>
@@ -710,8 +1235,24 @@ GLaDOSConsole.prototype.appendCollaborationTimeline = function (container, detai
      */
 GLaDOSConsole.prototype.loadChatSessions = async function () {
         try {
-            const response = await this.authFetch('/api/sessions');
-            const sessions = await response.json();
+            const [sessionsResponse, channelsResponse] = await Promise.all([
+                this.authFetch('/api/sessions'),
+                this.authFetch('/api/channels')
+            ]);
+            const sessions = await sessionsResponse.json();
+            const channels = channelsResponse.ok ? await channelsResponse.json() : [];
+            this.botChannelEntries = this.buildBotChannelEntries(sessions, channels);
+            const activeBotEntry = this.botChannelEntries.find(entry => entry.sessionKey === this.chatSessionId);
+            if (activeBotEntry) {
+                this.botChannelContext = {
+                    channel: activeBotEntry.channel,
+                    target: activeBotEntry.target || '',
+                    enabled: activeBotEntry.enabled === true,
+                    sessionKey: activeBotEntry.sessionKey
+                };
+            } else if (String(this.chatSessionId || '').startsWith('web:')) {
+                this.botChannelContext = null;
+            }
             
             // 只显示 web: 开头的会话，按时间戳降序排列
             const webSessions = sessions
@@ -733,8 +1274,9 @@ GLaDOSConsole.prototype.loadChatSessions = async function () {
             });
 
             const historyDiv = document.getElementById('chatHistory');
-            if (webSessions.length === 0) {
+            if (webSessions.length === 0 && this.botChannelEntries.length === 0) {
                 historyDiv.innerHTML = '<div class="chat-history-empty">暂无对话历史</div>';
+                this.syncBotChannelHistoryPolling();
                 return;
             }
 
@@ -745,21 +1287,32 @@ GLaDOSConsole.prototype.loadChatSessions = async function () {
                 const isPinned = app.isSessionPinned(s.key);
                 return `
                     <div class="chat-history-item ${isActive ? 'active' : ''}" data-session="${app.escapeHtml(s.key)}"
-                         oncontextmenu="app.onSessionContextMenu(event, '${app.escapeJsString(s.key)}')">
+                         ${app.contextActionAttributes('onSessionContextMenu', [s.key])}>
                         ${isPinned ? '<span class="history-pin" title="已置顶">📌</span>' : ''}
-                        <button class="history-star${starred ? ' starred' : ''}" onclick="event.stopPropagation(); app.toggleStarSession('${app.escapeJsString(s.key)}')" title="收藏">${starred ? '⭐' : '☆'}</button>
+                        <button class="history-star${starred ? ' starred' : ''}" ${app.actionAttributes('toggleStarSession', [s.key], { stopPropagation: true })} title="收藏">${starred ? '⭐' : '☆'}</button>
                         <span class="history-title">${app.escapeHtml(title)}</span>
-                        <button class="history-delete" onclick="event.stopPropagation(); app.deleteChatSession('${app.escapeJsString(s.key)}')" title="删除">×</button>
+                        <button class="history-delete" ${app.actionAttributes('deleteChatSession', [s.key], { stopPropagation: true })} title="删除">×</button>
                     </div>
                 `;
             }
 
             let html = '';
 
+            // BOT通道是固定系统分组：永远置于普通 Web 对话之前，不能改名、收藏或删除。
+            if (this.botChannelEntries.length > 0) {
+                html += '<div class="chat-history-group bot-channel-group" data-group-date="BOT通道">'
+                    + '<div class="chat-history-group-header bot-channel-group-header">'
+                    + '<span class="group-date-label"><span class="group-icon">📡</span>BOT通道</span>'
+                    + '<span class="bot-channel-fixed-label">固定</span></div>'
+                    + '<div class="chat-history-group-items">'
+                    + this.botChannelEntries.map(entry => this.renderBotChannelItem(entry)).join('')
+                    + '</div></div>';
+            }
+
             // 置顶分组（始终展开）
             if (pinned.length > 0) {
                 html += '<div class="chat-history-group" data-group-date="📌 置顶">'
-                    + '<div class="chat-history-group-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">'
+                    + '<div class="chat-history-group-header" data-app-action="toggle-parent-class" data-app-target="collapsed">'
                     + '<span class="group-date-label"><span class="group-icon">📌</span>置顶</span>'
                     + '<span class="group-arrow">▾</span></div>'
                     + '<div class="chat-history-group-items">'
@@ -782,7 +1335,7 @@ GLaDOSConsole.prototype.loadChatSessions = async function () {
                 const collapsedClass = isToday ? '' : 'collapsed';
                 const icon = dateLabel === 'Today' ? '⚡' : dateLabel === 'Yesterday' ? '🌙' : '🗓';
                 html += '<div class="chat-history-group ' + collapsedClass + '" data-group-date="' + this.escapeHtml(dateLabel) + '">'
-                    + '<div class="chat-history-group-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">'
+                    + '<div class="chat-history-group-header" data-app-action="toggle-parent-class" data-app-target="collapsed">'
                     + '<span class="group-date-label"><span class="group-icon">' + icon + '</span>' + this.escapeHtml(dateLabel) + '</span>'
                     + '<span class="group-arrow">▾</span></div>'
                     + '<div class="chat-history-group-items">'
@@ -824,8 +1377,20 @@ GLaDOSConsole.prototype.loadChatSessions = async function () {
             historyDiv.querySelectorAll('.chat-history-item').forEach(item => {
                 item.addEventListener('click', () => {
                     const sessionKey = item.dataset.session;
-                    this.switchChatSession(sessionKey);
+                    if (item.dataset.botChannel) {
+                        this.switchBotChannel(item.dataset.botChannel, item.dataset.botTarget || '',
+                            item.dataset.botEnabled === 'true', sessionKey);
+                    } else {
+                        this.switchChatSession(sessionKey);
+                    }
                 });
+                if (item.dataset.botChannel) {
+                    item.addEventListener('contextmenu', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        this.onBotChannelContextMenu(event, item.dataset.botChannel);
+                    });
+                }
             });
 
             // 搜索框（避免重复创建）
@@ -838,9 +1403,130 @@ GLaDOSConsole.prototype.loadChatSessions = async function () {
                 searchBox.oninput = function () { app.filterChatSessions(this.value); };
                 historyDiv.parentElement.appendChild(searchBox);
             }
+            this.syncBotChannelHistoryPolling();
         } catch (error) {
-            console.error('Failed to load chat sessions:', error);
+            GLaDOSLogger.error('Failed to load chat sessions:', error);
         }
+};
+
+GLaDOSConsole.prototype.buildBotChannelEntries = function (sessions, channels) {
+    const entries = new Map();
+    (Array.isArray(channels) ? channels : []).forEach(channel => {
+        const name = String(channel.name || '').trim();
+        if (!name) return;
+        entries.set(name, {
+            channel: name, enabled: channel.enabled === true,
+            sessionKey: '', target: '', historical: false, updated: 0
+        });
+    });
+
+    (Array.isArray(sessions) ? sessions : [])
+        .filter(session => session && session.protected === true && session.channel)
+        .forEach(session => {
+            const name = String(session.channel);
+            const current = entries.get(name);
+            if (!current || Number(session.updated || 0) >= current.updated) {
+                entries.set(name, {
+                    channel: name,
+                    enabled: current ? current.enabled : false,
+                    sessionKey: session.key,
+                    target: session.chatId || '',
+                    historical: true,
+                    updated: Number(session.updated || 0)
+                });
+            }
+        });
+    return [...entries.values()]
+        .filter(entry => entry.enabled || entry.historical)
+        .sort((a, b) => a.channel.localeCompare(b.channel));
+};
+
+GLaDOSConsole.prototype.renderBotChannelItem = function (entry) {
+    const active = entry.sessionKey === this.chatSessionId;
+    const disabled = !entry.enabled;
+    const status = disabled ? '（已禁用）' : (entry.historical ? '' : '（未建立会话）');
+    return `<div class="chat-history-item bot-channel-item ${active ? 'active' : ''} ${disabled ? 'bot-channel-disabled' : ''}"
+                 data-session="${this.escapeHtml(entry.sessionKey)}"
+                 data-bot-channel="${this.escapeHtml(entry.channel)}"
+                 data-bot-target="${this.escapeHtml(entry.target || '')}"
+                 data-bot-enabled="${entry.enabled ? 'true' : 'false'}"
+                 title="${disabled ? '通道已禁用，历史仍保留' : '通过此通道与外部会话通信'}">
+                 <span class="bot-channel-icon">${disabled ? '◌' : '◉'}</span>
+                 <span class="history-title">${this.escapeHtml(entry.channel)}${status}</span>
+                 <span class="bot-channel-lock" title="BOT通道会话不可删除或改名">🔒</span>
+            </div>`;
+};
+
+GLaDOSConsole.prototype.switchBotChannel = async function (channel, target, enabled, sessionKey) {
+    if (!sessionKey) {
+        // 外部消息不会主动刷新 Web 控制台。点击旧的“未建立会话”条目时，
+        // 先重新读取一次真实会话，避免把页面初始状态误认为当前状态。
+        await this.loadChatSessions();
+        const refreshedEntry = (this.botChannelEntries || [])
+            .find(entry => entry.channel === channel && entry.sessionKey);
+        if (!refreshedEntry) {
+            this.showToast('该 BOT 通道尚无外部会话，请先从外部通道发起一条消息', 'warning');
+            return;
+        }
+        target = refreshedEntry.target || '';
+        enabled = refreshedEntry.enabled === true;
+        sessionKey = refreshedEntry.sessionKey;
+    }
+    this.botChannelContext = { channel, target: target || '', enabled: enabled === true, sessionKey };
+    this.chatSessionId = sessionKey;
+    localStorage.setItem('glados_chat_session', this.chatSessionId);
+    if (!this.isCurrentSessionTaskRunning()) {
+        this.resetChatSendButton();
+        document.getElementById('runningTaskBanner')?.remove();
+        this.removeStreamingResponsePreview();
+    }
+    this.loadChatHistory();
+    this.loadChatSessions();
+};
+
+GLaDOSConsole.prototype.onBotChannelContextMenu = function (event, channel) {
+    this.showContextMenu(event, [
+        {
+            label: '🆕 开始新会话',
+            icon: '',
+            onClick: () => this.startNewBotChannelSession(channel)
+        }
+    ]);
+};
+
+GLaDOSConsole.prototype.startNewBotChannelSession = async function (channel) {
+    const confirmed = await this.customConfirm(
+        `开始 ${channel} 新会话？这会清空该 BOT 通道的全部历史会话，操作不可撤销。`,
+        '开始新会话', '清空并开始', '取消');
+    if (!confirmed) return;
+
+    const previousContext = this.botChannelContext
+        && this.botChannelContext.channel === channel
+        ? { ...this.botChannelContext } : null;
+    try {
+        const response = await this.authFetch('/api/sessions/reset-channel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ channel })
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            this.showToast(result.error || 'BOT 通道新会话启动失败', 'error');
+            return;
+        }
+
+        if (previousContext) {
+            this.botChannelContext = previousContext;
+            this.chatSessionId = previousContext.sessionKey;
+            localStorage.setItem('glados_chat_session', this.chatSessionId);
+        }
+        this._botHistoryRefreshSignature = '';
+        await this.loadChatHistory();
+        await this.loadChatSessions();
+        this.showToast(`${channel} 已清空历史并开始新会话`, 'success');
+    } catch (error) {
+        this.showToast('BOT 通道新会话启动失败：' + error.message, 'error');
+    }
 };
 
     /**
@@ -890,8 +1576,15 @@ GLaDOSConsole.prototype.extractChatTitle = function (key, firstMessage) {
      * 切换到指定聊天会话
      */
 GLaDOSConsole.prototype.switchChatSession = function (sessionKey) {
+        this.botChannelContext = null;
+        this.syncBotChannelHistoryPolling();
         this.chatSessionId = sessionKey;
         localStorage.setItem('glados_chat_session', this.chatSessionId);
+        if (!this.isCurrentSessionTaskRunning()) {
+            this.resetChatSendButton();
+            document.getElementById('runningTaskBanner')?.remove();
+            this.removeStreamingResponsePreview();
+        }
         this.loadChatHistory();
         this.loadChatSessions();
 };
@@ -900,13 +1593,17 @@ GLaDOSConsole.prototype.switchChatSession = function (sessionKey) {
      * 删除聊天会话
      */
 GLaDOSConsole.prototype.deleteChatSession = async function (key) {
-        if (this.isSessionStarred(key)) {
+    if (this.isBotChannelSession(key)) {
+        this.showToast('BOT通道会话不能删除', 'warning');
+        return;
+    }
+    if (this.isSessionStarred(key)) {
             this.showToast('⭐ 已收藏的对话不能删除，请先取消收藏', 'warning');
             return;
         }
-        if (!confirm('确定要删除此对话吗？')) return;
+        if (!await this.customConfirm('确定要删除此对话吗？', '删除对话', '删除', '取消')) return;
         try {
-            await this.authFetch(`/api/sessions/${encodeURIComponent(key)}`, { method: 'POST' });
+            await this.authFetch(`/api/sessions/${encodeURIComponent(key)}`, { method: 'DELETE' });
             // 清除该会话缓存的标题
             localStorage.removeItem(`glados_title_${key}`);
             // 如果删除的是当前会话，切换到新会话
@@ -918,43 +1615,80 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             }
             this.loadChatSessions();
         } catch (error) {
-            console.error('Failed to delete chat session:', error);
+            GLaDOSLogger.error('Failed to delete chat session:', error);
         }
+};
+
+GLaDOSConsole.prototype.isBotChannelSession = function (key) {
+    const value = String(key || '');
+    return value.startsWith('bot:') ||
+        (!value.startsWith('web:') && !value.startsWith('cron-') &&
+            !value.startsWith('heartbeat:') && value.includes(':'));
 };
 
     /**
      * 发送按钮点击处理：运行中点击 = 中断任务；空闲时点击 = 发送消息。
      */
-    GLaDOSConsole.prototype.sendButtonClick = async function () {
-        // 正在执行中：点击按钮 = 中断任务
+GLaDOSConsole.prototype.sendButtonClick = async function () {
+        // 正在执行中：有内容时排队；空输入时才中断。
         if (this.currentAbortController) {
+            if (!this.isCurrentSessionTaskRunning()) {
+                this.showToast('另一个对话正在生成回复，完成后再发送新消息', 'warning');
+                return;
+            }
+            const input = document.getElementById('chatInput');
+            if ((input && input.value.trim()) || this.pendingFiles.length > 0) {
+                this.sendMessage();
+                return;
+            }
             this.abortCurrentTask();
             return;
         }
         this.sendMessage();
     };
 
-    GLaDOSConsole.prototype.sendMessage = async function () {
+GLaDOSConsole.prototype.sendMessage = async function () {
         const input = document.getElementById('chatInput');
         const sendBtn = document.getElementById('sendBtn');
+        const sessionId = this.chatSessionId;
         const message = input.value.trim();
         const hasFiles = this.pendingFiles.length > 0;
+        const botContext = this.botChannelContext;
 
-        // 如果正在执行中且用户输入了新内容，将消息放入队列等待当前任务完成后自动发送
-        if (this.currentAbortController && message) {
+        if (botContext) {
+            if (!botContext.enabled) {
+                this.showToast('当前 BOT 通道已禁用，只能查看历史对话', 'warning');
+                return;
+            }
+            const target = (botContext.target || '').trim();
+            if (!target) {
+                this.showToast('当前 BOT 会话没有可用的外部目标', 'warning');
+                return;
+            }
+            botContext.target = target;
+        }
+
+        if (this.currentAbortController && !this.isCurrentSessionTaskRunning()) {
+            this.showToast('另一个对话正在生成回复，完成后再发送新消息', 'warning');
+            return;
+        }
+
+        // 如果正在执行中且用户输入了新内容或附件，将消息放入队列等待当前任务完成后自动发送
+        if (this.isCurrentSessionTaskRunning() && (message || hasFiles)) {
             // 清空输入框，让用户明确知道消息已被接收
             input.value = '';
             input.style.height = 'auto';
             if (!this._pendingMessageQueue) this._pendingMessageQueue = [];
             this._pendingMessageQueue.push({ message: message, files: this.pendingFiles.slice() });
-            this.pendingFiles = [];
-            this.clearFilePreview();
+            this.clearPendingImages();
             // 在聊天窗口渲染一条带 ⏳ 状态的用户消息气泡，给用户明确反馈
-            this.addQueuedMessageBubble(message);
+            this.addQueuedMessageBubble(this._pendingMessageQueue[this._pendingMessageQueue.length - 1]);
+            this.renderQueuedMessageList();
+            this.updateSendButtonMode();
             return;
         }
-        // 如果正在执行中且无输入内容（Enter 空消息），不中断，直接忽略
-        if (this.currentAbortController && !message) {
+        // 如果正在执行中且无输入内容和附件（Enter 空消息），不中断，直接忽略
+        if (this.isCurrentSessionTaskRunning() && !message && !hasFiles) {
             return;
         }
 
@@ -967,8 +1701,11 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
         var requestStartTime = Date.now();
 
         // 进入运行状态：按钮变为停止按钮
-        this.currentAbortController = new AbortController();
+        const taskController = new AbortController();
+        this.currentAbortController = taskController;
+        this.activeChatSessionId = sessionId;
         sendBtn.classList.add('loading');
+        sendBtn.classList.remove('queue-ready');
         sendBtn.disabled = false;
         sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
         sendBtn.title = '停止生成';
@@ -985,23 +1722,41 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
 
         // 上传文件并获取文件路径
         let filePaths = [];
+        let uploadedAttachments = [];
         if (hasFiles) {
             try {
+                const pendingFiles = this.pendingFiles.slice();
                 const uploadResp = await this.authFetch('/api/upload', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ images: this.pendingFiles })
                 });
                 const uploadResult = await uploadResp.json();
+                if (!uploadResp.ok) throw new Error(uploadResult.error || '文件上传失败');
                 filePaths = uploadResult.files || [];
+                uploadedAttachments = uploadResult.attachments || filePaths.map((path, index) => ({
+                    path,
+                    name: pendingFiles[index]?.name || path.split('/').pop(),
+                    type: pendingFiles[index]?.type || ''
+                }));
             } catch (err) {
-                console.error('Failed to upload files:', err);
+                GLaDOSLogger.error('Failed to upload files:', err);
+                input.value = message;
+                input.style.height = 'auto';
+                if (this.currentAbortController === taskController) {
+                    this.currentAbortController = null;
+                    this.activeChatSessionId = null;
+                    this.resetChatSendButton();
+                }
+                this.showToast('附件上传失败，消息未发送，请检查后重试', 'error');
+                input.focus();
+                return;
             }
         }
 
         // 如果是该会话的第一条消息，缓存到 localStorage 作为会话标题
         // （后端内存会话重启后丢失，localStorage 可跨重启保持标题）
-        const titleKey = `glados_title_${this.chatSessionId}`;
+        const titleKey = `glados_title_${sessionId}`;
         if (message && !localStorage.getItem(titleKey)) {
             const titleText = message.length > 30 ? message.substring(0, 30) + '…' : message;
             localStorage.setItem(titleKey, titleText);
@@ -1029,6 +1784,55 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
         const toolCardMap = {};
         // subagentCardMap: taskId -> { card, bodyEl, statusEl, contentBuffer }
         const subagentCardMap = {};
+        const textRenderState = { timer: null, render: null };
+        const STREAM_RENDER_INTERVAL_MS = 100;
+        const MAX_SUBAGENT_PREVIEW_CHARS = 48000;
+        const MAX_STREAM_CONTENT_CHARS = 128 * 1024;
+        let scrollFrame = 0;
+
+        const appendStreamContent = (content) => {
+            const next = String(content || '');
+            if (currentTextContent.length + next.length > MAX_STREAM_CONTENT_CHARS) {
+                throw new Error('流式响应超过客户端安全上限，已停止接收');
+            }
+            currentTextContent += next;
+        };
+
+        const scheduleScroll = () => {
+            if (scrollFrame) return;
+            scrollFrame = requestAnimationFrame(() => {
+                scrollFrame = 0;
+                if (this.chatSessionId !== sessionId) return;
+                // 仅当用户停留在底部（或未上翻）时才自动跟随滚动；
+                // 用户向上翻看历史时保持静默输出，不抢走滚动位置。
+                if (this._chatPinnedToBottom !== false) {
+                    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                }
+            });
+        };
+
+        const scheduleRender = (state, render) => {
+            state.render = render;
+            if (state.timer) return;
+            state.timer = setTimeout(() => {
+                state.timer = null;
+                if (state.render) state.render();
+            }, STREAM_RENDER_INTERVAL_MS);
+        };
+
+        const flushRender = state => {
+            if (state.timer) {
+                clearTimeout(state.timer);
+                state.timer = null;
+            }
+            if (state.render) state.render();
+        };
+
+        const previewContent = (content, maxChars) => content.length <= maxChars
+            ? content
+            : content.substring(0, maxChars)
+                + '\n\n> 实时预览已限制为 ' + maxChars.toLocaleString()
+                + ' 个字符，任务完成后显示精简结果。';
 
         /**
          * 获取或创建当前文本输出区域（用于流式追加 CONTENT 事件）。
@@ -1048,6 +1852,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
          */
         const finalizeCurrentText = () => {
             if (currentTextDiv && currentTextContent) {
+                flushRender(textRenderState);
                 // 流式阶段已经实时用 marked.parse 渲染，这里只需去掉流式光标，确保最终状态干净
                 if (typeof marked !== 'undefined') {
                     currentTextDiv.classList.add('markdown-body');
@@ -1095,7 +1900,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             const argsSection = argsText
                 ? `<div class="tool-call-section"><div class="tool-call-section-label">参数</div><div class="tool-call-args">${this.escapeHtml(argsText)}</div></div>`
                 : '';
-            card.innerHTML = `<div class="tool-call-header" onclick="this.parentElement.classList.toggle('expanded')"><span class="tool-call-icon">🔧</span><span class="tool-call-name">${this.escapeHtml(toolName)}</span><span class="tool-call-status running"><span class="tool-call-spinner"></span>运行中</span><span class="tool-call-toggle">▼</span></div><div class="tool-call-body">${argsSection}<div class="tool-call-section tool-call-result-section" style="display:none"><div class="tool-call-section-label">结果</div><div class="tool-call-result"></div></div></div>`;
+            card.innerHTML = `<div class="tool-call-header" data-app-action="toggle-parent-class" data-app-target="expanded"><span class="tool-call-icon">🔧</span><span class="tool-call-name">${this.escapeHtml(toolName)}</span><span class="tool-call-status running"><span class="tool-call-spinner"></span>运行中</span><span class="tool-call-toggle">▼</span></div><div class="tool-call-body">${argsSection}<div class="tool-call-section tool-call-result-section" style="display:none"><div class="tool-call-section-label">结果</div><div class="tool-call-result"></div></div></div>`;
 
             contentDiv.appendChild(card);
             toolCardMap[toolName] = {
@@ -1150,8 +1955,8 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             const displayName = label || task.substring(0, 40) || '子代理';
 
             const card = document.createElement('div');
-            card.className = 'subagent-card expanded';
-            card.innerHTML = `<div class="subagent-header" onclick="this.parentElement.classList.toggle('expanded')"><span class="tool-call-icon">👤</span><span class="subagent-name">${this.escapeHtml(displayName)}</span><span class="subagent-status"><span class="tool-call-spinner"></span>执行中</span><span class="tool-call-toggle">▼</span></div><div class="subagent-body"></div>`;
+            card.className = 'subagent-card';
+            card.innerHTML = `<div class="subagent-header" data-app-action="toggle-parent-class" data-app-target="expanded"><span class="tool-call-icon">👤</span><span class="subagent-name">${this.escapeHtml(displayName)}</span><span class="subagent-status"><span class="tool-call-spinner"></span>执行中</span><span class="tool-call-toggle">▼</span></div><div class="subagent-body"></div>`;
 
             contentDiv.appendChild(card);
             subagentCardMap[taskId] = {
@@ -1159,7 +1964,17 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                 bodyEl: card.querySelector('.subagent-body'),
                 statusEl: card.querySelector('.subagent-status'),
                 contentBuffer: '',
+                contentTruncated: false,
+                completed: false,
+                renderState: { timer: null, render: null },
             };
+            const cardInfo = subagentCardMap[taskId];
+            const header = card.querySelector('.subagent-header');
+            header?.removeAttribute('onclick');
+            header?.addEventListener('click', () => {
+                card.classList.toggle('expanded');
+                if (card.classList.contains('expanded')) flushRender(cardInfo.renderState);
+            });
         };
 
         /**
@@ -1170,13 +1985,33 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             const content = event.content || '';
             const cardInfo = subagentCardMap[taskId];
             if (cardInfo) {
-                cardInfo.contentBuffer += content;
-                if (typeof marked !== 'undefined') {
-                    cardInfo.bodyEl.classList.add('markdown-body');
-                    cardInfo.bodyEl.style.whiteSpace = '';
-                    cardInfo.bodyEl.innerHTML = marked.parse(cardInfo.contentBuffer) + '<span class="streaming-cursor"></span>';
+                if (cardInfo.contentBuffer.length < MAX_SUBAGENT_PREVIEW_CHARS) {
+                    const remaining = MAX_SUBAGENT_PREVIEW_CHARS - cardInfo.contentBuffer.length;
+                    cardInfo.contentBuffer += content.substring(0, remaining);
+                    if (content.length > remaining) cardInfo.contentTruncated = true;
                 } else {
-                    cardInfo.bodyEl.textContent = cardInfo.contentBuffer;
+                    cardInfo.contentTruncated = true;
+                }
+                const render = () => {
+                    const displayContent = previewContent(cardInfo.contentBuffer, MAX_SUBAGENT_PREVIEW_CHARS);
+                    if (typeof marked !== 'undefined') {
+                        cardInfo.bodyEl.classList.add('markdown-body');
+                        cardInfo.bodyEl.style.whiteSpace = '';
+                        cardInfo.bodyEl.innerHTML = marked.parse(displayContent)
+                            + (cardInfo.completed ? '' : '<span class="streaming-cursor"></span>');
+                    } else {
+                        cardInfo.bodyEl.style.whiteSpace = 'pre-wrap';
+                        cardInfo.bodyEl.textContent = displayContent;
+                        if (!cardInfo.completed) {
+                            const cursor = document.createElement('span');
+                            cursor.className = 'streaming-cursor';
+                            cardInfo.bodyEl.appendChild(cursor);
+                        }
+                    }
+                };
+                cardInfo.renderState.render = render;
+                if (cardInfo.card.classList.contains('expanded')) {
+                    scheduleRender(cardInfo.renderState, render);
                 }
             }
         };
@@ -1189,13 +2024,27 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             const success = event.success !== false;
             const cardInfo = subagentCardMap[taskId];
             if (cardInfo) {
+                if (!cardInfo.contentBuffer && event.result) {
+                    cardInfo.contentBuffer = String(event.result).substring(0, MAX_SUBAGENT_PREVIEW_CHARS);
+                    cardInfo.contentTruncated = String(event.result).length > MAX_SUBAGENT_PREVIEW_CHARS;
+                    cardInfo.renderState.render = () => {
+                        const displayContent = previewContent(cardInfo.contentBuffer, MAX_SUBAGENT_PREVIEW_CHARS);
+                        if (typeof marked !== 'undefined') {
+                            cardInfo.bodyEl.classList.add('markdown-body');
+                            cardInfo.bodyEl.style.whiteSpace = '';
+                            cardInfo.bodyEl.innerHTML = marked.parse(displayContent);
+                        } else {
+                            cardInfo.bodyEl.style.whiteSpace = 'pre-wrap';
+                            cardInfo.bodyEl.textContent = displayContent;
+                        }
+                    };
+                }
                 cardInfo.statusEl.className = `subagent-status ${success ? 'success' : 'error'}`;
                 cardInfo.statusEl.innerHTML = success ? '✅ 完成' : '❌ 失败';
                 // 最终渲染 Markdown 并移除流式光标
-                if (typeof marked !== 'undefined' && cardInfo.contentBuffer) {
-                    cardInfo.bodyEl.classList.add('markdown-body');
-                    cardInfo.bodyEl.style.whiteSpace = '';
-                    cardInfo.bodyEl.innerHTML = marked.parse(cardInfo.contentBuffer);
+                cardInfo.completed = true;
+                if (cardInfo.card.classList.contains('expanded')) {
+                    flushRender(cardInfo.renderState);
                 }
                 cardInfo.bodyEl.querySelectorAll('.streaming-cursor').forEach(el => el.remove());
                 delete subagentCardMap[taskId];
@@ -1214,7 +2063,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             } catch {
                 // 非 JSON 格式（旧版兼容）：作为普通文本追加
                 const textDiv = getOrCreateTextDiv();
-                currentTextContent += jsonStr;
+                appendStreamContent(jsonStr);
                 textDiv.style.whiteSpace = 'pre-wrap';
                 textDiv.textContent = currentTextContent;
                 const legacyCursor = document.createElement('span');
@@ -1226,19 +2075,21 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
             switch (event.type) {
                 case 'CONTENT': {
                     const textDiv = getOrCreateTextDiv();
-                    currentTextContent += event.content || '';
+                    appendStreamContent(event.content);
                     // 流式阶段实时用 marked.parse 渲染，保证列表等 Markdown 结构正确显示
-                    if (typeof marked !== 'undefined') {
-                        textDiv.classList.add('markdown-body');
-                        textDiv.style.whiteSpace = '';
-                        textDiv.innerHTML = marked.parse(currentTextContent) + '<span class="streaming-cursor"></span>';
-                    } else {
-                        textDiv.style.whiteSpace = 'pre-wrap';
-                        textDiv.textContent = currentTextContent;
-                        const cursor = document.createElement('span');
-                        cursor.className = 'streaming-cursor';
-                        textDiv.appendChild(cursor);
-                    }
+                    scheduleRender(textRenderState, () => {
+                        if (typeof marked !== 'undefined') {
+                            textDiv.classList.add('markdown-body');
+                            textDiv.style.whiteSpace = '';
+                            textDiv.innerHTML = marked.parse(currentTextContent) + '<span class="streaming-cursor"></span>';
+                        } else {
+                            textDiv.style.whiteSpace = 'pre-wrap';
+                            textDiv.textContent = currentTextContent;
+                            const cursor = document.createElement('span');
+                            cursor.className = 'streaming-cursor';
+                            textDiv.appendChild(cursor);
+                        }
+                    });
                     break;
                 }
                 case 'THINKING': {
@@ -1246,7 +2097,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                     if (!this._currentThinkingBlock) {
                         const wrapper = document.createElement('div');
                         wrapper.className = 'thinking-block';
-                        wrapper.innerHTML = '<div class="thinking-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">💭 思考过程 <span class="thinking-toggle">▼</span></div><div class="thinking-content"></div>';
+                        wrapper.innerHTML = '<div class="thinking-header" data-app-action="toggle-parent-class" data-app-target="collapsed">💭 思考过程 <span class="thinking-toggle">▼</span></div><div class="thinking-content"></div>';
                         contentDiv.appendChild(wrapper);
                         this._currentThinkingBlock = wrapper.querySelector('.thinking-content');
                     }
@@ -1283,7 +2134,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                     
                     // 添加进度条和统计信息
                     collabCard.innerHTML = `
-                        <div class="subagent-header" onclick="this.parentElement.classList.toggle('expanded')">
+                        <div class="subagent-header" data-app-action="toggle-parent-class" data-app-target="expanded">
                             <span class="tool-call-icon">🤝</span>
                             <span class="subagent-name">${this.escapeHtml(collabDisplayName || '多 Agent 协同')}</span>
                             <span class="subagent-status"><span class="tool-call-spinner"></span>协同中</span>
@@ -1348,7 +2199,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                         currentTextDiv.dataset.collabAgent = chunkAgent;
                         currentTextContent = '';
                     }
-                    currentTextContent += chunkContent;
+                    appendStreamContent(chunkContent);
                     if (typeof marked !== 'undefined') {
                         currentTextDiv.classList.add('markdown-body');
                         currentTextDiv.innerHTML = app.renderFileImages(marked.parse(app.rewriteLocalUrls(currentTextContent))) + '<span class="streaming-cursor"></span>';
@@ -1389,22 +2240,42 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                     break;
                 }
                 case 'TOKEN_USAGE': {
-                    // Token 消耗事件：累计并显示在消息气泡下方（仅 AI 回复）
+                    // Token 消耗事件：区分"本轮累计"与"最近一次请求上下文"两套口径，禁止混用。
+                    // 累计值（cumulative* / llmCallCount）随事件累加；
+                    // requestPromptTokens / modelContextWindow / contextSource 始终覆盖为最近一次请求的值，不累加。
                     const promptTokens = event.promptTokens || 0;
                     const completionTokens = event.completionTokens || 0;
                     const totalTokens = event.totalTokens || 0;
+                    const requestPromptTokens = event.requestPromptTokens !== undefined
+                        ? event.requestPromptTokens : promptTokens;
                     const modelContextWindow = event.modelContextWindow || 0;
+                    const contextSource = event.contextSource || 'unknown';
+                    const contextWindowSource = event.contextWindowSource || 'fallback';
 
                     if (!this._currentTurnTokens) {
-                        this._currentTurnTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelContextWindow: modelContextWindow };
+                        this._currentTurnTokens = {
+                            cumulativePromptTokens: 0,
+                            cumulativeCompletionTokens: 0,
+                            cumulativeTotalTokens: 0,
+                            llmCallCount: 0,
+                            requestPromptTokens: 0,
+                            modelContextWindow: 0,
+                            contextSource: 'unknown',
+                            contextWindowSource: 'fallback'
+                        };
                     }
-                    this._currentTurnTokens.promptTokens += promptTokens;
-                    this._currentTurnTokens.completionTokens += completionTokens;
-                    this._currentTurnTokens.totalTokens += totalTokens;
-                    // 使用最近一次事件的 modelContextWindow（通常每次 LLM 调用返回相同值）
+                    const turnState = this._currentTurnTokens;
+                    turnState.cumulativePromptTokens += promptTokens;
+                    turnState.cumulativeCompletionTokens += completionTokens;
+                    turnState.cumulativeTotalTokens += totalTokens;
+                    turnState.llmCallCount += 1;
+                    // 以下四项始终覆盖为最近一次请求的值，不累加。
+                    turnState.requestPromptTokens = requestPromptTokens;
                     if (modelContextWindow > 0) {
-                        this._currentTurnTokens.modelContextWindow = modelContextWindow;
+                        turnState.modelContextWindow = modelContextWindow;
                     }
+                    turnState.contextSource = contextSource;
+                    turnState.contextWindowSource = contextWindowSource;
 
                     // 仅更新 assistant 消息气泡下的 Token 信息
                     this.appendTokenInfo(assistantDiv, this._currentTurnTokens);
@@ -1415,7 +2286,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                     const fallbackContent = event.content || event.result || '';
                     if (fallbackContent) {
                         const textDiv = getOrCreateTextDiv();
-                        currentTextContent += fallbackContent;
+                        appendStreamContent(fallbackContent);
                         textDiv.innerHTML = this.escapeHtml(currentTextContent).replace(/\n/g, '<br>') + '<span class="streaming-cursor"></span>';
                     }
                 }
@@ -1429,11 +2300,29 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     message, 
-                    sessionId: this.chatSessionId,
-                    images: filePaths.length > 0 ? filePaths : undefined
+                    sessionId,
+                    outboundChannel: botContext ? botContext.channel : undefined,
+                    outboundChatId: botContext ? botContext.target : undefined,
+                    // images 保留给旧后端；新后端优先使用 attachments，携带原始文件名。
+                    images: filePaths.length > 0 ? filePaths : undefined,
+                    attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined
                 }),
-                signal: this.currentAbortController?.signal
+                signal: taskController.signal
             });
+
+            if (!response.ok) {
+                let detail = '';
+                try {
+                    const errorBody = await response.json();
+                    detail = errorBody.error || errorBody.message || '';
+                } catch (ignored) {
+                    // Some reverse proxies return an empty/non-JSON error body.
+                }
+                if (response.status === 413) {
+                    throw new Error(detail || '请求内容过大，请减少附件或消息长度后重试');
+                }
+                throw new Error(detail || `请求失败（HTTP ${response.status}）`);
+            }
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
@@ -1454,24 +2343,29 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                 lineBuffer = lines.pop(); // 最后一段（可能不完整）留存
 
                 for (const line of lines) {
-                    if (!line.startsWith('data: ')) continue;
+                    if (!line.startsWith('data:')) continue;
 
-                    const data = line.slice(6);
+                    const data = line.slice(5).replace(/^ /, '');
                     if (data === '[DONE]') {
                         streamDone = true;
                         streamDoneProperly = true;
-                        console.debug('[SSE] 收到 [DONE] 信号，流正常结束');
+                        GLaDOSLogger.debug('[SSE] 收到 [DONE] 信号，流正常结束');
                         break;
+                    } else if (this.chatSessionId !== sessionId) {
+                        // 会话已切换：保持网络流读取和服务端持久化，但不再写入新会话的 DOM。
+                        continue;
                     } else if (data.startsWith('[ERROR]')) {
                         const errorText = data.slice(7);
                         const textDiv = getOrCreateTextDiv();
-                        currentTextContent += errorText;
+                        appendStreamContent(errorText);
                         textDiv.innerHTML = this.escapeHtml(currentTextContent).replace(/\n/g, '<br>');
+                        streamDone = true;
+                        break;
                     } else {
                         // 每个 data: 行是一个完整的单行 JSON 事件，直接解析
                         handleSseEvent(data);
                     }
-                    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                    scheduleScroll();
                 }
             }
 
@@ -1543,20 +2437,23 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
         } finally {
             // 流异常终止（未收到 [DONE]）时显示提示
             if (!streamDoneProperly && currentTextContent) {
-                console.warn('[SSE] 流未收到 [DONE] 即结束，响应可能不完整');
+                GLaDOSLogger.warn('[SSE] 流未收到 [DONE] 即结束，响应可能不完整');
                 var warnDiv = document.createElement('div');
                 warnDiv.style.cssText = 'margin-top:8px;padding:6px 12px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:6px;font-size:12px;color:#b45309;';
                 warnDiv.textContent = '⚠ 响应被中断（连接提前关闭，回答可能不完整）';
                 assistantDiv.appendChild(warnDiv);
             }
-            // 恢复按钮状态：可点击，恢复圆形
-            this.currentAbortController = null;
-            sendBtn.classList.remove('loading');
-            sendBtn.disabled = false;
-            sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
-            sendBtn.title = '';
+            // 切换会话后，旧请求仍可能在后台完成；它不能重置新会话的控件。
+            if (this.currentAbortController === taskController) {
+                this.currentAbortController = null;
+                this.activeChatSessionId = null;
+                if (this.chatSessionId === sessionId) {
+                    this.resetChatSendButton();
+                    this.updateSendButtonMode();
+                }
+            }
         }
-            this.processQueuedMessage();
+        if (this.chatSessionId === sessionId) this.processQueuedMessage();
 };
 
     /**
@@ -1570,6 +2467,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
                 // 移除之前的"排队中"占位气泡
                 var placeholder = document.getElementById('queuedMsg-' + next._uid);
                 if (placeholder) placeholder.remove();
+                this.renderQueuedMessageList();
                 var input = document.getElementById('chatInput');
                 if (input) input.value = next.message;
                 this.pendingFiles = next.files || [];
@@ -1584,7 +2482,7 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
     /**
      * 在聊天窗口渲染一条"排队中"的用户消息气泡，给用户明确的入队反馈。
      */
-    GLaDOSConsole.prototype.addQueuedMessageBubble = function (message) {
+GLaDOSConsole.prototype.addQueuedMessageBubble = function (queuedMessage) {
         var messagesDiv = document.getElementById('chatMessages');
         if (!messagesDiv) return;
         var uid = 'q' + Date.now() + Math.floor(Math.random() * 1000);
@@ -1595,23 +2493,94 @@ GLaDOSConsole.prototype.deleteChatSession = async function (key) {
         var div = document.createElement('div');
         div.className = 'message user queued-message';
         div.id = 'queuedMsg-' + uid;
+        var filesHtml = this.renderQueuedFileAttachments(queuedMessage.files || []);
         div.innerHTML =
-            '<div class="message-content">' + this.escapeHtml(message) + '</div>' +
-            '<div class="queued-badge">⏳ 已排队，当前任务完成后发送</div>';
+            '<div class="queued-message-header">'
+                + '<span class="queued-badge">⏳ 已排队，当前任务完成后发送</span>'
+                + '<button class="queued-cancel-btn" type="button" title="取消排队" aria-label="取消排队" '
+                    + this.actionAttributes('cancelQueuedMessage', [uid]) + '>×</button>'
+            + '</div>'
+            + filesHtml
+            + '<div class="message-content">' + this.escapeHtml(queuedMessage.message) + '</div>';
         messagesDiv.appendChild(div);
         messagesDiv.scrollTop = messagesDiv.scrollHeight;
     };
 
-    GLaDOSConsole.prototype.abortCurrentTask = async function () {
-        if (this.currentAbortController) {
+    /**
+     * Render files that are still held locally by a queued message. They have not been uploaded yet.
+     */
+GLaDOSConsole.prototype.renderQueuedFileAttachments = function (files) {
+        if (!files || files.length === 0) return '';
+
+        var html = '<div class="message-images queued-file-attachments">';
+        files.forEach(file => {
+            if (file.type && file.type.startsWith('image/')) {
+                html += '<img src="' + file.data + '" alt="附件预览" class="message-image">';
+                return;
+            }
+            var name = file.name || 'attachment';
+            html += '<div class="message-file-attachment">'
+                + '<span class="file-icon">' + this.getFileIcon(name) + '</span>'
+                + '<span class="file-name">' + this.escapeHtml(name) + '</span>'
+                + '</div>';
+        });
+        return html + '</div>';
+};
+
+    /**
+     * Remove a message from the local queue before it is submitted to the model.
+     */
+GLaDOSConsole.prototype.cancelQueuedMessage = function (uid) {
+        if (!this._pendingMessageQueue) return;
+
+        this._pendingMessageQueue = this._pendingMessageQueue.filter(item => item._uid !== uid);
+        if (this._pendingMessageQueue.length === 0) {
+            this._pendingMessageQueue = null;
+        }
+        this.renderQueuedMessageList();
+
+        var placeholder = document.getElementById('queuedMsg-' + uid);
+        if (placeholder) placeholder.remove();
+        this.renderQueuedMessageList();
+};
+
+GLaDOSConsole.prototype.renderQueuedMessageList = function () {
+        var list = document.getElementById('queuedMessageList');
+        if (!list) return;
+
+        var queue = this._pendingMessageQueue || [];
+        if (queue.length === 0) {
+            list.innerHTML = '';
+            list.style.display = 'none';
+            return;
+        }
+
+        list.style.display = 'flex';
+        list.innerHTML = queue.map((item, index) => {
+            var text = item.message || '附件';
+            var attachmentCount = (item.files || []).length;
+            var attachmentText = attachmentCount > 0 ? ' · ' + attachmentCount + ' 个附件' : '';
+            return '<div class="queued-message-item">'
+                + '<span class="queued-message-order">' + (index + 1) + '</span>'
+                + '<span class="queued-message-text">' + this.escapeHtml(text) + '</span>'
+                + '<span class="queued-message-meta">等待发送' + attachmentText + '</span>'
+                + '<button class="queued-cancel-btn" type="button" title="取消发送" aria-label="取消发送" '
+                    + this.actionAttributes('cancelQueuedMessage', [item._uid]) + '>×</button>'
+                + '</div>';
+        }).join('');
+};
+
+GLaDOSConsole.prototype.abortCurrentTask = async function () {
+        if (this.isCurrentSessionTaskRunning()) {
             // 先通知后端中断
             try {
                 await this.authFetch('/api/chat/abort', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: this.chatSessionId })
                 });
             } catch (e) {
-                console.warn('Failed to send abort to server:', e);
+                GLaDOSLogger.warn('Failed to send abort to server:', e);
             }
             // 再取消前端 fetch
             this.currentAbortController.abort();
@@ -1632,8 +2601,9 @@ GLaDOSConsole.prototype.addMessage = function (content, role, images = [], scrol
                 // 判断是图片还是文档
                 if (this.isImageFile(filePath)) {
                     // 图片：直接显示
-                    const imgSrc = filePath.startsWith('data:') ? filePath : `/api/files/${filePath}`;
-                    html += `<img src="${imgSrc}" alt="Image" class="message-image" onclick="window.open('${imgSrc}', '_blank')">`;
+                    const imgSrc = this.getFileUrl(filePath);
+                    if (!imgSrc) continue;
+                    html += `<img src="${imgSrc}" alt="Image" class="message-image" ${this.actionAttributes('open-url', [imgSrc])}>`;
                 } else {
                     // 文档：显示文件图标和名称
                     const fileName = filePath.split('/').pop() || filePath;
@@ -1657,15 +2627,20 @@ GLaDOSConsole.prototype.addMessage = function (content, role, images = [], scrol
         }
 
         // 添加复制按钮
-        html += `<button class="message-copy-btn" onclick="app.copyMessage(this)" title="复制">📋 复制</button>`;
+        html += `<button class="message-copy-btn" data-app-action="copy-message" title="复制">📋 复制</button>`;
 
         // 为所有AI回复添加重试按钮
         if (role === 'assistant') {
-            html += `<button class="message-retry-btn" onclick="app.retryTask()" title="重试">🔄 重试</button>`;
+            html += `<button class="message-retry-btn" ${this.actionAttributes('retryTask')} title="重试">🔄 重试</button>`;
         }
 
         div.innerHTML = html;
         messagesDiv.appendChild(div);
+
+        if (role === 'user') {
+            this.registerChatTurn(div, content, images);
+            if (!this._suppressChatTurnOutline) this.updateChatTurnOutline();
+        }
 
         // AI 回复消息挂载时间戳（hover 显示）
         if (role === 'assistant') {
@@ -1694,15 +2669,28 @@ GLaDOSConsole.prototype.addMessage = function (content, role, images = [], scrol
      */
     /**
      * 在消息气泡下方追加或更新 Token 消耗信息（仅 AI 回复）。
-     * 格式：已使用token: 1,234 tokens , 已使用上下文: 100K/192K (52.08%)
-     * 上下文占用率颜色标记：<30% 默认灰，≥30% 绿，≥60% 黄，≥90% 红
+     *
+     * 展示两套不混淆的数据口径：
+     *   本轮累计消耗：输入 X · 输出 Y · 调用 N 次
+     *   当前请求上下文：Z / Window（P%）[来源]
+     *
+     * - 累计值来自前端按 TOKEN_USAGE 事件累加（turn 状态）；历史消息则等同该消息单次请求的值；
+     * - "当前请求上下文"永远指最近一次真实请求的输入 Token（requestPromptTokens），禁止用累计值冒充；
+     * - 用量标签：实际统计 / 估算 / 未知；上下文上限另标明配置或估算来源。
+     * - Provider 未返回 usage（llmCallCount = 0）时显示"暂无 Provider 统计"，不伪造 0 / Window (0%)；
+     * - 上下文占比告警：<60% 中性 / 60-79.99% 黄 / 80-89.99% 橙 / ≥90% 红并提示压缩或新建会话。
      *
      * @param {HTMLElement} messageEl - 消息容器元素（.message div）
-     * @param {Object} tokenUsage - { promptTokens, completionTokens, totalTokens, modelContextWindow }
+     * @param {Object} tokenUsage - 两种形态均可：
+     *   ① 本轮状态：{ cumulativePromptTokens, cumulativeCompletionTokens, cumulativeTotalTokens, llmCallCount, requestPromptTokens, modelContextWindow, contextSource }
+     *   ② 历史单条消息：{ promptTokens, completionTokens, totalTokens, requestPromptTokens, modelContextWindow, contextSource }
+     *   传入 null 且 durationMs > 0 时按"本轮无 Provider 统计"渲染（配合时长展示）。
+     * @param {number} [durationMs] - 响应耗时（毫秒）
      */
 GLaDOSConsole.prototype.appendTokenInfo = function (messageEl, tokenUsage, durationMs) {
         if (!messageEl) return;
-        if (!tokenUsage && (durationMs === undefined || durationMs <= 0)) return;
+        const hasDuration = durationMs !== undefined && durationMs > 0;
+        if (!tokenUsage && !hasDuration) return;
         let infoEl = messageEl.querySelector('.message-token-info');
         if (!infoEl) {
             infoEl = document.createElement('div');
@@ -1713,49 +2701,102 @@ GLaDOSConsole.prototype.appendTokenInfo = function (messageEl, tokenUsage, durat
         let html = '';
 
         if (tokenUsage) {
+            // 统一两种形态：turn 状态（累计）或历史单条消息（视为 1 次调用）
+            const isTurnState = tokenUsage.cumulativePromptTokens !== undefined;
+            const cumulativePrompt = isTurnState
+                ? (tokenUsage.cumulativePromptTokens || 0) : (tokenUsage.promptTokens || 0);
+            const cumulativeCompletion = isTurnState
+                ? (tokenUsage.cumulativeCompletionTokens || 0) : (tokenUsage.completionTokens || 0);
+            const llmCallCount = isTurnState ? (tokenUsage.llmCallCount || 0) : 1;
+            const requestPrompt = tokenUsage.requestPromptTokens !== undefined
+                ? tokenUsage.requestPromptTokens : cumulativePrompt;
             const modelContextWindow = tokenUsage.modelContextWindow || 0;
-            const promptTokens = tokenUsage.promptTokens || 0;
-            const completionTokens = tokenUsage.completionTokens || 0;
+            const contextSource = tokenUsage.contextSource || 'unknown';
+            const contextWindowSource = tokenUsage.contextWindowSource || 'fallback';
 
-            // 输入 Token（绿色 ▲）
-            html += '输入: <span class="token-input-arrow">▲</span> '
-                + this.formatTokenCount(promptTokens);
-
-            // 输出 Token（红色 ▼）
-            html += ' &nbsp; 输出: <span class="token-output-arrow">▼</span> '
-                + this.formatTokenCount(completionTokens);
-
-            if (modelContextWindow > 0) {
-                const usedFormatted = this.formatTokenCount(promptTokens);
-                const maxFormatted = this.formatTokenCount(modelContextWindow);
-                const pct = (promptTokens / modelContextWindow * 100);
-
-                let ctxColorClass = '';
-                if (pct >= 90) {
-                    ctxColorClass = 'ctx-red';
-                } else if (pct >= 60) {
-                    ctxColorClass = 'ctx-yellow';
-                } else if (pct >= 30) {
-                    ctxColorClass = 'ctx-green';
+            const sourceLabels = {
+                provider_actual: {
+                    label: '实际统计',
+                    hint: '本轮用量由模型服务返回。'
+                },
+                estimated: {
+                    label: '估算',
+                    hint: '本轮用量由本地根据内容估算。'
+                },
+                unknown: {
+                    label: '未知',
+                    hint: '模型服务未返回本轮用量。'
                 }
+            };
+            const sourceInfo = sourceLabels[contextSource] || sourceLabels.unknown;
+            const windowSourceLabels = {
+                configured: {
+                    label: '配置',
+                    hint: '上下文上限来自当前模型配置。'
+                },
+                provider_confirmed: {
+                    label: '已确认',
+                    hint: '上下文上限由模型服务确认。'
+                },
+                fallback: {
+                    label: '估算',
+                    hint: '未配置模型上限，当前按默认值估算。'
+                }
+            };
+            const windowInfo = windowSourceLabels[contextWindowSource] || windowSourceLabels.fallback;
 
-                html += ' &nbsp; 已使用上下文: ' + usedFormatted + '/' + maxFormatted;
-                if (ctxColorClass) {
-                    html += ' <span class="' + ctxColorClass + '">(' + pct.toFixed(2) + '%)</span>';
+            if (llmCallCount <= 0) {
+                // 没有收到任何 TOKEN_USAGE 事件：Provider 未返回 usage，不得伪装成精确统计
+                html += '本轮累计消耗：暂无 Provider 统计';
+                html += ' &nbsp; 当前请求上下文：暂无 Provider 统计';
+            } else {
+                html += '本轮累计消耗：输入 <span class="token-input-arrow">▲</span> '
+                    + this.formatTokenCount(cumulativePrompt)
+                    + ' · 输出 <span class="token-output-arrow">▼</span> '
+                    + this.formatTokenCount(cumulativeCompletion)
+                    + ' · 调用 ' + llmCallCount + ' 次';
+
+                if (modelContextWindow > 0 && requestPrompt > 0) {
+                    const usedFormatted = this.formatTokenCount(requestPrompt);
+                    const maxFormatted = this.formatTokenCount(modelContextWindow);
+                    const pct = (requestPrompt / modelContextWindow * 100);
+
+                    let ctxColorClass = '';
+                    let ctxHint = '';
+                    if (pct >= 90) {
+                        ctxColorClass = 'ctx-red';
+                        ctxHint = ' ⚠ 接近上下文上限，建议压缩会话或新建会话';
+                    } else if (pct >= 80) {
+                        ctxColorClass = 'ctx-orange';
+                    } else if (pct >= 60) {
+                        ctxColorClass = 'ctx-yellow';
+                    }
+
+                    html += ' &nbsp; 当前请求上下文：' + usedFormatted + '/' + maxFormatted;
+                    html += ctxColorClass
+                        ? ' <span class="' + ctxColorClass + '">(' + pct.toFixed(2) + '%)</span>'
+                        : ' (' + pct.toFixed(2) + '%)';
+                    html += ' <span class="ctx-source" title="' + sourceInfo.hint + ' ' + windowInfo.hint + '">'
+                        + '用量：' + sourceInfo.label + ' · 上限：' + windowInfo.label + '</span>';
+                    html += ctxHint;
                 } else {
-                    html += ' (' + pct.toFixed(2) + '%)';
+                    html += ' &nbsp; 当前请求上下文：暂无 Provider 统计';
                 }
             }
+        } else {
+            // tokenUsage 为 null（本轮无任何 TOKEN_USAGE 事件）且需要展示时长的场景
+            html += '本轮累计消耗：暂无 Provider 统计';
+            html += ' &nbsp; 当前请求上下文：暂无 Provider 统计';
         }
 
         // 响应耗时
-        if (durationMs !== undefined && durationMs > 0) {
+        if (hasDuration) {
             html += (html ? ' ' : '') + '<span class="message-duration">响应耗时: ' + this.formatDuration(durationMs) + '</span>';
         }
 
         if (!html) return;
         infoEl.innerHTML = html;
-};
+    };
 
 GLaDOSConsole.prototype.addCopyButtonsToCodeBlocks = function (messageDiv) {
         const codeBlocks = messageDiv.querySelectorAll('pre');
@@ -1810,7 +2851,7 @@ GLaDOSConsole.prototype.copyToClipboard = function (text, btn) {
                 btn.classList.remove('copied');
             }, 2000);
         }).catch(err => {
-            console.error('复制失败:', err);
+            GLaDOSLogger.error('复制失败:', err);
             btn.textContent = '✗ 失败';
             setTimeout(() => {
                 btn.textContent = '📋 复制';
@@ -1826,7 +2867,7 @@ GLaDOSConsole.prototype.isImageFile = function (filePath) {
             return filePath.startsWith('data:image/');
         }
         const ext = filePath.toLowerCase().split('.').pop();
-        return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
+        return ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext);
 };
 
     /**
@@ -1844,8 +2885,26 @@ GLaDOSConsole.prototype.isFailureMessage = function (content) {
 GLaDOSConsole.prototype.retryTask = async function () {
         const input = document.getElementById('chatInput');
         if (!input) return;
-        
-        input.value = '请重试当前会话中未完成的任务';
+
+        try {
+            const response = await this.authFetch(`/api/sessions/${encodeURIComponent(this.chatSessionId)}`, {
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error('无法读取会话历史');
+            const messages = await response.json();
+            const lastUserMessage = Array.isArray(messages)
+                ? [...messages].reverse().find(message => message.role === 'user' && message.content)
+                : null;
+            if (!lastUserMessage) {
+                this.showToast('当前会话没有可重试的用户消息', 'warning');
+                return;
+            }
+            input.value = lastUserMessage.content;
+        } catch (error) {
+            GLaDOSLogger.error('Failed to load message for retry:', error);
+            this.showToast('读取原始消息失败，无法重试', 'error');
+            return;
+        }
         await this.sendMessage();
 };
 
@@ -1889,6 +2948,10 @@ GLaDOSConsole.prototype.toggleStarSession = function (key) {
  * 右键菜单处理
  */
 GLaDOSConsole.prototype.onSessionContextMenu = function (e, key) {
+    if (this.isBotChannelSession(key)) {
+        e.preventDefault();
+        return;
+    }
     const self = this;
     var pinned = this.isSessionPinned(key);
     this.showContextMenu(e, [
@@ -1914,6 +2977,7 @@ GLaDOSConsole.prototype.onSessionContextMenu = function (e, key) {
  * 重命名会话（内联编辑）
  */
 GLaDOSConsole.prototype.renameChatSession = function (key) {
+    if (this.isBotChannelSession(key)) return;
     const item = document.querySelector('.chat-history-item[data-session="' + key.replace(/"/g, '\\"') + '"]');
     if (!item) return;
     const titleSpan = item.querySelector('.history-title');
@@ -2200,7 +3264,7 @@ GLaDOSConsole.prototype.renderAtMentionPopup = function (input, atIndex, searchT
     }
     popup.style.left = left + 'px';
     popup.style.minWidth = popupWidth + 'px';
-    popup.style.display = 'block';
+    popup.classList.add('is-open');
 
     this._atMentionVisible = true;
     this._atMentionAtIdx = atIndex;
@@ -2221,7 +3285,7 @@ GLaDOSConsole.prototype.renderAtMentionPopup = function (input, atIndex, searchT
 GLaDOSConsole.prototype.hideAtMentionPopup = function () {
     var popup = document.getElementById('atMentionPopup');
     if (popup) {
-        popup.style.display = 'none';
+        popup.classList.remove('is-open');
     }
     this._atMentionVisible = false;
 };

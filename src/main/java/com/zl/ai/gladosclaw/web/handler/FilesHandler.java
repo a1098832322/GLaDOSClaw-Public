@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.web.handler;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.AttachmentPolicy;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
@@ -14,25 +15,39 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 处理静态文件访问 API（/api/files）。
- * 
- * 用于访问 workspace 下的文件（如上传的图片）。
- * 
- * 请求格式：GET /api/files/{relativePath}
- * 例如：GET /api/files/uploads/1710756000_abc.jpg
- * 
- * 安全限制：
- * - 只允许访问 workspace 目录下的文件
- * - 禁止路径遍历攻击（..）
+ *
+ * <p>用于访问上传目录（workspace/uploads）下的媒体文件，供 {@code <img src>} 等
+ * 浏览器直链（不带 Authorization 头）使用。</p>
+ *
+ * <p>安全限制（P0-SEC-01 整改）：</p>
+ * <ul>
+ *   <li><strong>仅允许</strong> workspace/uploads 下的相对路径，不再支持任何绝对路径；</li>
+ *   <li>对相对路径做 toRealPath() 解析后重新校验根目录包含关系（防符号链接逃逸）；</li>
+ *   <li>拒绝 {@code ..}、盘符、反斜杠、空字节等异常形式；</li>
+ *   <li>拒绝公开可执行/敏感文件类型（SVG/HTML/JS/MD/JSON/配置文件等），仅开放图片与少数文档；</li>
+ *   <li>响应附带统一安全头（nosniff / CSP / X-Frame-Options），文档类型强制 attachment。</li>
+ * </ul>
  */
 public class FilesHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
-    
+
     /** 缓存控制：图片缓存 1 小时 */
     private static final String CACHE_CONTROL_VALUE = "public, max-age=3600";
+
+    /** 上传目录名 */
+    private static final String UPLOADS_DIR = "uploads";
+
+    /** 允许内联展示的图片扩展名 */
+    private static final Set<String> INLINE_IMAGE_EXTENSIONS = Set.of(
+            "jpg", "jpeg", "png", "gif", "webp", "ico", "bmp");
+
+    /** 单个文件最大读取字节数（防止超大文件内存耗尽） */
+    private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
 
     private final Config config;
     private final SecurityMiddleware security;
@@ -48,8 +63,9 @@ public class FilesHandler {
     /**
      * 入口路由：处理文件访问请求。
      *
-     * 注意：此接口不做 Auth 认证，因为 <img src> 等浏览器直接请求不会携带 Authorization header。
-     * 安全性由路径遍历防护（禁止 ..）和 workspace 边界检查保证，只允许访问 workspace 内的文件。
+     * 注意：此接口不做 Auth 认证，因为 {@code <img src>} 等浏览器直接请求不会携带
+     * Authorization header。安全由路径白名单（仅 uploads）、符号链接解析、
+     * 扩展名白名单和安全响应头共同保证。
      */
     public void handle(HttpExchange exchange) throws IOException {
         // 仅处理 CORS 预检，不做 Auth 认证
@@ -65,116 +81,193 @@ public class FilesHandler {
                 WebUtils.sendNotFound(exchange, corsOrigin);
             }
         } catch (Exception e) {
-            logger.error("Files API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.internalError(exchange, logger, e, corsOrigin);
         }
     }
 
     /**
      * 处理获取文件请求。
-     * 
-     * 从路径 /api/files/{relativePath} 中提取相对路径，
-     * 在 workspace 目录下查找并返回文件内容。
+     *
+     * 仅接受形如 {@code uploads/xxx.jpg} 的相对路径，其余一律拒绝。
      */
     private void handleGetFile(HttpExchange exchange) throws IOException {
         String corsOrigin = config.getGateway().getCorsOrigin();
         String path = exchange.getRequestURI().getPath();
-        
+
         // 提取相对路径：/api/files/uploads/xxx.jpg -> uploads/xxx.jpg
         String relativePath = path.substring(WebUtils.API_FILES.length());
         if (relativePath.startsWith("/")) {
             relativePath = relativePath.substring(1);
         }
-        
+
         // URL 解码
         relativePath = URLDecoder.decode(relativePath, StandardCharsets.UTF_8);
-        
-        // 安全检查：禁止路径遍历
-        if (relativePath.contains("..") || relativePath.startsWith("/")) {
-            logger.warn("Path traversal attempt", Map.of("path", relativePath));
+
+        // 安全校验：只允许 uploads 前缀的相对路径
+        String rejectReason = validateRelativePath(relativePath);
+        if (rejectReason != null) {
+            logger.warn("File access denied", Map.of("path", relativePath, "reason", rejectReason));
             WebUtils.sendJson(exchange, 403, WebUtils.errorJson("Access denied"), corsOrigin);
             return;
         }
-        
-        // 构建完整文件路径。支持两类：
-        // 1) 相对路径（如 uploads/xxx.png）→ 以 workspace 为基准
-        // 2) 绝对路径（如 C:/Users/xxx/file.png）→ 直接使用
-        Path filePath;
+
         String workspace = config.getWorkspacePath();
-        if (relativePath.matches("^[a-zA-Z]:[/\\\\].*") || relativePath.startsWith("/")) {
-            // Windows 绝对路径 (C:/...) 或 Linux 绝对路径 (/home/...)
-            filePath = Paths.get(relativePath).normalize();
-        } else {
-            filePath = Paths.get(workspace, relativePath).normalize();
-        }
+        Path uploadsRoot = Paths.get(workspace, UPLOADS_DIR).toAbsolutePath().normalize();
+        Path filePath = uploadsRoot.resolve(relativePath.substring(UPLOADS_DIR.length() + 1)).normalize();
 
-        logger.debug("文件访问请求", Map.of(
-                "relative_path", relativePath,
-                "workspace", workspace,
-                "full_path", filePath.toString()));
-
-        // 验证路径存在且在安全范围内（对于绝对路径，仅检查路径遍历）
-        if (relativePath.contains("..")) {
-            logger.warn("Path traversal attempt", Map.of("path", relativePath));
-            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("Access denied"), corsOrigin);
-            return;
-        }
-
-        // 仅对 workspace 相对路径做 workspace 限制检查
-        Path workspacePath = Paths.get(workspace).normalize();
-        boolean isAbsolutePath = relativePath.matches("^[a-zA-Z]:[/\\\\].*") || relativePath.startsWith("/");
-        if (!isAbsolutePath && !filePath.startsWith(workspacePath)) {
-            logger.warn("Path escape attempt", Map.of("path", filePath.toString()));
-            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("Access denied"), corsOrigin);
-            return;
-        }
-        
-        // 检查文件是否存在
-        if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
-            logger.warn("文件不存在", Map.of(
-                    "relative_path", relativePath,
-                    "full_path", filePath.toString()));
+        // 解析真实路径并再次校验根目录包含关系（防符号链接逃逸）
+        Path realRoot;
+        Path realPath;
+        try {
+            realRoot = uploadsRoot.toRealPath();
+            if (!Files.exists(filePath)) {
+                WebUtils.sendNotFound(exchange, corsOrigin);
+                return;
+            }
+            realPath = filePath.toRealPath();
+        } catch (IOException e) {
+            logger.warn("File access denied (cannot resolve)", Map.of("path", relativePath));
             WebUtils.sendNotFound(exchange, corsOrigin);
             return;
         }
-        
-        // 读取并返回文件
-        sendFile(exchange, filePath, corsOrigin);
+        if (!realPath.startsWith(realRoot)) {
+            logger.warn("File access denied (outside uploads)", Map.of("path", realPath.toString()));
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("Access denied"), corsOrigin);
+            return;
+        }
+
+        if (!Files.isRegularFile(realPath)) {
+            WebUtils.sendNotFound(exchange, corsOrigin);
+            return;
+        }
+
+        // 扩展名白名单
+        String fileName = realPath.getFileName().toString();
+        String ext = extensionOf(fileName);
+        boolean inlineImage = INLINE_IMAGE_EXTENSIONS.contains(ext);
+        boolean downloadDoc = AttachmentPolicy.isDocumentExtension(ext);
+        if (!inlineImage && !downloadDoc) {
+            logger.warn("File type not allowed", Map.of("path", fileName));
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("File type not allowed"), corsOrigin);
+            return;
+        }
+
+        // 大小上限
+        try {
+            if (Files.size(realPath) > MAX_FILE_BYTES) {
+                WebUtils.sendJson(exchange, 413, WebUtils.errorJson("File too large"), corsOrigin);
+                return;
+            }
+        } catch (IOException e) {
+            WebUtils.sendNotFound(exchange, corsOrigin);
+            return;
+        }
+
+        sendFile(exchange, realPath, fileName, inlineImage, corsOrigin);
+    }
+
+    /**
+     * 校验相对路径是否合法。
+     *
+     * @return null 表示合法，否则返回拒绝原因
+     */
+    private String validateRelativePath(String relativePath) {
+        if (relativePath == null || relativePath.isEmpty()) {
+            return "empty";
+        }
+        // 必须位于 uploads 前缀下
+        if (!relativePath.startsWith(UPLOADS_DIR + "/")) {
+            return "not-in-uploads";
+        }
+        // 拒绝路径穿越与异常形式
+        if (relativePath.contains("..")) {
+            return "dotdot";
+        }
+        if (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+            return "absolute";
+        }
+        // 拒绝 Windows 盘符、UNC、反斜杠（Windows 路径分隔符混入）
+        if (relativePath.matches("^[a-zA-Z]:.*") || relativePath.contains("\\\\")
+                || relativePath.contains("\\")) {
+            return "windows-path";
+        }
+        // 拒绝控制字符与空字节
+        if (relativePath.indexOf('\0') >= 0) {
+            return "null-byte";
+        }
+        return null;
     }
 
     /**
      * 发送文件内容到客户端。
      */
-    private void sendFile(HttpExchange exchange, Path filePath, String corsOrigin) throws IOException {
+    private void sendFile(HttpExchange exchange, Path filePath, String fileName,
+                          boolean inlineImage, String corsOrigin) throws IOException {
         byte[] fileBytes = Files.readAllBytes(filePath);
-        String contentType = getContentType(filePath.toString());
-        
+        String contentType = getContentType(fileName);
+
         exchange.getResponseHeaders().set(WebUtils.HEADER_CONTENT_TYPE, contentType);
         exchange.getResponseHeaders().set(WebUtils.HEADER_CORS, corsOrigin);
         exchange.getResponseHeaders().set(WebUtils.HEADER_CACHE_CONTROL, CACHE_CONTROL_VALUE);
+        // 图片内联展示；文档强制下载，避免浏览器内联渲染可执行内容
+        exchange.getResponseHeaders().set(WebUtils.HEADER_CONTENT_DISPOSITION,
+                inlineImage ? "inline" : "attachment; filename=\"" + fileName + "\"");
+        WebUtils.applySecurityHeaders(exchange);
         exchange.sendResponseHeaders(200, fileBytes.length);
-        
+
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(fileBytes);
         }
-        
+
         logger.debug("File served", Map.of("path", filePath.toString(), "size", fileBytes.length));
     }
 
+    private String extensionOf(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot < 0 || dot == fileName.length() - 1) {
+            return "";
+        }
+        return fileName.substring(dot + 1).toLowerCase();
+    }
+
     /**
-     * 根据文件路径获取 Content-Type。
+     * 根据扩展名获取 Content-Type（仅白名单内的类型会到达这里）。
      */
-    private String getContentType(String path) {
-        String lower = path.toLowerCase();
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-        if (lower.endsWith(".png")) return "image/png";
-        if (lower.endsWith(".gif")) return "image/gif";
-        if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".svg")) return "image/svg+xml";
-        if (lower.endsWith(".ico")) return "image/x-icon";
-        if (lower.endsWith(".pdf")) return "application/pdf";
-        if (lower.endsWith(".json")) return "application/json";
-        if (lower.endsWith(".txt") || lower.endsWith(".md")) return "text/plain; charset=utf-8";
-        return "application/octet-stream";
+    private String getContentType(String fileName) {
+        switch (extensionOf(fileName)) {
+            case "jpg":
+            case "jpeg":
+                return "image/jpeg";
+            case "png":
+                return "image/png";
+            case "gif":
+                return "image/gif";
+            case "webp":
+                return "image/webp";
+            case "bmp":
+                return "image/bmp";
+            case "ico":
+                return "image/x-icon";
+            case "pdf":
+                return "application/pdf";
+            case "txt":
+                return "text/plain; charset=utf-8";
+            case "json":
+                return "application/json";
+            case "doc":
+                return "application/msword";
+            case "docx":
+                return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls":
+                return "application/vnd.ms-excel";
+            case "xlsx":
+                return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt":
+                return "application/vnd.ms-powerpoint";
+            case "pptx":
+                return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            default:
+                return "application/octet-stream";
+        }
     }
 }

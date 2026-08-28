@@ -11,12 +11,18 @@ import com.zl.ai.gladosclaw.multiagent.AgentMessageQueue;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.multiagent.TeamDefinition;
 import com.zl.ai.gladosclaw.multiagent.TeamRegistry;
+import com.zl.ai.gladosclaw.multiagent.TeamConcurrencyManager;
+import com.zl.ai.gladosclaw.harness.ArchitectureType;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
+import com.zl.ai.gladosclaw.web.AttachmentPolicy;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +71,18 @@ public class TeamHandler {
             // POST /api/teams
             } else if (WebUtils.API_TEAMS.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 handleCreate(exchange, corsOrigin);
+
+            // GET /api/teams/{id}/run
+            } else if (path.endsWith("/run") && WebUtils.HTTP_METHOD_GET.equals(method)) {
+                String teamId = extractId(path.replace("/run", ""), WebUtils.API_TEAMS);
+                handleTeamRunState(exchange, teamId, corsOrigin);
+
+            // POST /api/teams/{id}/run/{pause|resume|cancel}
+            } else if (path.contains("/run/") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String base = path.substring(0, path.indexOf("/run/"));
+                String teamId = extractId(base, WebUtils.API_TEAMS);
+                String action = path.substring(path.indexOf("/run/") + 5);
+                handleTeamRunAction(exchange, teamId, action, corsOrigin);
 
             // GET /api/teams/{id}/chat
             } else if (path.endsWith("/chat") && WebUtils.HTTP_METHOD_GET.equals(method)) {
@@ -143,7 +161,7 @@ public class TeamHandler {
             } else if (path.contains("/member/") && path.endsWith("/chats") && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String memberPath = path.replace("/chats", "");
                 String teamId = extractId(memberPath.substring(0, memberPath.indexOf("/member/")), WebUtils.API_TEAMS);
-                String agentId = memberPath.substring(memberPath.indexOf("/member/") + 8);
+                String agentId = extractMemberId(memberPath.substring(memberPath.indexOf("/member/") + 8));
                 handleMemberChats(exchange, teamId, agentId, corsOrigin);
 
             // GET /api/teams/{id}/member/{agentId}/chat/{otherId}
@@ -151,15 +169,15 @@ public class TeamHandler {
                 String base3 = path.substring(0, path.indexOf("/member/"));
                 String teamId3 = extractId(base3, WebUtils.API_TEAMS);
                 String rest3 = path.substring(path.indexOf("/member/") + 8);
-                String agentId3 = rest3.substring(0, rest3.indexOf("/chat/"));
-                String otherId = rest3.substring(rest3.indexOf("/chat/") + 6);
+                String agentId3 = extractMemberId(rest3.substring(0, rest3.indexOf("/chat/")));
+                String otherId = extractMemberId(rest3.substring(rest3.indexOf("/chat/") + 6));
                 handleMemberChatDetail(exchange, teamId3, agentId3, otherId, corsOrigin);
 
             // POST /api/teams/{id}/member/{agentId}
             } else if (path.contains("/member/") && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 String basePath = path.substring(0, path.indexOf("/member/"));
                 String teamId = extractId(basePath, WebUtils.API_TEAMS);
-                String agentId = path.substring(path.indexOf("/member/") + 8);
+                String agentId = extractMemberId(path.substring(path.indexOf("/member/") + 8));
                 handleAddMember(exchange, teamId, agentId, corsOrigin);
 
             // DELETE /api/teams/{id}/member/{agentId}
@@ -167,15 +185,20 @@ public class TeamHandler {
                     (WebUtils.HTTP_METHOD_DELETE.equals(method) || "DELETE".equalsIgnoreCase(method))) {
                 String basePath = path.substring(0, path.indexOf("/member/"));
                 String teamId = extractId(basePath, WebUtils.API_TEAMS);
-                String agentId = path.substring(path.indexOf("/member/") + 8);
+                String agentId = extractMemberId(path.substring(path.indexOf("/member/") + 8));
                 handleRemoveMember(exchange, teamId, agentId, corsOrigin);
 
             } else {
                 WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), corsOrigin);
             }
+        } catch (IllegalArgumentException e) {
+            // 非法标识符（含路径遍历序列）：明确返回 400，而不是 500 内部错误
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage() != null ? e.getMessage() : "非法标识符"), corsOrigin);
+        } catch (WebUtils.RequestBodyTooLargeException e) {
+            WebUtils.sendPayloadTooLarge(exchange, corsOrigin);
         } catch (Exception e) {
             logger.error("Team API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -200,7 +223,8 @@ public class TeamHandler {
     }
 
     private void handleCreate(HttpExchange exchange, String corsOrigin) throws IOException {
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        // 限定读取请求体（P1-03），避免超大 Body 导致内存放大
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String name = body.path("name").asText();
 
         String leaderId = body.path("leaderId").asText(null);
@@ -213,8 +237,9 @@ public class TeamHandler {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("队长不能为空"), corsOrigin);
             return;
         }
-        // 验证队长是否为有效的 agent
-        if (!multiAgentService.getAgentRegistry().exists(leaderId)) {
+        // 队长和成员 ID 必须可安全用于注册表/持久化路径。
+        if (!WebUtils.isValidIdentifier(leaderId)
+                || !multiAgentService.getAgentRegistry().exists(leaderId)) {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("指定的队长不存在"), corsOrigin);
             return;
         }
@@ -227,14 +252,44 @@ public class TeamHandler {
             id = id + "-" + java.util.UUID.randomUUID().toString().substring(0, 6);
         }
 
+        final String harnessMode;
+        final java.util.Map<String, Integer> concurrencyLimits;
+        final java.util.Map<String, Integer> rpmLimits;
+        final int microkernelWorkerPoolSize;
+        final long microkernelBudgetTokens;
+        try {
+            harnessMode = parseHarnessMode(body.path("harnessMode").asText("FOLLOW_SYSTEM"));
+            concurrencyLimits = parseConcurrencyLimits(body.get("modelConcurrencyLimits"));
+            rpmLimits = parseConcurrencyLimits(body.get("modelRpmLimits"), "modelRpmLimits");
+            microkernelWorkerPoolSize = parseNonNegativeInt(body.get("microkernelWorkerPoolSize"),
+                    "microkernelWorkerPoolSize");
+            microkernelBudgetTokens = parseNonNegativeLong(body.get("microkernelBudgetTokens"),
+                    "microkernelBudgetTokens");
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
         TeamDefinition team = TeamDefinition.builder(id, name)
                 .description(body.path("description").asText(null))
                 .leaderId(leaderId)
+                .harnessMode(harnessMode)
                 .build();
+        team.setModelConcurrencyLimits(concurrencyLimits);
+        team.setModelRpmLimits(rpmLimits);
+        team.setMicrokernelWorkerPoolSize(microkernelWorkerPoolSize);
+        team.setMicrokernelBudgetTokens(microkernelBudgetTokens);
 
         // 成员
         if (body.has("memberIds") && body.get("memberIds").isArray()) {
-            body.get("memberIds").forEach(m -> team.addMember(m.asText()));
+            for (JsonNode member : body.get("memberIds")) {
+                String memberId = member.asText();
+                if (!WebUtils.isValidIdentifier(memberId)
+                        || !multiAgentService.getAgentRegistry().exists(memberId)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("成员 ID 非法或不存在"), corsOrigin);
+                    return;
+                }
+                team.addMember(memberId);
+            }
         }
         // 队长强制加入成员列表（前端可能选队长但漏勾成员）
         if (!team.hasMember(leaderId)) {
@@ -257,13 +312,71 @@ public class TeamHandler {
                 ? new ArrayList<>(existing.getMemberIds()) : new ArrayList<>();
         String oldLeaderId = existing.getLeaderId();
 
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         if (body.has("name")) existing.setName(body.path("name").asText());
         if (body.has("description")) existing.setDescription(body.path("description").asText(null));
-        if (body.has("leaderId")) existing.setLeaderId(body.path("leaderId").asText(null));
+        if (body.has("harnessMode")) {
+            try {
+                existing.setHarnessMode(parseHarnessMode(body.path("harnessMode").asText()));
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+        }
+        if (body.has("modelConcurrencyLimits")) {
+            try {
+                existing.setModelConcurrencyLimits(parseConcurrencyLimits(body.get("modelConcurrencyLimits")));
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+        }
+        if (body.has("modelRpmLimits")) {
+            try {
+                existing.setModelRpmLimits(parseConcurrencyLimits(body.get("modelRpmLimits"), "modelRpmLimits"));
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+        }
+        if (body.has("microkernelWorkerPoolSize")) {
+            try {
+                existing.setMicrokernelWorkerPoolSize(parseNonNegativeInt(
+                        body.get("microkernelWorkerPoolSize"), "microkernelWorkerPoolSize"));
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+        }
+        if (body.has("microkernelBudgetTokens")) {
+            try {
+                existing.setMicrokernelBudgetTokens(parseNonNegativeLong(
+                        body.get("microkernelBudgetTokens"), "microkernelBudgetTokens"));
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+        }
+        if (body.has("leaderId")) {
+            String leaderId = body.path("leaderId").asText(null);
+            if (leaderId != null && (!WebUtils.isValidIdentifier(leaderId)
+                    || !multiAgentService.getAgentRegistry().exists(leaderId))) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson("队长 ID 非法或不存在"), corsOrigin);
+                return;
+            }
+            existing.setLeaderId(leaderId);
+        }
         if (body.has("memberIds") && body.get("memberIds").isArray()) {
             List<String> members = new ArrayList<>();
-            body.get("memberIds").forEach(m -> members.add(m.asText()));
+            for (JsonNode member : body.get("memberIds")) {
+                String memberId = member.asText();
+                if (!WebUtils.isValidIdentifier(memberId)
+                        || !multiAgentService.getAgentRegistry().exists(memberId)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("成员 ID 非法或不存在"), corsOrigin);
+                    return;
+                }
+                members.add(memberId);
+            }
             existing.setMemberIds(members);
         }
         // 队长强制加入成员列表
@@ -365,69 +478,104 @@ public class TeamHandler {
     /**
      * 任务操作：取消 / 重新执行 / 立即开始
      */
+    private void handleTeamRunState(HttpExchange exchange, String teamId, String corsOrigin)
+            throws IOException {
+        if (teamRegistry.get(teamId) == null) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("Team not found"), corsOrigin);
+            return;
+        }
+        sendTeamRunResponse(exchange, teamId, multiAgentService.getTeamRunState(teamId), corsOrigin);
+    }
+
+    private void handleTeamRunAction(HttpExchange exchange, String teamId, String action,
+                                     String corsOrigin) throws IOException {
+        if (teamRegistry.get(teamId) == null) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("Team not found"), corsOrigin);
+            return;
+        }
+        com.zl.ai.gladosclaw.multiagent.TeamRunCoordinator.Snapshot state;
+        switch (action) {
+            case "pause" -> state = multiAgentService.pauseTeam(teamId);
+            case "resume" -> state = multiAgentService.resumeTeam(teamId);
+            case "cancel" -> state = multiAgentService.cancelTeam(teamId);
+            default -> {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Unknown team run action"), corsOrigin);
+                return;
+            }
+        }
+        sendTeamRunResponse(exchange, teamId, state, corsOrigin);
+    }
+
+    private void sendTeamRunResponse(HttpExchange exchange, String teamId,
+                                     com.zl.ai.gladosclaw.multiagent.TeamRunCoordinator.Snapshot state,
+                                     String corsOrigin) throws IOException {
+        ObjectNode response = WebUtils.MAPPER.createObjectNode();
+        response.put("teamId", teamId);
+        if (state == null) {
+            response.put("status", "RUNNING");
+            response.put("generation", 1L);
+        } else {
+            response.put("status", state.status.name());
+            response.put("generation", state.generation);
+            response.put("updatedAt", state.updatedAt);
+        }
+        response.put("queueCount", multiAgentService.getTeamQueueCount(teamId));
+        response.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(teamId)));
+        WebUtils.sendJson(exchange, 200, response, corsOrigin);
+    }
+
     private void handleTaskAction(HttpExchange exchange, String teamId, String taskId,
                                    String corsOrigin) throws IOException {
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String action = body.path("action").asText();
-        var tb = multiAgentService.loadTaskBoard(teamId);
         boolean ok = false;
         String msg = "";
 
         switch (action) {
             case "cancel" -> {
-                ok = tb.markCancelled(taskId);
+                ok = multiAgentService.mutateTaskBoard(teamId, board -> board.markCancelled(taskId));
                 msg = ok ? "任务已取消" : "取消失败";
             }
             case "done" -> {
-                ok = tb.markDone(taskId);
+                ok = multiAgentService.mutateTaskBoard(teamId, board -> board.markDone(taskId));
                 msg = ok ? "任务已标记为完成" : "标记失败";
             }
             case "block" -> {
-                for (var t : tb.tasks) {
+                ok = multiAgentService.mutateTaskBoard(teamId, board -> {
+                    for (var t : board.tasks) {
                     if (t.id.equals(taskId) && t.status == com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.IN_PROGRESS) {
                         t.status = com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.BLOCKED;
                         t.lastActivityAt = System.currentTimeMillis();
-                        ok = true;
-                        break;
+                        t.blockedReason = "blocked by web operator";
+                        board.addAudit(t.id, "TASK_BLOCKED", t.blockedReason);
+                        return true;
                     }
                 }
+                    return false;
+                });
                 msg = ok ? "任务已标记为阻塞" : "只能阻塞进行中的任务";
             }
             case "redo" -> {
                 // 重新激活：回复到 PENDING 状态
-                for (var t : tb.tasks) {
+                ok = multiAgentService.mutateTaskBoard(teamId, board -> {
+                    for (var t : board.tasks) {
                     if (t.id.equals(taskId) && (t.status == com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.DONE
                             || t.status == com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.CANCELLED)) {
                         t.status = com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.PENDING;
                         t.lastActivityAt = System.currentTimeMillis();
-                        ok = true;
-                        break;
+                        t.blockedReason = null;
+                        board.addAudit(t.id, "TASK_REQUEUED", "requeued by web operator");
+                        return true;
                     }
                 }
+                    return false;
+                });
                 msg = ok ? "任务已重新激活" : "只能对已完成或已取消的任务执行重新执行";
             }
             case "start" -> {
-                // 立即执行：发送消息给指定 agent（PENDING 或 BLOCKED 可启动）
-                for (var t : tb.tasks) {
-                    if (t.id.equals(taskId) && (t.status == com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.PENDING
-                            || t.status == com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.BLOCKED)) {
-                        t.status = com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.IN_PROGRESS;
-                        t.lastActivityAt = System.currentTimeMillis();
-                        ok = true;
-                        // 向目标 agent 发送消息（设置团队上下文，确保回复记录到正确团队）
-                        if (t.assignedTo != null) {
-                            multiAgentService.setThreadTeamId(teamId);
-                            try {
-                                multiAgentService.sendMessageToAgent("user", t.assignedTo,
-                                        "[群聊 · 手动触发] 用户要求立即执行任务：" + t.title);
-                            } finally {
-                                multiAgentService.clearThreadTeamId();
-                            }
-                        }
-                        break;
-                    }
-                }
-                msg = ok ? "任务已启动，已通知 " + (tb.tasks.stream().filter(tt -> tt.id.equals(taskId)).findFirst().map(tt -> tt.assignedName).orElse("")) : "只能启动等待中的任务";
+                ok = multiAgentService.startTask(teamId, taskId)
+                        == com.zl.ai.gladosclaw.multiagent.AgentMessageQueue.EnqueueResult.ACCEPTED;
+                msg = ok ? "任务已启动并已通知负责人" : "任务未能投递，请检查状态和队列容量";
             }
             default -> {
                 WebUtils.sendJson(exchange, 400, WebUtils.errorJson("未知操作: " + action), corsOrigin);
@@ -435,12 +583,12 @@ public class TeamHandler {
             }
         }
         if (ok) {
-            multiAgentService.saveTaskBoard(teamId, tb);
+            var task = multiAgentService.loadTaskBoard(teamId).tasks.stream()
+                    .filter(tt -> tt.id.equals(taskId)).findFirst().orElse(null);
             // "done" 操作时更新 agent 绩效
             if ("done".equals(action) || "redo".equals(action)) {
                 multiAgentService.recordPerformanceEvent(teamId,
-                        tb.tasks.stream().filter(tt -> tt.id.equals(taskId)).findFirst()
-                                .map(tt -> tt.assignedTo).orElse(null),
+                        task == null ? null : task.assignedTo,
                         "done".equals(action) ? "taskDone" : null);
             }
             // 手动操作改变任务状态后检查是否一轮全部完成（触发队长汇报门禁）
@@ -466,13 +614,8 @@ public class TeamHandler {
             return;
         }
 
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String message = body.path("message").asText();
-        if (message == null || message.isBlank()) {
-            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("消息内容不能为空"), corsOrigin);
-            return;
-        }
-
         // 解析图片路径列表（相对路径，如 uploads/xxx.jpg）
         java.util.List<String> images = null;
         JsonNode imagesNode = body.path("images");
@@ -483,6 +626,21 @@ public class TeamHandler {
                 if (p != null && !p.isBlank()) images.add(p);
             }
         }
+        try {
+            images = validateAttachmentPaths(images);
+        } catch (IOException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        if ((message == null || message.isBlank()) && (images == null || images.isEmpty())) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("消息内容或附件不能为空"), corsOrigin);
+            return;
+        }
+
+        // 立即记录用户消息，让发言第一时间出现在群聊窗口中。
+        // 此前消息要等任务分类（hs.select）/图片识别（describeImages）等同步慢操作
+        // 完成才被写入历史，造成"发送不跟手、消息要等几秒才出现"。
+        multiAgentService.recordUserMessage(teamId, message, images);
 
         // 可选：任务入口自动选型路由（默认关闭）。命中则结果回写群聊，不再广播给团队。
         if (tryAutoRouteHarness(teamId, message)) {
@@ -493,15 +651,45 @@ public class TeamHandler {
             return;
         }
 
+        // 用户消息已在上方预记录，广播时跳过重复记录
         if (images != null && !images.isEmpty()) {
-            multiAgentService.broadcastToTeam("web", teamId, message, images);
+            multiAgentService.broadcastToTeam("web", teamId, message, images, true);
         } else {
-            multiAgentService.broadcastToTeam("web", teamId, message);
+            multiAgentService.broadcastToTeam("web", teamId, message, true);
         }
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.put("success", true);
         response.put("message", "广播已发送");
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
+    }
+
+    /** 团队广播与普通聊天使用同一 uploads 附件边界，避免绕过聊天接口校验。 */
+    private List<String> validateAttachmentPaths(List<String> attachments) throws IOException {
+        if (attachments == null || attachments.isEmpty()) return null;
+        Path uploadsRoot = Paths.get(config.getWorkspacePath(), "uploads").toAbsolutePath().normalize();
+        Path realRoot = uploadsRoot.toRealPath();
+        List<String> valid = new ArrayList<>();
+        for (String value : attachments) {
+            String path = value.trim();
+            if (path.startsWith("data:") || path.startsWith("/") || path.startsWith("\\")
+                    || path.contains("\\") || path.matches("^[a-zA-Z]:.*")
+                    || path.contains("..") || !path.startsWith("uploads/")) {
+                throw new IOException("附件必须位于 uploads/ 目录下");
+            }
+            if (!AttachmentPolicy.isAllowedExtension(path)) {
+                throw new IOException("不支持的附件类型: " + AttachmentPolicy.extension(path));
+            }
+            Path candidate = Paths.get(config.getWorkspacePath(), path).toAbsolutePath().normalize();
+            if (!candidate.startsWith(uploadsRoot) || !Files.exists(candidate)) {
+                throw new IOException("附件文件不存在: " + path);
+            }
+            Path real = candidate.toRealPath();
+            if (!real.startsWith(realRoot)) {
+                throw new IOException("附件位于 uploads 目录之外，已拒绝");
+            }
+            valid.add(path);
+        }
+        return valid.isEmpty() ? null : valid;
     }
 
     /**
@@ -514,29 +702,39 @@ public class TeamHandler {
     private boolean tryAutoRouteHarness(String teamId, String message) {
         var hs = this.harnessService;
         var settings = config.getAgent().getHarness();
-        if (hs == null || settings == null || !settings.isEnabled() || !settings.isAutoRouteEnabled()) {
+        var teamConfig = teamRegistry.get(teamId);
+        String teamMode = teamConfig != null ? teamConfig.getHarnessMode() : "FOLLOW_SYSTEM";
+        boolean manualMode = !"FOLLOW_SYSTEM".equalsIgnoreCase(teamMode);
+        if (hs == null || (!manualMode && (settings == null || !settings.isEnabled() || !settings.isAutoRouteEnabled()))) {
             return false;
         }
         try {
-            var rec = hs.select(message);
-            com.zl.ai.gladosclaw.harness.ArchitectureType type = rec.getType();
-            if (settings.getDefaultArchitecture() != null && !settings.getDefaultArchitecture().isBlank()) {
+            var rec = manualMode
+                    ? new com.zl.ai.gladosclaw.harness.select.ArchitectureRecommendation(
+                            com.zl.ai.gladosclaw.harness.ArchitectureType.valueOf(teamMode.toUpperCase()),
+                            1.0, "团队手动指定")
+                    : hs.select(message);
+            com.zl.ai.gladosclaw.harness.ArchitectureType type = manualMode
+                    ? com.zl.ai.gladosclaw.harness.ArchitectureType.valueOf(teamMode.toUpperCase()) : rec.getType();
+            if (!manualMode && settings.getDefaultArchitecture() != null && !settings.getDefaultArchitecture().isBlank()) {
                 type = com.zl.ai.gladosclaw.harness.ArchitectureType.valueOf(
                         settings.getDefaultArchitecture().toUpperCase());
             }
-            // MULTI_AGENT 或置信度不足 → 走现有团队流程
-            if (type == com.zl.ai.gladosclaw.harness.ArchitectureType.MULTI_AGENT
-                    || rec.getConfidence() < settings.getAutoRouteConfidenceThreshold()) {
+            // 系统自动选中 MULTI_AGENT 时继续使用现有团队流程；手动指定时必须尊重团队配置。
+            if ((!manualMode && type == com.zl.ai.gladosclaw.harness.ArchitectureType.MULTI_AGENT)
+                    || (!manualMode && rec.getConfidence() < settings.getAutoRouteConfidenceThreshold())) {
                 return false;
             }
             var ctx = new com.zl.ai.gladosclaw.harness.HarnessContext(message);
             ctx.getParameters().put("type", type.name());
+            ctx.getParameters().put("teamId", teamId);
+            ctx.getMetadata().put("teamId", teamId);
+            applyMicrokernelTeamSettings(ctx, type, teamConfig);
 
             // lambda 捕获需要 effectively final
             final com.zl.ai.gladosclaw.harness.ArchitectureType finalType = type;
 
-            // 先记录用户消息，让发言立即出现在群聊中（此前 auto-route 分支不会显示用户消息）
-            multiAgentService.recordUserMessage(teamId, message);
+            // 用户消息已由 handleBroadcast 在路由前预记录（含图片），此处不再重复记录。
 
             // 系统消息透明提示：协作模式自动切换，执行在后台进行（不影响交互）
             multiAgentService.recordSystemMessage(teamId,
@@ -545,6 +743,10 @@ public class TeamHandler {
 
             // 异步提交：请求立即返回，避免阻塞群聊输入
             final com.zl.ai.gladosclaw.harness.HarnessExecution exec = hs.submit(ctx);
+            if (finalType == com.zl.ai.gladosclaw.harness.ArchitectureType.MULTI_AGENT) {
+                logger.info("Team manual multi-agent harness submitted", Map.of("teamId", teamId));
+                return true;
+            }
             Thread callback = new Thread(() -> {
                 try {
                     // 最多等待 30 分钟；等待期间不占用任何 HTTP 请求线程
@@ -686,6 +888,13 @@ public class TeamHandler {
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.put("teamId", teamId);
         response.put("teamName", team.getName());
+        com.zl.ai.gladosclaw.multiagent.TeamRunCoordinator.Snapshot runState =
+                multiAgentService.getTeamRunState(teamId);
+        response.put("runStatus", runState == null ? "RUNNING" : runState.status.name());
+        response.put("runGeneration", runState == null ? 1L : runState.generation);
+        response.put("queueCount", multiAgentService.getTeamQueueCount(teamId));
+        response.put("activeTaskCount", multiAgentService.loadTaskBoard(teamId).getPendingAndActive().size());
+        response.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(teamId)));
 
         ArrayNode membersArr = WebUtils.MAPPER.createArrayNode();
         for (AgentDefinition member : members) {
@@ -744,6 +953,11 @@ public class TeamHandler {
         node.put("name", team.getName());
         node.put("description", team.getDescription() != null ? team.getDescription() : "");
         node.put("leaderId", team.getLeaderId() != null ? team.getLeaderId() : "");
+        node.put("harnessMode", team.getHarnessMode());
+        node.set("modelConcurrencyLimits", WebUtils.MAPPER.valueToTree(team.getModelConcurrencyLimits()));
+        node.set("modelRpmLimits", WebUtils.MAPPER.valueToTree(team.getModelRpmLimits()));
+        node.put("microkernelWorkerPoolSize", team.getMicrokernelWorkerPoolSize());
+        node.put("microkernelBudgetTokens", team.getMicrokernelBudgetTokens());
         node.put("memberCount", team.getMemberCount());
         node.put("createdAt", team.getCreatedAt());
         node.put("updatedAt", team.getUpdatedAt());
@@ -761,6 +975,7 @@ public class TeamHandler {
             totalPending += multiAgentService.getPendingMessageCount(member.getId());
         }
         node.put("_pendingCount", totalPending);
+        node.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(team.getId())));
 
         // 附加上下文信息：成员详情（含状态和队列深度）
         ArrayNode membersDetail = WebUtils.MAPPER.createArrayNode();
@@ -776,13 +991,92 @@ public class TeamHandler {
         }
         node.set("members", membersDetail);
 
+        ArrayNode models = WebUtils.MAPPER.createArrayNode();
+        java.util.LinkedHashSet<String> modelKeys = new java.util.LinkedHashSet<>();
+        for (AgentDefinition member : members) {
+            if (member.getProvider() != null && !member.getProvider().isBlank()
+                    && member.getModel() != null && !member.getModel().isBlank()) {
+                String key = TeamConcurrencyManager.key(member.getProvider(), member.getModel());
+                if (modelKeys.add(key)) {
+                    ObjectNode model = WebUtils.MAPPER.createObjectNode();
+                    model.put("key", key);
+                    model.put("provider", member.getProvider());
+                    model.put("model", member.getModel());
+                    java.util.Map<String, Object> effective = multiAgentService.getEffectiveModelLimits(
+                            team.getId(), member.getProvider(), member.getModel());
+                    model.put("limit", ((Number) effective.get("concurrency")).intValue());
+                    model.put("rpm", ((Number) effective.get("rpm")).intValue());
+                    model.put("limitSource", String.valueOf(effective.get("source")));
+                    model.put("active", ((Number) effective.get("active")).intValue());
+                    model.put("waiting", ((Number) effective.get("waiting")).intValue());
+                    models.add(model);
+                }
+            }
+        }
+        node.set("models", models);
+
         return node;
+    }
+
+    private static String parseHarnessMode(String value) {
+        String mode = value == null || value.isBlank() ? "FOLLOW_SYSTEM" : value.trim().toUpperCase();
+        if (!"FOLLOW_SYSTEM".equals(mode)) {
+            try { ArchitectureType.valueOf(mode); }
+            catch (IllegalArgumentException e) { throw new IllegalArgumentException("无效的 Harness 协作模式: " + value); }
+        }
+        return mode;
+    }
+
+    private static java.util.Map<String, Integer> parseConcurrencyLimits(JsonNode node) {
+        return parseConcurrencyLimits(node, "modelConcurrencyLimits");
+    }
+
+    private static java.util.Map<String, Integer> parseConcurrencyLimits(JsonNode node, String field) {
+        java.util.Map<String, Integer> limits = new java.util.LinkedHashMap<>();
+        if (node == null || node.isNull()) return limits;
+        if (!node.isObject()) throw new IllegalArgumentException(field + " 必须是对象");
+        node.fields().forEachRemaining(entry -> {
+            String key = entry.getKey();
+            int value = entry.getValue().asInt(-1);
+            if (key.isBlank() || value < 0) throw new IllegalArgumentException(field + " 必须是大于等于 0 的整数");
+            limits.put(key, value);
+        });
+        return limits;
+    }
+
+    private static int parseNonNegativeInt(JsonNode node, String field) {
+        if (node == null || node.isNull()) return 0;
+        if (!node.isIntegralNumber() || node.asLong() < 0 || node.asLong() > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(field + " 必须是大于等于 0 的整数");
+        }
+        return node.asInt();
+    }
+
+    private static long parseNonNegativeLong(JsonNode node, String field) {
+        if (node == null || node.isNull()) return 0;
+        if (!node.isIntegralNumber() || node.asLong() < 0) {
+            throw new IllegalArgumentException(field + " 必须是大于等于 0 的整数");
+        }
+        return node.asLong();
+    }
+
+    private static void applyMicrokernelTeamSettings(
+            com.zl.ai.gladosclaw.harness.HarnessContext context,
+            com.zl.ai.gladosclaw.harness.ArchitectureType type,
+            TeamDefinition team) {
+        if (type != com.zl.ai.gladosclaw.harness.ArchitectureType.MICROKERNEL || team == null) return;
+        if (team.getMicrokernelWorkerPoolSize() > 0) {
+            context.getParameters().put("workerPoolSize", team.getMicrokernelWorkerPoolSize());
+        }
+        if (team.getMicrokernelBudgetTokens() > 0) {
+            context.getParameters().put("budgetTokens", team.getMicrokernelBudgetTokens());
+        }
     }
 
     // ---- 评分 / 选举 ----
 
     private void handleUserRating(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         double teamScore = body.path("teamScore").asDouble(0);
         double captainScore = body.path("captainScore").asDouble(0);
         String feedback = body.path("feedback").asText("");
@@ -812,9 +1106,31 @@ public class TeamHandler {
         WebUtils.sendJson(exchange, 200, resp, corsOrigin);
     }
 
+    /**
+     * 从路径中提取标识符，并强制安全字符集校验（防路径遍历）。
+     *
+     * @param path   HTTP 路径
+     * @param prefix 路由前缀（如 /api/teams）
+     * @return 校验通过的标识符
+     * @throws IllegalArgumentException 标识符含路径分隔符、点、冒号等非法字符时抛出（上层转为 400）
+     */
     private String extractId(String path, String prefix) {
-        String id = path.substring(prefix.length() + 1);
-        return URLDecoder.decode(id, StandardCharsets.UTF_8);
+        if (path == null || prefix == null || path.length() <= prefix.length() + 1) {
+            throw new IllegalArgumentException("无效的请求路径");
+        }
+        String id = URLDecoder.decode(path.substring(prefix.length() + 1), StandardCharsets.UTF_8);
+        if (!WebUtils.isValidIdentifier(id)) {
+            throw new IllegalArgumentException("非法标识符: " + id);
+        }
+        return id;
+    }
+
+    private String extractMemberId(String rawId) {
+        String id = URLDecoder.decode(rawId, StandardCharsets.UTF_8);
+        if (!WebUtils.isValidIdentifier(id)) {
+            throw new IllegalArgumentException("非法智能体标识符: " + id);
+        }
+        return id;
     }
 
     private String getAgentName(String agentId) {

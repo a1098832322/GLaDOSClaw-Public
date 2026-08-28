@@ -29,7 +29,7 @@ GLaDOSConsole.prototype.loadAgents = async function (keepPage) {
             this.showToast('加载智能体列表失败', 'error');
         }
     } catch (error) {
-        console.error('Failed to load agents:', error);
+        GLaDOSLogger.error('Failed to load agents:', error);
         this.showToast('加载失败：' + error.message, 'error');
     }
 };
@@ -191,11 +191,11 @@ GLaDOSConsole.prototype.buildAgentCard = function (agent) {
                 </div>
             </div>
             <div class="agent-card-actions">
-                <button class="btn btn-sm btn-secondary" onclick="app.viewAgentDetail('${agent.id}')">详情</button>
-                <button class="btn btn-sm btn-secondary" onclick="app.openAgentWorkspace('${agent.id}')">📁 产出</button>
-                <button class="btn btn-sm btn-secondary" onclick="app.showAgentFormModal('${agent.id}')">编辑</button>
-                <button class="btn btn-sm btn-secondary" onclick="app.sendAgentMessageModal('${agent.id}')">消息</button>
-                <button class="btn btn-sm btn-danger" onclick="app.deleteAgent('${agent.id}')">删除</button>
+                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('viewAgentDetail', [agent.id])}>详情</button>
+                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('openAgentWorkspace', [agent.id])}>📁 产出</button>
+                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('showAgentFormModal', [agent.id])}>编辑</button>
+                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('sendAgentMessageModal', [agent.id])}>消息</button>
+                <button class="btn btn-sm btn-danger" ${this.actionAttributes('deleteAgent', [agent.id])}>删除</button>
             </div>
         </div>
     `;
@@ -383,7 +383,7 @@ GLaDOSConsole.prototype.saveAgent = async function (formData, agentId) {
             return false;
         }
     } catch (error) {
-        console.error('Failed to save agent:', error);
+        GLaDOSLogger.error('Failed to save agent:', error);
         this.showToast('保存失败：' + error.message, 'error');
         return false;
     }
@@ -412,7 +412,7 @@ GLaDOSConsole.prototype.deleteAgent = async function (agentId) {
                     self.showToast('删除失败', 'error');
                 }
             } catch (error) {
-                console.error('Failed to delete agent:', error);
+                GLaDOSLogger.error('Failed to delete agent:', error);
                 self.showToast('删除失败：' + error.message, 'error');
             }
         }
@@ -476,7 +476,7 @@ GLaDOSConsole.prototype.viewAgentDetail = async function (agentId) {
         // 异步加载评分数据
         this.loadAgentScores(agentId);
     } catch (error) {
-        console.error('Failed to view agent detail:', error);
+        GLaDOSLogger.error('Failed to view agent detail:', error);
         this.showToast('加载失败：' + error.message, 'error');
     }
 };
@@ -565,7 +565,7 @@ GLaDOSConsole.prototype.loadPrivateMessages = async function (agentId, otherId, 
                 var isSelf = m.agentId === agentId;
                 var time = new Date(m.timestamp).toLocaleTimeString('zh-CN');
                 html += '<div style="margin-bottom:8px;padding:8px;border-radius:6px;' +
-                    (isSelf ? 'background:rgba(0,255,65,0.06);margin-left:20px;' : 'background:var(--bg-dark);margin-right:20px;') + '">' +
+                    (isSelf ? 'background:rgba(34,211,238,0.08);margin-left:20px;' : 'background:var(--bg-dark);margin-right:20px;') + '">' +
                     '<div style="font-size:11px;color:var(--text-secondary);margin-bottom:2px;">' +
                     (isSelf ? '我' : self.escapeHtml(m.agentName)) + ' · ' + time + '</div>' +
                     '<div style="font-size:13px;">' + (typeof marked !== 'undefined' ? marked.parse(m.content) : self.escapeHtml(m.content)) + '</div>' +
@@ -648,7 +648,7 @@ GLaDOSConsole.prototype.openAgentWorkspace = async function (agentId) {
 
         this.showModal('📁 ' + self.escapeHtml(agent.name) + ' 的产出', html, null);
     } catch (error) {
-        console.error('Failed to open agent workspace:', error);
+        GLaDOSLogger.error('Failed to open agent workspace:', error);
         this.showToast('加载失败：' + error.message, 'error');
     }
 };
@@ -764,7 +764,7 @@ GLaDOSConsole.prototype.sendAgentMessageModal = async function (agentId) {
                     return false;
                 }
             } catch (error) {
-                console.error('Failed to send message:', error);
+                GLaDOSLogger.error('Failed to send message:', error);
                 self.showToast('发送失败：' + error.message, 'error');
                 return false;
             }

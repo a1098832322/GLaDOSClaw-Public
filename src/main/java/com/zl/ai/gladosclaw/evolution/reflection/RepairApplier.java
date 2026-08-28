@@ -93,6 +93,10 @@ public class RepairApplier {
             logger.warn("Cannot apply proposal: not approved or null");
             return false;
         }
+        if (!isSafeToolName(proposal.getToolName())) {
+            logger.warn("Rejected repair proposal with unsafe tool name: " + proposal.getToolName());
+            return false;
+        }
 
         try {
             switch (proposal.getType()) {
@@ -131,6 +135,7 @@ public class RepairApplier {
      */
     public boolean rollback(RepairProposal proposal) {
         if (proposal == null) return false;
+        if (!isSafeToolName(proposal.getToolName())) return false;
 
         try {
             String toolName = proposal.getToolName();
@@ -277,9 +282,13 @@ public class RepairApplier {
             existing.add(proposal.toMap());
 
             // 原子写入：先写临时文件，再 rename 覆盖目标文件
-            Path tmpFile = repairsRoot.resolve(PROPOSALS_FILE + ".tmp");
-            Files.writeString(tmpFile, mapper.writeValueAsString(existing));
-            Files.move(tmpFile, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Path tmpFile = Files.createTempFile(repairsRoot, ".proposals-", ".tmp");
+            try {
+                Files.writeString(tmpFile, mapper.writeValueAsString(existing));
+                Files.move(tmpFile, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(tmpFile);
+            }
         } catch (IOException e) {
             logger.error("Failed to persist proposal", Map.of("error", e.getMessage()));
         }
@@ -359,6 +368,12 @@ public class RepairApplier {
 
     private Path fewShotFilePath(String toolName) {
         return repairsRoot.resolve(FEW_SHOT_DIR).resolve(toolName + ".md");
+    }
+
+    private boolean isSafeToolName(String toolName) {
+        return toolName != null && !toolName.isBlank()
+                && toolName.matches("[A-Za-z0-9._:-]+")
+                && !".".equals(toolName) && !"..".equals(toolName);
     }
 
     private void ensureDirectories() {

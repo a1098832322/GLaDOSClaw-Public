@@ -67,7 +67,10 @@ public class TeamTask {
     /**
      * 标记任务开始
      */
-    public void markStarted() {
+    public synchronized void markStarted() {
+        if (status != TaskStatus.PENDING) {
+            return;
+        }
         this.status = TaskStatus.RUNNING;
         this.startTime = System.currentTimeMillis();
     }
@@ -75,26 +78,45 @@ public class TeamTask {
     /**
      * 标记任务完成
      */
-    public void markCompleted(String result) {
+    public synchronized boolean markCompleted(String result) {
+        if (status != TaskStatus.PENDING && status != TaskStatus.RUNNING) {
+            return false;
+        }
         this.status = TaskStatus.COMPLETED;
         this.result = result;
         this.endTime = System.currentTimeMillis();
+        return true;
     }
     
     /**
      * 标记任务失败
      */
-    public void markFailed(String error) {
+    public synchronized boolean markFailed(String error) {
+        if (isFinished()) {
+            return false;
+        }
         this.status = TaskStatus.FAILED;
         this.result = error;
         this.endTime = System.currentTimeMillis();
+        return true;
+    }
+
+    /** 标记任务已被主动取消。 */
+    public synchronized boolean markCancelled(String reason) {
+        if (isFinished()) {
+            return false;
+        }
+        this.status = TaskStatus.CANCELLED;
+        this.result = reason;
+        this.endTime = System.currentTimeMillis();
+        return true;
     }
     
     /**
      * 检查任务是否已完成（成功或失败）
      */
     public boolean isFinished() {
-        return status == TaskStatus.COMPLETED || status == TaskStatus.FAILED;
+        return status == TaskStatus.COMPLETED || status == TaskStatus.FAILED || status == TaskStatus.CANCELLED;
     }
     
     /**
@@ -191,7 +213,8 @@ public class TeamTask {
         PENDING,    // 等待执行
         RUNNING,    // 执行中
         COMPLETED,  // 已完成
-        FAILED      // 失败
+        FAILED,     // 失败
+        CANCELLED   // 已取消
     }
     
     @Override

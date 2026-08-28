@@ -1,9 +1,11 @@
 package com.zl.ai.gladosclaw.collaboration;
 
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 import java.nio.file.Paths;
 import java.util.UUID;
@@ -38,6 +40,11 @@ public class ExecutionContext {
 
     /** 模型配置（用于将展示名解析为实际模型名） */
     private final ModelsConfig modelsConfig;
+    private final RoleModelBinding defaultBinding;
+    private final RoleModelResolver roleModelResolver;
+    /** Immutable caller behavior settings inherited by every default role executor. */
+    private final AgentExecutionContext agentExecutionContext;
+    private volatile CancellationToken cancellationToken;
 
     public ExecutionContext(LLMProvider provider, ToolRegistry tools,
                             String workspace, String model, int maxIterations, int maxTokens) {
@@ -47,6 +54,31 @@ public class ExecutionContext {
     public ExecutionContext(LLMProvider provider, ToolRegistry tools,
                             String workspace, String model, int maxIterations, int maxTokens,
                             ModelsConfig modelsConfig) {
+        this(provider, tools, workspace, model, maxIterations, maxTokens, modelsConfig,
+                new RoleModelBinding(provider, provider != null ? provider.getName() : null, model, "caller_context"),
+                null);
+    }
+
+    public ExecutionContext(LLMProvider provider, ToolRegistry tools,
+                            String workspace, String model, int maxIterations, int maxTokens,
+                            ModelsConfig modelsConfig, RoleModelBinding defaultBinding,
+                            RoleModelResolver roleModelResolver) {
+        this(provider, tools, workspace, model, maxIterations, maxTokens, modelsConfig,
+                defaultBinding, roleModelResolver, null);
+    }
+
+    public ExecutionContext(AgentExecutionContext agentExecutionContext, ToolRegistry tools,
+                            String workspace, ModelsConfig modelsConfig, RoleModelBinding defaultBinding,
+                            RoleModelResolver roleModelResolver) {
+        this(agentExecutionContext.provider(), tools, workspace, agentExecutionContext.actualModel(),
+                agentExecutionContext.maxIterations(), agentExecutionContext.maxTokens(), modelsConfig,
+                defaultBinding, roleModelResolver, agentExecutionContext);
+    }
+
+    private ExecutionContext(LLMProvider provider, ToolRegistry tools,
+                             String workspace, String model, int maxIterations, int maxTokens,
+                             ModelsConfig modelsConfig, RoleModelBinding defaultBinding,
+                             RoleModelResolver roleModelResolver, AgentExecutionContext agentExecutionContext) {
         this.provider = provider;
         this.tools = tools;
         this.workspace = workspace;
@@ -54,6 +86,9 @@ public class ExecutionContext {
         this.maxIterations = maxIterations;
         this.maxTokens = maxTokens > 0 ? maxTokens : 16384;
         this.modelsConfig = modelsConfig;
+        this.defaultBinding = defaultBinding;
+        this.roleModelResolver = roleModelResolver != null ? roleModelResolver : this::resolveWithCurrentProvider;
+        this.agentExecutionContext = agentExecutionContext;
         String sessionPath = Paths.get(workspace, "sessions", "collaboration").toString();
         this.sharedSessionManager = new SessionManager(sessionPath);
         this.sessionId = generateShortUUID();
@@ -77,25 +112,50 @@ public class ExecutionContext {
      * @return 新创建的 RoleAgent
      */
     public RoleAgent createAgentExecutor(AgentRole role) {
-        // 解析角色的模型名：将展示名转换为 API 实际模型名
-        String resolvedModel = model;
-        String roleModel = role.getModel();
-        if (roleModel != null && !roleModel.isBlank()) {
-            resolvedModel = resolveModelName(roleModel);
-            // 将解析后的模型名写回 role，确保 RoleAgent 构造函数使用实际模型名
-            role.setModel(resolvedModel);
-        }
+        RoleModelBinding binding = roleModelResolver.resolve(role, defaultBinding);
+        role.setModel(binding.actualModel());
+        role.setModelOverrideSource(binding.source());
+        AgentExecutionContext roleExecutionContext = deriveRoleExecutionContext(binding);
         return new RoleAgent(role,
-                provider,
+                binding.provider(),
                 tools,
                 sharedSessionManager,
-                resolvedModel,
+                binding.actualModel(),
                 maxIterations,
                 sessionId,
                 ++agentSequence,
                 baseSystemPrompt,
                 maxTokens,
-                provider != null ? provider.getName() : null);
+                binding.providerName(), cancellationToken, roleExecutionContext);
+    }
+
+    /**
+     * A nested tool call belongs to the role that issued it.  When a role has a
+     * model override, preserve the caller's behavior settings but replace the
+     * provider/model identity before injecting the context into its executor.
+     */
+    private AgentExecutionContext deriveRoleExecutionContext(RoleModelBinding binding) {
+        if (agentExecutionContext == null) return null;
+        if (agentExecutionContext.provider() == binding.provider()
+                && agentExecutionContext.providerName().equals(binding.providerName())
+                && agentExecutionContext.actualModel().equals(binding.actualModel())) {
+            return agentExecutionContext;
+        }
+        return new AgentExecutionContext(binding.provider(), binding.providerName(), binding.actualModel(),
+                agentExecutionContext.maxIterations(), agentExecutionContext.maxTokens(),
+                agentExecutionContext.modelContextWindow(), agentExecutionContext.thinkingEnabled(),
+                agentExecutionContext.temperature(), agentExecutionContext.maxParallelToolCalls(),
+                agentExecutionContext.tokenUsageStore(), agentExecutionContext.hookDispatcher(),
+                agentExecutionContext.revision(), agentExecutionContext.cancellationToken(),
+                agentExecutionContext.toolInvocationPolicy(), agentExecutionContext.executionId(),
+                agentExecutionContext.parentExecutionId());
+    }
+
+    private RoleModelBinding resolveWithCurrentProvider(AgentRole role, RoleModelBinding fallback) {
+        String roleModel = role.getModel();
+        if (roleModel == null || roleModel.isBlank()) return fallback;
+        return new RoleModelBinding(fallback.provider(), fallback.providerName(), resolveModelName(roleModel),
+                "role_model_definition:" + roleModel);
     }
 
     /**
@@ -156,5 +216,9 @@ public class ExecutionContext {
      */
     public void setBaseSystemPrompt(String baseSystemPrompt) {
         this.baseSystemPrompt = baseSystemPrompt;
+    }
+
+    public void setCancellationToken(CancellationToken cancellationToken) {
+        this.cancellationToken = cancellationToken;
     }
 }

@@ -27,7 +27,7 @@ GLaDOSConsole.prototype.loadCollaborations = async function () {
                 this.showToast('加载协同任务失败', 'error');
             }
         } catch (error) {
-            console.error('Failed to load collaborations:', error);
+            GLaDOSLogger.error('Failed to load collaborations:', error);
             this.showToast('加载失败：' + error.message, 'error');
         }
 };
@@ -57,8 +57,8 @@ GLaDOSConsole.prototype.renderCollabTable = function (records) {
                     <td><span class="badge ${statusClass}">${statusText}</span></td>
                     <td>${record.createdAt ? new Date(record.createdAt).toLocaleString('zh-CN') : '-'}</td>
                     <td>
-                        <button class="btn btn-sm btn-secondary" onclick="app.viewCollabDetail('${record.id}')">查看</button>
-                        <button class="btn btn-sm btn-danger" onclick="app.deleteCollab('${record.id}')">删除</button>
+                        <button class="btn btn-sm btn-secondary" ${this.actionAttributes('viewCollabDetail', [record.id])}>查看</button>
+                        <button class="btn btn-sm btn-danger" ${this.actionAttributes('deleteCollab', [record.id])}>删除</button>
                     </td>
                 </tr>
             `;
@@ -79,7 +79,7 @@ GLaDOSConsole.prototype.viewCollabDetail = async function (collabId) {
                 this.showToast('加载详情失败', 'error');
             }
         } catch (error) {
-            console.error('Failed to load collaboration detail:', error);
+            GLaDOSLogger.error('Failed to load collaboration detail:', error);
             this.showToast('加载失败：' + error.message, 'error');
         }
 };
@@ -129,13 +129,13 @@ GLaDOSConsole.prototype.showCollabDetailModal = function (detail) {
      * 删除协同任务
      */
 GLaDOSConsole.prototype.deleteCollab = async function (collabId) {
-        if (!confirm('确定要删除这个协同任务吗？')) {
+        if (!await this.customConfirm('确定要删除这个协同任务吗？', '删除协同任务', '删除', '取消')) {
             return;
         }
         
         try {
             const response = await this.authFetch(`/api/collaboration/${encodeURIComponent(collabId)}`, {
-                method: 'POST'
+                method: 'DELETE'
             });
             
             if (response.ok) {
@@ -145,7 +145,7 @@ GLaDOSConsole.prototype.deleteCollab = async function (collabId) {
                 this.showToast('删除失败', 'error');
             }
         } catch (error) {
-            console.error('Failed to delete collaboration:', error);
+            GLaDOSLogger.error('Failed to delete collaboration:', error);
             this.showToast('删除失败：' + error.message, 'error');
         }
 };
@@ -207,4 +207,3 @@ GLaDOSConsole.prototype._updateCollabProgress = function () {
             }
         }
 };
-

@@ -8,6 +8,11 @@ import java.util.Map;
  */
 public interface LLMProvider {
 
+    /** Optional capability implemented by providers that can cancel an active request. */
+    interface Cancellable {
+        boolean cancel(String runId);
+    }
+
     /**
      * 流式输出回调接口（基础版本，仅支持文本内容）
      */

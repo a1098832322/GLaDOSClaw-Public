@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.providers;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * LLM 消息表示，支持多模态内容（文本+图片）
@@ -20,26 +21,47 @@ public class Message {
 
     /**
      * Token 消耗统计（内嵌于 Message，随会话持久化）。
+     *
+     * <p>语义说明：本统计始终对应<b>单次 LLM 调用</b>（即单次请求的 usage），
+     * 不是"本轮累计"。累计值由前端按 TOKEN_USAGE SSE 事件自行累加。</p>
+     *
+     * <p>{@link #contextSource} 用于标记数据来源，取值见
+     * {@link #SOURCE_PROVIDER_ACTUAL} / {@link #SOURCE_ESTIMATED} / {@link #SOURCE_UNKNOWN}。
+     * 旧会话反序列化后该字段可能为 null，输出层应视为 {@link #SOURCE_UNKNOWN}。</p>
      */
     public static class TokenUsage {
+        /** Provider 响应返回的 usage，优先级最高 */
+        public static final String SOURCE_PROVIDER_ACTUAL = "provider_actual";
+        /** 本地估算值，展示时必须标注"约/本地估算" */
+        public static final String SOURCE_ESTIMATED = "estimated";
+        /** 无法确认来源，UI 不得伪装成准确统计 */
+        public static final String SOURCE_UNKNOWN = "unknown";
+
         private int promptTokens;
         private int completionTokens;
         private int totalTokens;
         private int modelContextWindow;
+        private String contextSource;
+        private String contextWindowSource;
 
         public TokenUsage() {}
 
         public TokenUsage(int promptTokens, int completionTokens, int totalTokens) {
-            this.promptTokens = promptTokens;
-            this.completionTokens = completionTokens;
-            this.totalTokens = totalTokens;
+            this(promptTokens, completionTokens, totalTokens, 0, SOURCE_PROVIDER_ACTUAL);
         }
 
         public TokenUsage(int promptTokens, int completionTokens, int totalTokens, int modelContextWindow) {
+            this(promptTokens, completionTokens, totalTokens, modelContextWindow, SOURCE_PROVIDER_ACTUAL);
+        }
+
+        public TokenUsage(int promptTokens, int completionTokens, int totalTokens, int modelContextWindow,
+                          String contextSource) {
             this.promptTokens = promptTokens;
             this.completionTokens = completionTokens;
             this.totalTokens = totalTokens;
             this.modelContextWindow = modelContextWindow;
+            this.contextSource = contextSource != null ? contextSource : SOURCE_UNKNOWN;
+            this.contextWindowSource = "fallback";
         }
 
         public int getPromptTokens() { return promptTokens; }
@@ -50,6 +72,10 @@ public class Message {
         public void setTotalTokens(int totalTokens) { this.totalTokens = totalTokens; }
         public int getModelContextWindow() { return modelContextWindow; }
         public void setModelContextWindow(int modelContextWindow) { this.modelContextWindow = modelContextWindow; }
+        public String getContextSource() { return contextSource; }
+        public void setContextSource(String contextSource) { this.contextSource = contextSource; }
+        public String getContextWindowSource() { return contextWindowSource; }
+        public void setContextWindowSource(String contextWindowSource) { this.contextWindowSource = contextWindowSource; }
     }
     
     public Message() {
@@ -147,6 +173,24 @@ public class Message {
     
     public static Message assistant(String content) {
         return new Message("assistant", content);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof Message message)) return false;
+        return createdAt == message.createdAt
+                && Objects.equals(role, message.role)
+                && Objects.equals(content, message.content)
+                && Objects.equals(images, message.images)
+                && Objects.equals(toolCalls, message.toolCalls)
+                && Objects.equals(toolCallId, message.toolCallId)
+                && Objects.equals(thinkingContent, message.thinkingContent);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(role, content, createdAt, images, toolCalls, toolCallId, thinkingContent);
     }
     
     public static Message tool(String toolCallId, String content) {

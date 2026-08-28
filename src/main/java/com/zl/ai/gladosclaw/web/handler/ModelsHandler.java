@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.web.handler;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
+import com.zl.ai.gladosclaw.agent.AgentRuntime;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.config.ProvidersConfig;
@@ -23,14 +24,18 @@ public class ModelsHandler {
     private final Config config;
     private final SecurityMiddleware security;
     private final ProvidersHandler providersHandler;
+    /** Agent 运行时（可选，用于模型更新后热重载，使 supportsThinking 等能力开关无需重启生效） */
+    private final AgentRuntime agentRuntime;
 
     /**
      * 构造 ModelsHandler，注入全局配置、安全中间件及 ProvidersHandler（用于校验 Provider 是否已授权）。
      */
-    public ModelsHandler(Config config, SecurityMiddleware security, ProvidersHandler providersHandler) {
+    public ModelsHandler(Config config, SecurityMiddleware security, ProvidersHandler providersHandler,
+                         AgentRuntime agentRuntime) {
         this.config = config;
         this.security = security;
         this.providersHandler = providersHandler;
+        this.agentRuntime = agentRuntime;
     }
 
     /**
@@ -67,7 +72,7 @@ public class ModelsHandler {
                 
                 if (WebUtils.HTTP_METHOD_DELETE.equals(method)) {
                     handleDeleteModel(exchange, modelName, corsOrigin);
-                } else if (WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) {
+                } else if (WebUtils.HTTP_METHOD_PUT.equals(method)) {
                     handleUpdateModel(exchange, modelName, corsOrigin);
                 } else {
                     WebUtils.sendJson(exchange, 405, WebUtils.errorJson("Method not allowed"), corsOrigin);
@@ -77,7 +82,7 @@ public class ModelsHandler {
             }
         } catch (Exception e) {
             logger.error("Models API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -109,6 +114,8 @@ public class ModelsHandler {
             modelNode.put("authorized", authorized);
             modelNode.put("supportsThinking", def.isSupportsThinking());
             modelNode.put("supportsVision", def.isSupportsVision());
+            modelNode.put("maxConcurrency", def.getMaxConcurrency());
+            modelNode.put("rpmLimit", def.getRpmLimit());
             models.add(modelNode);
         }
         WebUtils.sendJson(exchange, 200, models, corsOrigin);
@@ -157,6 +164,15 @@ public class ModelsHandler {
         }
 
         Integer maxContextSize = json.has("maxContextSize") ? json.get("maxContextSize").asInt() : null;
+        int maxConcurrency;
+        int rpmLimit;
+        try {
+            maxConcurrency = parseNonNegativeInt(json.get("maxConcurrency"), "maxConcurrency");
+            rpmLimit = parseNonNegativeInt(json.get("rpmLimit"), "rpmLimit");
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
         String description = json.has("description") ? json.get("description").asText() : "";
         boolean supportsThinking = json.has("supportsThinking") && json.get("supportsThinking").asBoolean();
 
@@ -165,6 +181,8 @@ public class ModelsHandler {
         newDef.setDescription(description);
         newDef.setSupportsThinking(supportsThinking);
         newDef.setSupportsVision(json.has("supportsVision") && json.get("supportsVision").asBoolean());
+        newDef.setMaxConcurrency(maxConcurrency);
+        newDef.setRpmLimit(rpmLimit);
 
         modelsConfig.getDefinitions().put(name, newDef);
         WebUtils.saveConfig(config, logger);
@@ -218,10 +236,29 @@ public class ModelsHandler {
 
         if (json.has("supportsThinking")) {
             existingDef.setSupportsThinking(json.get("supportsThinking").asBoolean());
-            if (json.has("supportsVision")) existingDef.setSupportsVision(json.get("supportsVision").asBoolean());
+        }
+        if (json.has("supportsVision")) {
+            existingDef.setSupportsVision(json.get("supportsVision").asBoolean());
+        }
+
+        try {
+            if (json.has("maxConcurrency")) {
+                existingDef.setMaxConcurrency(parseNonNegativeInt(json.get("maxConcurrency"), "maxConcurrency"));
+            }
+            if (json.has("rpmLimit")) {
+                existingDef.setRpmLimit(parseNonNegativeInt(json.get("rpmLimit"), "rpmLimit"));
+            }
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
         }
 
         WebUtils.saveConfig(config, logger);
+        // 配置保存后立即热重载：supportsThinking 等能力开关烘焙进 ReActExecutor.thinkingEnabled，
+        // 不 reload 则运行中的 executor 不会感知，导致开关调整不生效（需重启）。
+        if (agentRuntime != null) {
+            agentRuntime.reloadModel();
+        }
         logger.info("Model updated", Map.of("name", modelName));
         WebUtils.sendJson(exchange, 200,
                 WebUtils.successJson("模型 '" + modelName + "' 已更新"), corsOrigin);
@@ -264,4 +301,13 @@ public class ModelsHandler {
         }
         return json.get(fieldName).asText();
     }
+
+    private static int parseNonNegativeInt(com.fasterxml.jackson.databind.JsonNode node, String field) {
+        if (node == null || node.isNull()) return 0;
+        if (!node.isIntegralNumber() || node.asLong() < 0 || node.asLong() > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(field + " must be a non-negative integer");
+        }
+        return node.asInt();
+    }
+
 }

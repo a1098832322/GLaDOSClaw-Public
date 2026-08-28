@@ -5,6 +5,8 @@ import com.zl.ai.gladosclaw.harness.HarnessContext;
 import com.zl.ai.gladosclaw.harness.HarnessResult;
 import com.zl.ai.gladosclaw.harness.HarnessService;
 import com.zl.ai.gladosclaw.harness.select.ArchitectureRecommendation;
+import com.zl.ai.gladosclaw.multiagent.TeamDefinition;
+import com.zl.ai.gladosclaw.multiagent.TeamRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,9 +20,15 @@ import java.util.Map;
 public class HarnessTool implements Tool {
 
     private final HarnessService harnessService;
+    private final TeamRegistry teamRegistry;
 
     public HarnessTool(HarnessService harnessService) {
+        this(harnessService, null);
+    }
+
+    public HarnessTool(HarnessService harnessService, TeamRegistry teamRegistry) {
         this.harnessService = harnessService;
+        this.teamRegistry = teamRegistry;
     }
 
     @Override
@@ -78,18 +86,35 @@ public class HarnessTool implements Tool {
         String teamId = args.containsKey("teamId") && args.get("teamId") != null
                 ? args.get("teamId").toString().trim() : null;
 
+        TeamDefinition team = teamId != null && teamRegistry != null ? teamRegistry.get(teamId) : null;
+        String effectiveArchitecture = architecture;
+        if (team != null && !"FOLLOW_SYSTEM".equalsIgnoreCase(team.getHarnessMode())) {
+            effectiveArchitecture = team.getHarnessMode();
+        }
+
         HarnessContext ctx = new HarnessContext(task);
-        if (architecture != null && !architecture.isBlank()) {
-            ctx.getParameters().put("type", architecture.toUpperCase());
+        if (effectiveArchitecture != null && !effectiveArchitecture.isBlank()) {
+            ctx.getParameters().put("type", effectiveArchitecture.toUpperCase());
         }
         if (teamId != null && !teamId.isBlank()) {
             ctx.getParameters().put("teamId", teamId);
+            // Also carry the team into asynchronous/synchronous harness execution;
+            // parameters alone are not visible to the concurrency context.
+            ctx.getMetadata().put("teamId", teamId);
+        }
+        if (team != null && "MICROKERNEL".equalsIgnoreCase(effectiveArchitecture)) {
+            if (team.getMicrokernelWorkerPoolSize() > 0) {
+                ctx.getParameters().put("workerPoolSize", team.getMicrokernelWorkerPoolSize());
+            }
+            if (team.getMicrokernelBudgetTokens() > 0) {
+                ctx.getParameters().put("budgetTokens", team.getMicrokernelBudgetTokens());
+            }
         }
 
         // select 动作：只返回推荐
         if ("select".equals(action)) {
-            ArchitectureRecommendation rec = architecture != null && !architecture.isBlank()
-                    ? new ArchitectureRecommendation(ArchitectureType.valueOf(architecture.toUpperCase()), 1.0, "显式指定")
+            ArchitectureRecommendation rec = effectiveArchitecture != null && !effectiveArchitecture.isBlank()
+                    ? new ArchitectureRecommendation(ArchitectureType.valueOf(effectiveArchitecture.toUpperCase()), 1.0, "团队或显式指定")
                     : harnessService.select(task);
             return "推荐架构：" + rec.getType().name() + "，置信度 " + String.format("%.2f", rec.getConfidence())
                     + "。原因：" + rec.getReason();

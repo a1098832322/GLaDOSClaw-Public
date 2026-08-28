@@ -72,15 +72,15 @@ GLaDOSConsole.prototype.loadMcpServers = async function () {
                         </div>
                         <div id="mcpTools-${this.escapeHtml(s.name)}" class="mcp-tools-section" style="display:none"></div>
                         <div class="card-footer">
-                            <button class="btn btn-text" onclick="app.testMcpServer('${this.escapeHtml(s.name)}')">🔌 测试</button>
-                            <button class="btn btn-text" onclick="app.showEditMcpServerModal('${this.escapeHtml(s.name)}')">编辑</button>
-                            <button class="btn btn-text btn-danger" onclick="app.deleteMcpServer('${this.escapeHtml(s.name)}')">删除</button>
+                            <button class="btn btn-text" ${this.actionAttributes('testMcpServer', [s.name])}>🔌 测试</button>
+                            <button class="btn btn-text" ${this.actionAttributes('showEditMcpServerModal', [s.name])}>编辑</button>
+                            <button class="btn btn-text btn-danger" ${this.actionAttributes('deleteMcpServer', [s.name])}>删除</button>
                         </div>
                     </div>
                 `;
             }).join('');
         } catch (error) {
-            console.error('Failed to load MCP servers:', error);
+            GLaDOSLogger.error('Failed to load MCP servers:', error);
         }
 };
 
@@ -92,7 +92,7 @@ GLaDOSConsole.prototype.toggleMcpEnabled = async function (enabled) {
                 body: JSON.stringify({ enabled })
             });
         } catch (error) {
-            console.error('Failed to toggle MCP:', error);
+            GLaDOSLogger.error('Failed to toggle MCP:', error);
             // 回滚 toggle 状态
             document.getElementById('mcpEnabledToggle').checked = !enabled;
         }
@@ -285,7 +285,7 @@ GLaDOSConsole.prototype.showEditMcpServerModal = async function (serverName) {
 
                 try {
                     const updateResponse = await this.authFetch(`/api/mcp/${encodeURIComponent(serverName)}`, {
-                        method: 'POST',
+                        method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
                     });
@@ -301,7 +301,7 @@ GLaDOSConsole.prototype.showEditMcpServerModal = async function (serverName) {
                 }
             });
         } catch (error) {
-            console.error('Failed to load server for editing:', error);
+            GLaDOSLogger.error('Failed to load server for editing:', error);
         }
 };
 
@@ -376,7 +376,7 @@ GLaDOSConsole.prototype.testMcpServer = async function (serverName) {
                     <div class="mcp-tools-header">
                         <span class="mcp-status-icon">✅</span>
                         <strong>已连接</strong> — ${tools.length} 个可用工具
-                        <button class="btn btn-text btn-sm" onclick="document.getElementById('mcpTools-${this.escapeHtml(serverName)}').style.display='none'" style="float:right">✕</button>
+                        <button class="btn btn-text btn-sm" onclick="document.getElementById('mcpTools-${this.escapeHtml(this.escapeJsString(serverName))}').style.display='none'" style="float:right">✕</button>
                     </div>
                     ${serverInfoHtml}
                     <div class="mcp-tools-list">${toolsHtml}</div>
@@ -393,11 +393,11 @@ GLaDOSConsole.prototype.testMcpServer = async function (serverName) {
 };
 
 GLaDOSConsole.prototype.deleteMcpServer = async function (serverName) {
-        if (!confirm(`确定要删除 MCP 服务器 "${serverName}" 吗？`)) return;
+        if (!await this.customConfirm(`确定要删除 MCP 服务器 "${serverName}" 吗？`, '删除 MCP 服务器', '删除', '取消')) return;
 
         try {
             const response = await this.authFetch(`/api/mcp/${encodeURIComponent(serverName)}`, {
-                method: 'POST'
+                method: 'DELETE'
             });
 
             if (!response.ok) {
@@ -410,4 +410,3 @@ GLaDOSConsole.prototype.deleteMcpServer = async function (serverName) {
             this.showToast('删除服务器失败：' + error.message, 'error');
         }
 };
-

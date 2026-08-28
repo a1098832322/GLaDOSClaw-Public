@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.AttachmentPolicy;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
@@ -15,13 +16,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * 处理文件上传 API（/api/upload）。
  * 
  * 支持上传图片和文档文件，存储到 workspace/uploads 目录下。
- * 支持的格式：图片（jpg, png, gif, webp, svg）、文档（txt, json, docx, xlsx, pdf）
+ * 支持的格式：图片（jpg, jpeg, png, gif, webp）、文档（txt, json, pdf, doc/docx,
+ * xls/xlsx, ppt/pptx）。
  * 请求格式（JSON）：
  * {
  *   "images": [
@@ -29,9 +30,10 @@ import java.util.UUID;
  *   ]
  * }
  * 
- * 响应格式：
+ * 响应格式（files 保持兼容，attachments 提供原始文件名与存储路径）：
  * {
  *   "files": ["uploads/xxx.jpg", "uploads/yyy.pdf"]
+ *   "attachments": [{"path":"uploads/xxx.jpg", "name":"原始文件名.jpg", "type":"image/jpeg"}]
  * }
  */
 public class UploadHandler {
@@ -40,15 +42,6 @@ public class UploadHandler {
     
     /** 上传文件存储子目录名 */
     private static final String UPLOADS_DIR = "uploads";
-    
-    /** 允许的 MIME 类型前缀 */
-    private static final String[] ALLOWED_MIME_PREFIXES = {
-        "image/",
-        "text/",
-        "application/pdf",
-        "application/json",
-        "application/vnd.openxmlformats-officedocument"
-    };
     
     /** 单个文件最大大小（10MB） */
     private static final int MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -81,7 +74,7 @@ public class UploadHandler {
             }
         } catch (Exception e) {
             logger.error("Upload API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -93,12 +86,26 @@ public class UploadHandler {
      */
     private void handleUpload(HttpExchange exchange) throws IOException {
         String corsOrigin = config.getGateway().getCorsOrigin();
-        String body = WebUtils.readRequestBody(exchange);
+        String body;
+        try {
+            // P1-WEB-02：请求体总量上限 100MB（Content-Length 预检 + 累计读取兜底）
+            body = WebUtils.readRequestBody(exchange, WebUtils.MAX_UPLOAD_BODY_SIZE);
+        } catch (WebUtils.RequestBodyTooLargeException e) {
+            WebUtils.sendPayloadTooLarge(exchange, corsOrigin);
+            return;
+        }
         JsonNode json = WebUtils.MAPPER.readTree(body);
-        
+
         JsonNode imagesNode = json.path("images");
         if (!imagesNode.isArray() || imagesNode.isEmpty()) {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("No images provided"), corsOrigin);
+            return;
+        }
+        // P1-WEB-02：文件数量上限
+        if (imagesNode.size() > WebUtils.MAX_UPLOAD_FILES) {
+            WebUtils.sendJson(exchange, 400,
+                    WebUtils.errorJson("文件数量超过上限 (" + WebUtils.MAX_UPLOAD_FILES + " 个)"),
+                    corsOrigin);
             return;
         }
 
@@ -108,6 +115,7 @@ public class UploadHandler {
         Files.createDirectories(uploadsPath);
 
         ArrayNode filesArray = WebUtils.MAPPER.createArrayNode();
+        ArrayNode attachmentsArray = WebUtils.MAPPER.createArrayNode();
         
         for (JsonNode imageNode : imagesNode) {
             String data = imageNode.path("data").asText();
@@ -120,6 +128,10 @@ public class UploadHandler {
             try {
                 String savedPath = saveFile(uploadsPath, data, name);
                 filesArray.add(savedPath);
+                ObjectNode attachment = attachmentsArray.addObject();
+                attachment.put("path", savedPath);
+                attachment.put("name", name.isBlank() ? savedPath.substring(savedPath.lastIndexOf('/') + 1) : name);
+                attachment.put("type", imageNode.path("type").asText(mimeTypeFromDataUri(data)));
             } catch (Exception e) {
                 logger.warn("Failed to save file", Map.of("error", e.getMessage()));
             }
@@ -127,7 +139,14 @@ public class UploadHandler {
 
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.set("files", filesArray);
+        response.set("attachments", attachmentsArray);
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
+    }
+
+    private String mimeTypeFromDataUri(String dataUri) {
+        int comma = dataUri == null ? -1 : dataUri.indexOf(',');
+        if (dataUri == null || !dataUri.startsWith("data:") || comma <= 5) return "";
+        return dataUri.substring(5, comma).split(";", 2)[0];
     }
 
     /**
@@ -153,15 +172,28 @@ public class UploadHandler {
         String base64Data = dataUri.substring(commaIndex + 1);
 
         // 解析 MIME 类型
-        String mimeType = header.split(";")[0];
+        String mimeType = header.split(";", 2)[0].trim().toLowerCase();
+        // 部分浏览器对旧 Office 格式或 PPTX 不提供 MIME 类型；此时使用原始扩展名
+        // 推断，但仍必须命中统一白名单。
+        if ((mimeType.isEmpty() || "application/octet-stream".equals(mimeType))
+                && AttachmentPolicy.isAllowedExtension(originalName)) {
+            String inferred = AttachmentPolicy.extension(originalName);
+            mimeType = mimeTypeForExtension(inferred);
+        }
         if (!isAllowedMimeType(mimeType)) {
             throw new IllegalArgumentException("File type not allowed: " + mimeType);
         }
 
+        // P1-WEB-02：解码前用 Base64 长度估算单文件大小，超限立即拒绝（避免无谓解码）
+        long estimatedBytes = base64Data.length() * 3L / 4;
+        if (estimatedBytes > MAX_FILE_SIZE) {
+            throw new IllegalArgumentException("File too large (max 10MB)");
+        }
+
         // 解码 Base64
         byte[] fileBytes = Base64.getDecoder().decode(base64Data);
-        
-        // 检查文件大小
+
+        // 解码后再次校验实际大小
         if (fileBytes.length > MAX_FILE_SIZE) {
             throw new IllegalArgumentException("File too large (max 10MB)");
         }
@@ -191,14 +223,20 @@ public class UploadHandler {
 
     /**
      * 检查 MIME 类型是否在允许列表中。
+     * SVG 被明确禁止（P1-WEB-04：同源存储型 XSS 风险）。
      */
     private boolean isAllowedMimeType(String mimeType) {
-        for (String prefix : ALLOWED_MIME_PREFIXES) {
-            if (mimeType.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return AttachmentPolicy.isAllowedMimeType(mimeType);
+    }
+
+    /**
+     * 判断扩展名是否属于危险/可执行类型，禁止作为上传文件的扩展名。
+     */
+    private boolean isDangerousExtension(String ext) {
+        return ext.equals(".svg") || ext.equals(".html") || ext.equals(".htm")
+                || ext.equals(".js") || ext.equals(".css") || ext.equals(".xml")
+                || ext.equals(".exe") || ext.equals(".bat") || ext.equals(".cmd")
+                || ext.equals(".sh") || ext.equals(".ps1") || ext.equals(".jar");
     }
 
     /**
@@ -206,30 +244,40 @@ public class UploadHandler {
      */
     private String getExtensionFromMime(String mimeType, String originalName) {
         // 首先尝试从 MIME 类型获取
-        String ext = switch (mimeType) {
-            case "image/png" -> ".png";
-            case "image/gif" -> ".gif";
-            case "image/webp" -> ".webp";
-            case "image/svg+xml" -> ".svg";
-            case "image/jpeg", "image/jpg" -> ".jpg";
-            case "text/plain" -> ".txt";
-            case "application/json" -> ".json";
-            case "application/pdf" -> ".pdf";
-            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> ".docx";
-            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> ".xlsx";
-            default -> null;
-        };
-        
-        // 如果 MIME 类型无法确定扩展名，则从原始文件名中提取
+        String ext = AttachmentPolicy.extensionForMime(mimeType);
+
+        // 如果 MIME 类型无法确定扩展名，则从原始文件名中提取（禁止 .svg/.html 等可执行扩展名）
         if (ext == null && originalName != null && !originalName.isEmpty()) {
             int dotIndex = originalName.lastIndexOf('.');
             if (dotIndex > 0 && dotIndex < originalName.length() - 1) {
                 ext = originalName.substring(dotIndex).toLowerCase();
+                if (isDangerousExtension(ext) || !AttachmentPolicy.isAllowedExtension(ext)) {
+                    ext = ".bin";
+                }
             }
         }
-        
+
         // 默认使用 .bin
         return ext != null ? ext : ".bin";
+    }
+
+    private String mimeTypeForExtension(String extension) {
+        return switch (extension) {
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "txt" -> "text/plain";
+            case "json" -> "application/json";
+            case "pdf" -> "application/pdf";
+            case "doc" -> "application/msword";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls" -> "application/vnd.ms-excel";
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt" -> "application/vnd.ms-powerpoint";
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            default -> "";
+        };
     }
 
     /**

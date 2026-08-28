@@ -46,12 +46,12 @@ public class SharedContext {
     private long tokenBudget;
 
     /** 累计消耗的 token 数量（输入 + 输出） */
-    private volatile long totalTokensUsed;
+    private final java.util.concurrent.atomic.AtomicLong totalTokensUsed = new java.util.concurrent.atomic.AtomicLong();
     
     public SharedContext() {
         this.history = new CopyOnWriteArrayList<>();
         this.metadata = new ConcurrentHashMap<>();
-        this.totalTokensUsed = 0;
+        this.totalTokensUsed.set(0);
         this.tokenBudget = 0;
         this.currentRound = 0;
         this.startTime = System.currentTimeMillis();
@@ -227,7 +227,7 @@ public class SharedContext {
      * 获取累计消耗的 token 数量
      */
     public long getTotalTokensUsed() {
-        return totalTokensUsed;
+        return totalTokensUsed.get();
     }
 
     /**
@@ -245,7 +245,41 @@ public class SharedContext {
      * @return 如果设置了预算且已超出则返回 true
      */
     public boolean isTokenBudgetExceeded() {
-        return tokenBudget > 0 && totalTokensUsed >= tokenBudget;
+        return tokenBudget > 0 && totalTokensUsed.get() >= tokenBudget;
+    }
+
+    /**
+     * Atomically reserve usage before an agent call.  A zero budget means
+     * unbounded usage.  Reservations make parallel roles observe one budget.
+     */
+    public boolean tryReserveTokens(long tokens) {
+        if (tokens <= 0 || tokenBudget <= 0) {
+            return true;
+        }
+        while (true) {
+            long used = totalTokensUsed.get();
+            if (used > tokenBudget - tokens) {
+                return false;
+            }
+            if (totalTokensUsed.compareAndSet(used, used + tokens)) {
+                return true;
+            }
+        }
+    }
+
+    /** Records actual usage for calls that were not pre-reserved. */
+    public void recordTokenUsage(long tokens) {
+        if (tokens > 0) {
+            totalTokensUsed.addAndGet(tokens);
+        }
+    }
+
+    /** Replace a pre-call reservation with the provider's actual usage. */
+    public void settleTokenReservation(long reserved, long actual) {
+        if (reserved <= 0) return;
+        long normalized = Math.max(0, actual);
+        totalTokensUsed.addAndGet(normalized - reserved);
+        if (totalTokensUsed.get() < 0) totalTokensUsed.set(0);
     }
 
     // -------------------------------------------------------------------------

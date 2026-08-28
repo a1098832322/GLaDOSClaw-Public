@@ -4,7 +4,11 @@ import com.zl.ai.gladosclaw.bus.InboundMessage;
 import com.zl.ai.gladosclaw.bus.MessageBus;
 import com.zl.ai.gladosclaw.channels.ChannelManager;
 import com.zl.ai.gladosclaw.collaboration.AgentOrchestrator;
+import com.zl.ai.gladosclaw.collaboration.AgentRole;
+import com.zl.ai.gladosclaw.collaboration.RoleModelBinding;
 import com.zl.ai.gladosclaw.config.Config;
+import com.zl.ai.gladosclaw.config.ModelsConfig;
+import com.zl.ai.gladosclaw.config.ProvidersConfig;
 import com.zl.ai.gladosclaw.evolution.*;
 import com.zl.ai.gladosclaw.evolution.reflection.*;
 import com.zl.ai.gladosclaw.hooks.*;
@@ -13,8 +17,10 @@ import com.zl.ai.gladosclaw.mcp.MCPManager;
 import com.zl.ai.gladosclaw.memory.MemoryEvolver;
 import com.zl.ai.gladosclaw.plugin.PluginManager;
 import com.zl.ai.gladosclaw.security.SecurityGuard;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.memory.MemoryStore;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.providers.HTTPProvider;
 import com.zl.ai.gladosclaw.providers.Message;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.skills.SkillsLoader;
@@ -52,6 +58,8 @@ public class AgentRuntime {
     private final Config config;
     private final ProviderManager providerManager;
     private final MessageRouter messageRouter;
+    private final SessionExecutionScheduler sessionScheduler = new SessionExecutionScheduler();
+    private final ActiveExecutionRegistry activeExecutions = new ActiveExecutionRegistry();
 
     /* ---------- 可热更新组件（volatile 保证线程可见性） ---------- */
     private volatile MCPManager mcpManager;
@@ -77,6 +85,7 @@ public class AgentRuntime {
 
     /** 安全守卫（可热更新 restrictToWorkspace 和 blacklist 配置） */
     private volatile SecurityGuard securityGuard;
+    private final SecurityApprovalService securityApprovalService = new SecurityApprovalService();
 
     /** 命令执行工具（可热更新超时配置） */
     private volatile com.zl.ai.gladosclaw.tools.ExecTool execTool;
@@ -99,6 +108,7 @@ public class AgentRuntime {
         this.bus = bus;
         this.config = config;
         this.workspace = config.getWorkspacePath();
+        new com.zl.ai.gladosclaw.multiagent.TeamConcurrencyManager(null, config.getModels());
 
         ensureDirectoryExists(workspace);
 
@@ -106,6 +116,7 @@ public class AgentRuntime {
         this.sessions = new SessionManager(Paths.get(workspace, "sessions").toString());
         this.contextBuilder = new ContextBuilder(workspace);
         this.contextBuilder.setTools(this.tools);
+        this.contextBuilder.setPythonExecutablePath(config.getAgent().getPythonExecutablePath());
 
         // 初始化 Hook 调度器：从默认路径加载，必须在 providerManager.setProvider 之前，
         // 以便 ReActExecutor 首次构造时就能拿到 dispatcher。
@@ -115,10 +126,13 @@ public class AgentRuntime {
 
         // 初始化插件管理器（OpenClaw 兼容）
         this.pluginManager = new PluginManager(workspace, tools, hookDispatcher);
+        this.pluginManager.setNodeExecutablePath(config.getAgent().getNodeExecutablePath());
 
         this.providerManager = new ProviderManager(config, contextBuilder, tools, sessions, workspace);
         this.providerManager.setHookDispatcher(this.hookDispatcher);
-        this.messageRouter = new MessageRouter(providerManager, bus, sessions, contextBuilder, config);
+        this.providerManager.setSecurityApprovalService(this.securityApprovalService);
+        this.messageRouter = new MessageRouter(providerManager, bus, sessions, contextBuilder, config,
+                activeExecutions);
         this.messageRouter.setHookDispatcher(this.hookDispatcher);
 
         if (provider != null) {
@@ -168,7 +182,12 @@ public class AgentRuntime {
      * @return true 表示重载成功，false 表示 provider 未配置或无效
      */
     public boolean reloadModel() {
-        return providerManager.reloadModel();
+        boolean ok = providerManager.reloadModel();
+        // 同步识图模型到团队/多智能体：识图模型配置变更后无需重启即可生效
+        if (multiAgentService != null) {
+            multiAgentService.setVisionModel(config.getAgent().getVisionModel());
+        }
+        return ok;
     }
 
     public boolean isProviderConfigured() {
@@ -177,6 +196,66 @@ public class AgentRuntime {
 
     public LLMProvider getProvider() {
         return providerManager.getProvider();
+    }
+
+    /** Captures one atomic provider/model binding for a complete execution. */
+    public AgentExecutionContext captureExecutionContext() {
+        return providerManager.captureExecutionContext();
+    }
+
+    /** Creates a collaboration orchestrator bound to an already captured context. */
+    public AgentOrchestrator createOrchestrator(AgentExecutionContext context) {
+        AgentOrchestrator orchestrator = new AgentOrchestrator(context, tools, workspace, config.getModels(),
+                new RoleModelBinding(context.provider(), context.providerName(), context.actualModel(), "caller_context"),
+                this::resolveRoleModelBinding);
+        orchestrator.setCallerSessionManager(sessions);
+        FeedbackManager feedbackManager = getFeedbackManager();
+        if (feedbackManager != null) orchestrator.setFeedbackManager(feedbackManager);
+        return orchestrator;
+    }
+
+    private RoleModelBinding resolveRoleModelBinding(AgentRole role, RoleModelBinding fallback) {
+        String requestedModel = role.getModel();
+        if (requestedModel == null || requestedModel.isBlank()) {
+            return fallback;
+        }
+
+        Map.Entry<String, ModelsConfig.ModelDefinition> definition = findModelDefinition(requestedModel);
+        if (definition == null || definition.getValue().getProvider() == null || definition.getValue().getProvider().isBlank()
+                || definition.getValue().getModel() == null || definition.getValue().getModel().isBlank()) {
+            throw new IllegalArgumentException("Role model override must reference a valid configured model: " + requestedModel);
+        }
+
+        String providerName = definition.getValue().getProvider();
+        String actualModel = definition.getValue().getModel();
+        ProvidersConfig.ProviderConfig providerConfig = config.getProviders().getByName(providerName);
+        if (providerConfig == null || !(providerConfig.isValid() || providerConfig.isValidForLocal())) {
+            throw new IllegalStateException("Role model provider is unavailable: " + providerName);
+        }
+
+        LLMProvider provider = fallback.providerName().equals(providerName) && fallback.actualModel().equals(actualModel)
+                ? fallback.provider()
+                : new HTTPProvider(providerConfig.getApiKey(),
+                        providerConfig.getApiBaseOrDefault(ProvidersConfig.getDefaultApiBase(providerName)),
+                        providerName, config.getAgent().getReadTimeoutSeconds());
+        return new RoleModelBinding(provider, providerName, actualModel,
+                "role_model_definition:" + definition.getKey());
+    }
+
+    private Map.Entry<String, ModelsConfig.ModelDefinition> findModelDefinition(String requestedModel) {
+        Map<String, ModelsConfig.ModelDefinition> definitions = config.getModels().getDefinitions();
+        ModelsConfig.ModelDefinition direct = definitions.get(requestedModel);
+        if (direct != null) return Map.entry(requestedModel, direct);
+        String underscore = requestedModel.replace('-', '_');
+        direct = definitions.get(underscore);
+        if (direct != null) return Map.entry(underscore, direct);
+        String hyphen = requestedModel.replace('_', '-');
+        direct = definitions.get(hyphen);
+        if (direct != null) return Map.entry(hyphen, direct);
+        return definitions.entrySet().stream()
+                .filter(entry -> requestedModel.equals(entry.getValue().getModel()))
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -201,7 +280,20 @@ public class AgentRuntime {
                 if (message == null) {
                     continue; // MessageBus 已关闭，poll 返回 null
                 }
-                messageRouter.route(message);
+                sessionScheduler.submit(message.getSessionKey(), () -> {
+                    try {
+                        return messageRouter.route(message);
+                    } finally {
+                        // "本轮对话" grants end when this inbound turn finishes.
+                        securityApprovalService.revokeSession(message.getSessionKey());
+                    }
+                }).whenComplete((response, error) -> {
+                    if (error != null) {
+                        logger.error("Error processing message", Map.of(
+                                "error", String.valueOf(error.getMessage()),
+                                "session_key", String.valueOf(message.getSessionKey())));
+                    }
+                });
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
@@ -220,15 +312,9 @@ public class AgentRuntime {
         running = false;
         shutdownMCPServers();
 
-        // 关闭 Reflection 2.0 Recorder（释放后台线程和队列）
-        ProviderComponents comps = providerManager.getComponents();
-        if (comps != null && comps.recorder != null) {
-            try {
-                comps.recorder.close();
-            } catch (Exception e) {
-                logger.error("Failed to close ToolCallRecorder", Map.of("error", e.getMessage()));
-            }
-        }
+        // 关闭 Provider 派生的后台组件并同步落盘其可恢复状态。
+        providerManager.shutdown();
+        sessionScheduler.close();
 
         // SessionEnd：通知外部 hook 一次性收尾。hook 返回的决策在此切点不改变行为，仅作通知。
         try {
@@ -247,6 +333,12 @@ public class AgentRuntime {
     // ==================== 工具注册 ====================
 
     public void registerTool(Tool tool) {
+        if (tool instanceof com.zl.ai.gladosclaw.tools.ExecTool execTool) {
+            // Keep the approval broker attached regardless of which bootstrap path
+            // registered the tool (gateway, CLI, or an embedded runtime).
+            execTool.setApprovalService(securityApprovalService);
+            this.execTool = execTool;
+        }
         tools.register(tool);
         contextBuilder.setTools(tools);
     }
@@ -307,6 +399,21 @@ public class AgentRuntime {
 
     public com.zl.ai.gladosclaw.tools.ExecTool getExecTool() { return execTool; }
     public void setExecTool(com.zl.ai.gladosclaw.tools.ExecTool execTool) { this.execTool = execTool; }
+    public SecurityApprovalService getSecurityApprovalService() { return securityApprovalService; }
+
+    /** Apply the configured Python runtime to command execution and prompts. */
+    public void setPythonExecutablePath(String path) {
+        String configured = path == null ? "" : path.trim();
+        contextBuilder.setPythonExecutablePath(configured);
+        if (execTool != null) {
+            execTool.setPythonExecutablePath(configured);
+        }
+        tools.get("skills").ifPresent(tool -> {
+            if (tool instanceof com.zl.ai.gladosclaw.tools.SkillsTool skillsTool) {
+                skillsTool.setPythonExecutablePath(configured);
+            }
+        });
+    }
 
     public ProviderManager getProviderManager() { return providerManager; }
 
@@ -612,9 +719,18 @@ public class AgentRuntime {
 
     /** 同步处理单条消息，适用于 CLI 交互模式。 */
     public String processDirect(String content, String sessionKey) throws Exception {
+        // Keep the synchronous direct route as CLI: ChatHandler owns the explicit
+        // outbound send and must not receive a duplicate bus reply. Memory scope
+        // still derives from the exact session key in ContextBuilder.
         InboundMessage message = new InboundMessage("cli", "user", "direct", content);
         message.setSessionKey(sessionKey);
-        return messageRouter.route(message);
+        return awaitSession(sessionKey, () -> {
+            try {
+                return messageRouter.route(message);
+            } finally {
+                securityApprovalService.revokeSession(sessionKey);
+            }
+        });
     }
 
     /** 流式处理单条消息，通过回调逐块输出，适用于 CLI 流式模式。 */
@@ -626,6 +742,11 @@ public class AgentRuntime {
     /** 流式处理单条消息，支持多模态内容（文本+图片）。 */
     public String processDirectStream(String content, List<String> images, String sessionKey,
                                       LLMProvider.StreamCallback callback) throws Exception {
+        return awaitSession(sessionKey, () -> processDirectStreamNow(content, images, sessionKey, callback));
+    }
+
+    private String processDirectStreamNow(String content, List<String> images, String sessionKey,
+                                          LLMProvider.StreamCallback callback) throws Exception {
         if (!providerManager.isConfigured()) {
             notifyCallback(callback, PROVIDER_NOT_CONFIGURED_MSG);
             return PROVIDER_NOT_CONFIGURED_MSG;
@@ -639,7 +760,8 @@ public class AgentRuntime {
         // 将相对路径转换为绝对路径，确保 HTTPProvider 能读取到图片文件
         List<String> absoluteImagePaths = resolveImagePaths(images);
 
-        InboundMessage message = new InboundMessage("cli", "user", "direct", content);
+        String[] origin = directSessionOrigin(sessionKey);
+        InboundMessage message = new InboundMessage(origin[0], "user", origin[1], content);
         message.setMedia(absoluteImagePaths);  // 设置图片列表
         List<Message> messages = messageRouter.buildContextWithImages(sessionKey, message, absoluteImagePaths);
         
@@ -647,16 +769,30 @@ public class AgentRuntime {
         sessions.addFullMessage(sessionKey, Message.user(content, images));
         sessions.save(sessions.getOrCreate(sessionKey)); // 在 LLM 调用前先持久化用户消息，防止异常时丢失
 
-        ProviderComponents comps = providerManager.getComponents();
-        String response = ensureNonBlank(
-                comps.reActExecutor.executeStream(messages, sessionKey, callback), DEFAULT_EMPTY_RESPONSE);
-
-        messageRouter.persistAndSummarize(sessionKey, response);
+        String response;
+        try (ProviderExecution execution = providerManager.acquireExecution();
+             ActiveExecutionRegistry.Registration ignored = activeExecutions.register(sessionKey, execution.executor())) {
+            ReActExecutor executor = execution.executor();
+            response = ensureNonBlank(
+                    executor.executeStream(messages, sessionKey, callback), DEFAULT_EMPTY_RESPONSE);
+            messageRouter.persistAndSummarize(sessionKey, response, executor, execution.components());
+        } finally {
+            // A session grant is deliberately scoped to this complete AI turn,
+            // not to all future messages in the same conversation.
+            securityApprovalService.revokeSession(sessionKey);
+        }
 
         // 处理响应中的智能体路由标签（[@agentId: msg]、[#teamId: msg]）
         response = processMultiAgentTags(sessionKey, response);
 
         return response;
+    }
+
+    private String[] directSessionOrigin(String sessionKey) {
+        if (sessionKey == null || sessionKey.isBlank() || sessionKey.startsWith("web:")) {
+            return new String[]{"cli", "direct"};
+        }
+        return MessageRouter.parseOrigin(sessionKey);
     }
 
     /**
@@ -731,7 +867,27 @@ public class AgentRuntime {
                                            String channel, String chatId) throws Exception {
         InboundMessage message = new InboundMessage(channel, "cron", chatId, content);
         message.setSessionKey(sessionKey);
-        return messageRouter.route(message);
+        return awaitSession(sessionKey, () -> {
+            try {
+                return messageRouter.route(message);
+            } finally {
+                securityApprovalService.revokeSession(sessionKey);
+            }
+        });
+    }
+
+    private <T> T awaitSession(String sessionKey, java.util.concurrent.Callable<T> task) throws Exception {
+        try {
+            return sessionScheduler.submit(sessionKey, task).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception exception) throw exception;
+            if (cause instanceof Error error) throw error;
+            throw new RuntimeException(cause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        }
     }
 
     /**
@@ -741,13 +897,16 @@ public class AgentRuntime {
      * @return 是否成功发送中断信号（true 表示有活跃的执行器可以中断）
      */
     public boolean abortCurrentTask() {
-        ProviderComponents comps = providerManager.getComponents();
-        if (comps != null && comps.reActExecutor != null) {
-            comps.reActExecutor.abort();
-            logger.info("Abort signal sent to ReActExecutor");
-            return true;
-        }
-        return false;
+        boolean aborted = activeExecutions.abortOnlyActiveExecution();
+        if (aborted) logger.info("Abort signal sent to active execution");
+        return aborted;
+    }
+
+    /** Cancels only the active turn for the supplied session. */
+    public boolean abortTask(String sessionKey) {
+        boolean aborted = activeExecutions.abort(sessionKey);
+        if (aborted) logger.info("Abort signal sent to session execution", Map.of("session_key", sessionKey));
+        return aborted;
     }
 
     /**
@@ -756,8 +915,12 @@ public class AgentRuntime {
      * @return 如果有任务正在运行返回 true
      */
     public boolean isTaskRunning() {
-        ProviderComponents comps = providerManager.getComponents();
-        return comps != null && comps.reActExecutor != null && comps.reActExecutor.isRunning();
+        return activeExecutions.hasActiveExecution();
+    }
+
+    /** Returns whether the supplied session currently owns an active turn. */
+    public boolean isTaskRunning(String sessionKey) {
+        return activeExecutions.isRunning(sessionKey);
     }
 
     // ==================== 消息分发 ====================
@@ -815,19 +978,49 @@ public class AgentRuntime {
         if (images == null || images.isEmpty()) {
             return images;
         }
-        return images.stream()
-                .map(path -> {
-                    if (path == null || path.startsWith("/") || path.startsWith("data:")) {
-                        return path;
-                    }
-                    // 已是绝对路径则不重复拼接：Windows（含盘符如 C:）或 Unix（/ 开头）
-                    Path p = Paths.get(path);
-                    if (p.isAbsolute()) {
-                        return path;
-                    }
-                    return Paths.get(workspace, path).toAbsolutePath().toString();
-                })
-                .collect(java.util.stream.Collectors.toList());
+        // P1-WEB-03 纵深防御：仅放行 data: URI 或 uploads/ 下的相对/绝对路径，
+        // 丢弃任何指向 uploads 之外的绝对路径，防止读取并外发任意本地文件
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String path : images) {
+            if (path == null || path.isBlank()) {
+                continue;
+            }
+            if (path.startsWith("data:")) {
+                out.add(path);
+                continue;
+            }
+            Path p = Paths.get(path);
+            if (p.isAbsolute()) {
+                if (isUnderUploads(p)) {
+                    out.add(path);
+                } else {
+                    logger.warn("Dropping image path outside uploads",
+                            Map.of("path", path));
+                }
+                continue;
+            }
+            if (path.startsWith("/") || path.startsWith("\\") || path.matches("^[a-zA-Z]:.*")) {
+                logger.warn("Dropping absolute-style image path",
+                        Map.of("path", path));
+                continue;
+            }
+            out.add(Paths.get(workspace, path).toAbsolutePath().toString());
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    /** 判断绝对路径是否位于 workspace/uploads 真实根目录内（防符号链接逃逸） */
+    private boolean isUnderUploads(Path abs) {
+        try {
+            Path uploadsRoot = Paths.get(workspace, "uploads").toAbsolutePath().normalize();
+            if (!abs.normalize().startsWith(uploadsRoot)) {
+                return false;
+            }
+            Path realRoot = uploadsRoot.toRealPath();
+            return abs.toRealPath().startsWith(realRoot);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static String ensureNonBlank(String value, String fallback) {

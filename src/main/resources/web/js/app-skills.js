@@ -5,7 +5,7 @@ GLaDOSConsole.prototype.loadSkills = async function (keepPage) {
             const response = await this.authFetch('/api/skills');
             const skills = await response.json();
 
-            console.log('Loaded skills:', skills.length, 'skills');
+            GLaDOSLogger.debug('Loaded skills:', skills.length, 'skills');
 
             // 存储全量数据用于搜索过滤
             this.allSkills = skills;
@@ -22,7 +22,7 @@ GLaDOSConsole.prototype.loadSkills = async function (keepPage) {
 
             this.renderSkills();
         } catch (error) {
-            console.error('Failed to load skills:', error);
+            GLaDOSLogger.error('Failed to load skills:', error);
         }
 };
 
@@ -66,21 +66,21 @@ GLaDOSConsole.prototype.renderSkills = function () {
 
         var self = this;
         grid.innerHTML = pageSkills.map(function (s) {
-                const skillEncodedName = encodeURIComponent(s.name);
+                const skillName = s.name || '';
                 return `
                 <div class="card">
                     <div class="card-header">
-                        <span class="card-title">${s.name}</span>
-                        <span class="badge badge-outline">${s.source}</span>
+                        <span class="card-title">${self.escapeHtml(skillName)}</span>
+                        <span class="badge badge-outline">${self.escapeHtml(s.source || '')}</span>
                     </div>
                     <div class="card-body">
-                        <p>${s.description || '暂无描述'}</p>
+                        <p style="white-space: pre-line;">${self.escapeHtml(s.description || '暂无描述')}</p>
                     </div>
                     <div class="card-footer">
-                        <button class="btn btn-text" onclick="app.viewSkill('${skillEncodedName}')">查看</button>
+                        <button class="btn btn-text" ${self.actionAttributes('viewSkill', [skillName])}>查看</button>
                         ${s.source === 'workspace' ? `
-                        <button class="btn btn-text" onclick="app.editSkill('${skillEncodedName}')">编辑</button>
-                        <button class="btn btn-text btn-danger" onclick="app.deleteSkill('${skillEncodedName}')">删除</button>
+                        <button class="btn btn-text" ${self.actionAttributes('editSkill', [skillName])}>编辑</button>
+                        <button class="btn btn-text btn-danger" ${self.actionAttributes('deleteSkill', [skillName])}>删除</button>
                         ` : ''}
                     </div>
                 </div>
@@ -146,8 +146,7 @@ GLaDOSConsole.prototype.nextSkillsPage = function () {
         }
 };
 
-GLaDOSConsole.prototype.viewSkill = async function (encodedSkillName) {
-        const skillName = decodeURIComponent(encodedSkillName);
+GLaDOSConsole.prototype.viewSkill = async function (skillName) {
         try {
             const response = await this.authFetch(`/api/skills/${encodeURIComponent(skillName)}`);
             const skill = await response.json();
@@ -157,12 +156,11 @@ GLaDOSConsole.prototype.viewSkill = async function (encodedSkillName) {
             `, null);
             document.getElementById('modalConfirm').style.display = 'none';
         } catch (error) {
-            console.error('Failed to load skill:', error);
+            GLaDOSLogger.error('Failed to load skill:', error);
         }
 };
 
-GLaDOSConsole.prototype.editSkill = async function (encodedSkillName) {
-        const skillName = decodeURIComponent(encodedSkillName);
+GLaDOSConsole.prototype.editSkill = async function (skillName) {
         try {
             const response = await this.authFetch(`/api/skills/${encodeURIComponent(skillName)}`);
             const skill = await response.json();
@@ -172,7 +170,7 @@ GLaDOSConsole.prototype.editSkill = async function (encodedSkillName) {
             `, async () => {
                 const content = document.getElementById('editSkillContent').value;
                 const saveResp = await this.authFetch(`/api/skills/${encodeURIComponent(skillName)}`, {
-                    method: 'POST',
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content })
                 });
@@ -186,16 +184,15 @@ GLaDOSConsole.prototype.editSkill = async function (encodedSkillName) {
             document.getElementById('modalConfirm').textContent = '保存';
             document.getElementById('modalConfirm').style.display = 'block';
         } catch (error) {
-            console.error('Failed to edit skill:', error);
+            GLaDOSLogger.error('Failed to edit skill:', error);
         }
 };
 
-GLaDOSConsole.prototype.deleteSkill = async function (encodedSkillName) {
-        const skillName = decodeURIComponent(encodedSkillName);
-        if (!confirm(`确定要删除工作空间技能 "${skillName}" 吗？此操作不可恢复。`)) return;
+GLaDOSConsole.prototype.deleteSkill = async function (skillName) {
+        if (!await this.customConfirm(`确定要删除工作空间技能 "${skillName}" 吗？此操作不可恢复。`, '删除技能', '删除', '取消')) return;
         try {
             const response = await this.authFetch(`/api/skills/${encodeURIComponent(skillName)}`, {
-                method: 'POST'
+                method: 'DELETE'
             });
             if (response.ok) {
                 await this.loadSkills();
@@ -204,7 +201,6 @@ GLaDOSConsole.prototype.deleteSkill = async function (encodedSkillName) {
                 this.showToast('删除技能失败：' + (err.error || response.status), 'error');
             }
         } catch (error) {
-            console.error('Failed to delete skill:', error);
+            GLaDOSLogger.error('Failed to delete skill:', error);
         }
 };
-

@@ -38,11 +38,6 @@ public class TaskBoardTool implements Tool {
         actionParam.put("enum", List.of("list", "done", "cancel", "start"));
         props.put("action", actionParam);
 
-        Map<String, Object> teamIdParam = new LinkedHashMap<>();
-        teamIdParam.put("type", "string");
-        teamIdParam.put("description", "团队ID（如未提供则使用当前团队上下文）");
-        props.put("team_id", teamIdParam);
-
         Map<String, Object> taskIdParam = new LinkedHashMap<>();
         taskIdParam.put("type", "string");
         taskIdParam.put("description", "任务ID（done/cancel/start 操作时需要）");
@@ -56,51 +51,45 @@ public class TaskBoardTool implements Tool {
     @Override
     public String execute(Map<String, Object> args) throws ToolException {
         String action = (String) args.get("action");
-        String teamId = (String) args.getOrDefault("team_id",
-                multiAgentService.getThreadTeamId());
+        String teamId = multiAgentService.getThreadTeamId();
         if (teamId == null || teamId.isBlank()) {
-            return "错误：无法确定团队ID。请在群聊中操作或明确指定 team_id。";
+            return "错误：无法确定团队上下文。";
+        }
+        String actorId = multiAgentService.getThreadAgentId();
+        if (actorId == null || actorId.isBlank()) return "错误：无法确定当前操作的 agent。";
+        if (!multiAgentService.getTeamRegistry().get(teamId).hasMember(actorId)) {
+            return "错误：当前 agent 不属于该团队。";
         }
 
-        TaskBoard tb = multiAgentService.loadTaskBoard(teamId);
         String taskId = (String) args.get("task_id");
 
         return switch (action) {
-            case "list" -> formatTaskList(tb);
+            case "list" -> formatTaskList(multiAgentService.loadTaskBoard(teamId));
             case "done" -> {
                 if (taskId == null) yield "错误：标记完成需要 task_id";
-                boolean ok = tb.markDone(taskId);
+                boolean ok = multiAgentService.mutateTaskBoard(teamId, board -> {
+                    TaskBoard.Task task = findTask(board, taskId);
+                    return task != null && actorId.equals(task.assignedTo)
+                            && task.status == TaskBoard.Status.IN_PROGRESS && board.markDone(taskId);
+                });
                 if (ok) {
-                    multiAgentService.saveTaskBoard(teamId, tb);
-                    multiAgentService.recordPerformanceEvent(teamId,
-                            tb.tasks.stream().filter(t -> t.id.equals(taskId)).findFirst()
-                                    .map(t -> t.assignedTo).orElse(null), "taskDone");
+                    multiAgentService.recordPerformanceEvent(teamId, actorId, "taskDone");
                 }
                 yield ok ? "✅ 任务已标记为完成" : "❌ 标记失败（任务未找到或已取消）";
             }
             case "cancel" -> {
                 if (taskId == null) yield "错误：取消需要 task_id";
-                boolean ok = tb.markCancelled(taskId);
-                if (ok) multiAgentService.saveTaskBoard(teamId, tb);
+                boolean ok = multiAgentService.getTeamRegistry().get(teamId).isLeader(actorId)
+                        && multiAgentService.mutateTaskBoard(teamId, board -> board.markCancelled(taskId));
                 yield ok ? "❌ 任务已取消" : "❌ 取消失败（任务未找到或已完成）";
             }
             case "start" -> {
                 if (taskId == null) yield "错误：启动需要 task_id";
-                boolean ok = false;
-                for (var t : tb.tasks) {
-                    if (t.id.equals(taskId) && (t.status == TaskBoard.Status.PENDING
-                            || t.status == TaskBoard.Status.BLOCKED)) {
-                        t.status = TaskBoard.Status.IN_PROGRESS;
-                        t.lastActivityAt = System.currentTimeMillis();
-                        ok = true;
-                        if (t.assignedTo != null) {
-                            multiAgentService.sendMessageToAgent("system", t.assignedTo,
-                                    "[自动触发] 任务已启动：" + t.title);
-                        }
-                        break;
-                    }
+                if (!multiAgentService.getTeamRegistry().get(teamId).isLeader(actorId)) {
+                    yield "错误：只有队长可以启动团队任务";
                 }
-                if (ok) multiAgentService.saveTaskBoard(teamId, tb);
+                boolean ok = multiAgentService.startTask(teamId, taskId)
+                        == com.zl.ai.gladosclaw.multiagent.AgentMessageQueue.EnqueueResult.ACCEPTED;
                 yield ok ? "▶️ 任务已启动" : "❌ 只能启动等待中或已阻塞的任务";
             }
             default -> "未知操作: " + action;
@@ -122,5 +111,9 @@ public class TaskBoardTool implements Tool {
               .append(t.title).append(" → ").append(t.assignedName).append("\n");
         }
         return sb.toString();
+    }
+
+    private TaskBoard.Task findTask(TaskBoard board, String taskId) {
+        return board.tasks.stream().filter(task -> taskId.equals(task.id)).findFirst().orElse(null);
     }
 }

@@ -12,6 +12,8 @@ import com.zl.ai.gladosclaw.harness.HarnessStatus;
 import com.zl.ai.gladosclaw.harness.microkernel.ApprovalGateway.ApprovalPolicy;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.Message;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import com.zl.ai.gladosclaw.runtime.ExecutionEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +42,7 @@ public class MicrokernelHarness implements Harness {
     private volatile boolean aborted;
     private String executionId;
     private ExecutorService workerPool;
+    private volatile CancellationToken cancellationToken;
 
     public MicrokernelHarness(HarnessComponents components, HarnessConfig config) {
         this.components = components;
@@ -53,6 +56,7 @@ public class MicrokernelHarness implements Harness {
         }
         this.executionId = "micro-" + UUID.randomUUID().toString().substring(0, 8);
         this.aborted = false;
+        this.cancellationToken = new CancellationToken();
         this.status = HarnessStatus.RUNNING;
         long started = System.currentTimeMillis();
 
@@ -131,6 +135,7 @@ public class MicrokernelHarness implements Harness {
         } finally {
             workerPool.shutdownNow();
             workerPool = null;
+            cancellationToken = null;
             if (approvalRegistry != null) {
                 approvalRegistry.remove(executionId);
             }
@@ -141,16 +146,34 @@ public class MicrokernelHarness implements Harness {
     private void runTask(MicroTask t, HarnessContext ctx, ResourceBudget budget, ApprovalGateway gateway) {
         if (aborted) { t.setStatus("FAILED"); return; }
         t.setStatus("RUNNING");
-        if (!gateway.requestApproval(t, t.getPrompt())) {
-            t.setStatus("SKIPPED");
+        long estimate = Math.max(1024, t.getPrompt() == null ? 1024 : t.getPrompt().length() * 4L);
+        long reservation = budget.reserve(estimate);
+        if (reservation < 0) {
+            t.setStatus("BLOCKED_BY_BUDGET");
             return;
         }
+        t.setTokensReserved(reservation);
+        if (!gateway.requestApproval(t, t.getPrompt())) {
+            t.setStatus("SKIPPED");
+            budget.settle(reservation, 0);
+            t.setTokensReleased(reservation);
+            return;
+        }
+        long actual = 0;
         try {
             ReActExecutor ex = new ReActExecutor(
                     components.provider(), components.tools(), components.sessions(),
                     config.getModel() != null ? config.getModel() : components.model(),
                     components.provider().getName(),
                     config.getMaxIterations(), config.getMaxTokens());
+            ex.setExecutionId(executionId);
+            ex.setMaxParallelToolCalls(config.getMaxParallelToolCalls());
+            Object sink = ctx.getMetadata().get("executionEventSink");
+            if (sink instanceof java.util.function.Consumer<?> consumer) {
+                @SuppressWarnings("unchecked")
+                java.util.function.Consumer<ExecutionEvent> eventSink = (java.util.function.Consumer<ExecutionEvent>) consumer;
+                ex.setExecutionEventSink(eventSink);
+            }
             if (components.tokenUsageStore() != null) ex.setTokenUsageStore(components.tokenUsageStore());
 
             List<Message> messages = new ArrayList<>();
@@ -158,17 +181,20 @@ public class MicrokernelHarness implements Harness {
                 messages.add(new Message("system", "你是微内核 Worker，角色：" + t.getRole()));
             }
             messages.add(new Message("user", t.getPrompt()));
-            String out = ex.execute(messages, "micro:" + executionId);
+            String out = ex.execute(messages, "micro:" + executionId, cancellationToken);
             t.setResult(out);
             t.setStatus("COMPLETED");
             if (ex.getLastUsage() != null) {
                 long used = ex.getLastUsage().getTotalTokens();
                 t.setTokensUsed(used);
-                budget.tryConsume(used);
+                actual = used;
             }
         } catch (Exception e) {
             t.setStatus("FAILED");
             logger.warn("Micro worker task failed", Map.of("taskId", t.getId(), "error", e.getMessage()));
+        } finally {
+            budget.settle(reservation, actual);
+            t.setTokensReleased(Math.max(0, reservation - actual));
         }
     }
 
@@ -185,6 +211,7 @@ public class MicrokernelHarness implements Harness {
     @Override
     public void abort() {
         this.aborted = true;
+        if (cancellationToken != null) cancellationToken.cancel();
         ExecutorService pool = this.workerPool;
         if (pool != null) pool.shutdownNow();
         this.status = HarnessStatus.ABORTED;

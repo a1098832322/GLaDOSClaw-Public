@@ -24,7 +24,11 @@ public class BridgeHookAdapter {
     /** 注册插件钩子到 HookDispatcher（HookRegistry 当前为不可变，后续迭代中接入） */
     public void registerHooks(HookDispatcher dispatcher) {
         // HookRegistry 是不可变的，未来支持动态注册后再实现
-        logger.info("Bridge hook registration deferred (HookRegistry is immutable)", Map.of("plugin", pluginId));
+        Map<HookEvent, java.util.List<HookEntry>> hooks = new java.util.EnumMap<>(HookEvent.class);
+        HookEntry entry = new HookEntry(HookMatcher.of("*"), java.util.List.of(new BridgeHookHandler()));
+        for (HookEvent event : HookEvent.values()) hooks.put(event, java.util.List.of(entry));
+        dispatcher.getRegistry().registerOwner(pluginId, hooks);
+        logger.info("Bridge hooks registered", Map.of("plugin", pluginId));
     }
 
     /**

@@ -19,31 +19,31 @@
 body.dark-theme .type-user {
     background: rgba(99, 102, 241, 0.2);
     color: #818cf8;
-    border-color: #6366f1;
+    border-color: var(--primary);
 }
 
 .type-heartbeat {
     background: rgba(245, 158, 11, 0.15);
-    color: #f59e0b;
-    border: 1px solid #f59e0b;
+    color: var(--warning);
+    border: 1px solid var(--warning);
 }
 
 body.dark-theme .type-heartbeat {
     background: rgba(245, 158, 11, 0.2);
-    color: #fbbf24;
-    border-color: #f59e0b;
+    color: var(--warning);
+    border-color: var(--warning);
 }
 
 .type-cron {
     background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    border: 1px solid #10b981;
+    color: var(--success);
+    border: 1px solid var(--success);
 }
 
 body.dark-theme .type-cron {
     background: rgba(16, 185, 129, 0.2);
     color: #34d399;
-    border-color: #10b981;
+    border-color: var(--success);
 }
 
 /* Sessions */
@@ -177,8 +177,8 @@ th.col-action {
 /* 💬 对话跳转按钮 — 区别于查看/删除 */
 .btn-chat {
     background: rgba(99, 102, 241, 0.1);
-    color: #6366f1;
-    border: 1px solid #6366f1;
+    color: var(--primary);
+    border: 1px solid var(--primary);
     padding: 4px 12px;
     font-size: 13px;
     border-radius: 6px;
@@ -187,19 +187,8 @@ th.col-action {
 }
 
 .btn-chat:hover {
-    background: #6366f1;
+    background: var(--primary);
     color: #fff;
-}
-
-body.dark-theme .btn-chat {
-    background: rgba(0, 255, 65, 0.1);
-    color: #00ff41;
-    border-color: #00ff41;
-}
-
-body.dark-theme .btn-chat:hover {
-    background: #00ff41;
-    color: #1a1a1a;
 }
 
 .action-buttons {
@@ -237,28 +226,6 @@ body.dark-theme .btn-chat:hover {
 
 .btn-delete:hover {
     background: var(--error);
-    color: white;
-}
-
-body.dark-theme .btn-edit {
-    background: rgba(0, 255, 65, 0.15);
-    color: #00ff41;
-    border-color: #00ff41;
-}
-
-body.dark-theme .btn-edit:hover {
-    background: #00ff41;
-    color: #1a1a1a;
-}
-
-body.dark-theme .btn-delete {
-    background: transparent;
-    color: #ff4444;
-    border-color: #ff4444;
-}
-
-body.dark-theme .btn-delete:hover {
-    background: #ff4444;
     color: white;
 }
 
@@ -327,23 +294,6 @@ body.dark-theme .btn-delete:hover {
 .btn-page:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-}
-
-body.dark-theme .btn-page {
-    background: #2a2a2a;
-    border-color: #00ff41;
-    color: #00ff41;
-}
-
-body.dark-theme .btn-page:hover:not(:disabled) {
-    background: #00ff41;
-    color: #1a1a1a;
-}
-
-body.dark-theme .page-number {
-    background: rgba(0, 255, 65, 0.2);
-    color: #00ff41;
-    border: 1px solid #00ff41;
 }
 
 .page-number {
@@ -458,14 +408,4 @@ body.dark-theme .page-number {
 .batch-actions .btn-danger:hover {
     background: var(--error) !important;
     color: white !important;
-}
-
-body.dark-theme .batch-actions .btn-danger {
-    color: var(--error);
-    border-color: var(--error);
-}
-
-body.dark-theme .batch-actions .btn-danger:hover {
-    background: var(--error);
-    color: #1a1a1a;
 }

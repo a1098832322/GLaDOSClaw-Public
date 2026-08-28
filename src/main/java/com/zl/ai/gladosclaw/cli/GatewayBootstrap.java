@@ -6,7 +6,9 @@ import com.zl.ai.gladosclaw.channels.ChannelManager;
 import com.zl.ai.gladosclaw.channels.WebhookServer;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.cron.CronService;
+import com.zl.ai.gladosclaw.evolution.EvolutionScheduler;
 import com.zl.ai.gladosclaw.heartbeat.HeartbeatService;
+import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.tools.CronTool;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.session.SessionManager;
@@ -46,6 +48,7 @@ public class GatewayBootstrap {
 
     private static final int HEARTBEAT_INTERVAL_SECONDS = 1800;  // 心跳间隔（30分钟）
     private static final String HEARTBEAT_SESSION_KEY = "heartbeat:default";
+    private static final int DEFAULT_EVOLUTION_INTERVAL_HOURS = 6;  // 进化调度默认间隔（小时）
     private static final String DISPLAY_HOST_REPLACEMENT = "127.0.0.1";  // 显示地址替换
 
     // 配置和核心组件
@@ -58,6 +61,7 @@ public class GatewayBootstrap {
     private ChannelManager channelManager;         // 通道管理器
     private CronService cronService;               // 定时任务服务
     private HeartbeatService heartbeatService;     // 心跳服务
+    private EvolutionScheduler evolutionScheduler; // 进化调度器（独立于心跳）
     private WebhookServer webhookServer;           // Webhook 服务器
     private WebConsoleServer webConsoleServer;     // Web 控制台服务器
     private SessionManager sessionManager;         // 会话管理器
@@ -93,8 +97,15 @@ public class GatewayBootstrap {
     public GatewayBootstrap initialize() {
         logger.info("Initializing gateway services");
 
+        // 插件必须先完成发现和启用，ChannelManager 才能把官方 OpenClaw
+        // channel 注册为 Java Channel；QQ/微信不再走旧的自研协议实现。
+        if (agentRuntime.getPluginManager() != null) {
+            agentRuntime.getPluginManager().initialize();
+        }
+
         // 1. 初始化通道管理器
-        channelManager = new ChannelManager(config, bus);
+        channelManager = new ChannelManager(config, bus,
+                agentRuntime.getPluginManager());
 
         // 将通道管理器注入 AgentRuntime，使其能感知各通道的能力（如流式输出）
         agentRuntime.setChannelManager(channelManager);
@@ -114,6 +125,9 @@ public class GatewayBootstrap {
         // 4. 初始化心跳服务
         initializeHeartbeat();
 
+        // 4.1 初始化进化调度器（与心跳解耦，独立周期执行进化）
+        initializeEvolution();
+
         // 5. 初始化 Session 和 Skills
         // 复用 AgentRuntime 内部的 SessionManager，确保 Web Console 与 Agent 共享同一内存状态，
         // 避免 AgentRuntime 写入新会话后 WebConsoleServer 因持有独立实例而看不到新会话的问题。
@@ -124,8 +138,7 @@ public class GatewayBootstrap {
         webhookServer = new WebhookServer(
                 config.getGateway().getHost(),
                 config.getGateway().getPort(),
-                channelManager,
-                config.getChannels()
+                channelManager
         );
 
         // 6.5 初始化在线更新服务
@@ -176,6 +189,9 @@ public class GatewayBootstrap {
         // 2. 启动心跳服务
         startHeartbeatService();
 
+        // 2.1 启动进化调度器（独立于心跳）
+        startEvolutionService();
+
         // 3. 启动所有通道
         startChannels();
 
@@ -188,6 +204,11 @@ public class GatewayBootstrap {
         // 将心跳服务注入 Web Console，使配置修改能实时更新心跳间隔
         if (heartbeatService != null) {
             webConsoleServer.setHeartbeatService(heartbeatService);
+        }
+
+        // 将进化调度器注入 Web Console，使配置修改能实时更新进化间隔与启停
+        if (evolutionScheduler != null) {
+            webConsoleServer.setEvolutionScheduler(evolutionScheduler);
         }
 
         // 6. 启动 Agent Loop
@@ -228,6 +249,7 @@ public class GatewayBootstrap {
         stopService("Web Console", () -> webConsoleServer.stop(), webConsoleServer != null);
         stopService("Webhook Server", () -> webhookServer.stop(), webhookServer != null);
         stopService("Heartbeat", () -> heartbeatService.stop(), heartbeatService != null);
+        stopService("Evolution", () -> evolutionScheduler.stop(), evolutionScheduler != null);
         stopService("Cron", () -> cronService.stop(), cronService != null);
 
         // 2. 停止 Agent，不再产生新的出站消息
@@ -332,9 +354,12 @@ public class GatewayBootstrap {
                 workspace,
                 prompt -> {
                     try {
-                        // 在心跳周期中触发记忆进化（提炼、整合、衰减归档）
-                        triggerMemoryEvolution();
-
+                        // 进化已由 EvolutionScheduler 独立调度（团队模式下也不会触发 agent 聊天）。
+                        // 心跳只保留主 Agent 的 LLM 自省；有团队但全队空闲且无活跃任务时跳过，
+                        // 避免 agent 在空闲态互相瞎聊浪费 token。
+                        if (shouldSkipHeartbeatIntrospection()) {
+                            return "HEARTBEAT_SKIPPED: 团队全队空闲且无活跃任务，跳过本轮 LLM 自省。";
+                        }
                         return agentRuntime.processDirect(prompt, HEARTBEAT_SESSION_KEY);
                     } catch (Exception e) {
                         logger.error("Heartbeat processing error", Map.of("error", e.getMessage()));
@@ -347,37 +372,42 @@ public class GatewayBootstrap {
     }
 
     /**
+     * 初始化进化调度器。
+     * <p>
+     * 与心跳解耦：进化（记忆进化、Prompt 优化、Reflection、会话清理）由独立调度器周期执行，
+     * 只做本地自维护、不进行任何对话/团队交互，因此在团队模式下也不会触发 agent 互相聊天。
+     * </p>
+     */
+    private void initializeEvolution() {
+        boolean evolutionEnabled = config.getAgent() != null
+                && config.getAgent().getEvolution() != null
+                && config.getAgent().getEvolution().isAnyEvolutionEnabled();
+        int intervalHours = config.getAgent() != null
+                && config.getAgent().getEvolution() != null
+                ? Math.max(1, config.getAgent().getEvolution().getEvolutionIntervalHours())
+                : DEFAULT_EVOLUTION_INTERVAL_HOURS;
+        evolutionScheduler = new EvolutionScheduler(
+                () -> agentRuntime.runEvolutionCycle(),
+                intervalHours * 60L,
+                evolutionEnabled);
+    }
+
+    /**
+     * 心跳自省门控：有团队但全队空闲且看板无活跃任务时，跳过 LLM 自省调用（零 token）。
+     * <p>无团队（纯主对话模式）时照常自省。</p>
+     */
+    private boolean shouldSkipHeartbeatIntrospection() {
+        MultiAgentService mas = agentRuntime.getMultiAgentService();
+        if (mas == null) return false;
+        if (!mas.hasAnyTeam()) return false;
+        return !mas.hasActiveTeamWork();
+    }
+
+    /**
      * 获取心跳服务实例（供外部动态调整间隔）。
      */
     public HeartbeatService getHeartbeatService() {
         return heartbeatService;
-    }
-
-    /**
-     * 触发进化周期。
-     * <p>
-     * 在心跳回调中异步执行，不阻塞心跳主流程。
-     * 进化过程包括：
-     * 1. 基于反馈的智能记忆进化
-     * 2. 常规记忆进化（提炼 → 整合 → 衰减归档）
-     * 3. Prompt 优化（如果启用）
-     * 4. 清理已结束会话的跟踪数据
-     */
-    private void triggerMemoryEvolution() {
-        if (!agentRuntime.isProviderConfigured()) {
-            return;
-        }
-
-        Thread evolutionThread = new Thread(() -> {
-            try {
-                // 调用完整的进化周期（包含反馈驱动的进化 + Prompt 优化）
-                agentRuntime.runEvolutionCycle();
-            } catch (Exception e) {
-                logger.error("Evolution cycle failed", Map.of("error", e.getMessage()));
-            }
-        }, "evolution-cycle");
-        evolutionThread.setDaemon(true);
-        evolutionThread.start();
     }
 
     /**
@@ -410,6 +440,15 @@ public class GatewayBootstrap {
             } catch (Exception e) {
                 logger.warn("Heartbeat service not started: " + e.getMessage());
             }
+        }
+    }
+
+    /**
+     * 启动进化调度器。
+     */
+    private void startEvolutionService() {
+        if (evolutionScheduler != null) {
+            evolutionScheduler.start();
         }
     }
 

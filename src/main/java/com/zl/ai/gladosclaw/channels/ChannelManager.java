@@ -3,9 +3,9 @@ package com.zl.ai.gladosclaw.channels;
 import com.zl.ai.gladosclaw.bus.BusClosedException;
 import com.zl.ai.gladosclaw.bus.MessageBus;
 import com.zl.ai.gladosclaw.bus.OutboundMessage;
-import com.zl.ai.gladosclaw.config.ChannelsConfig;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.plugin.PluginManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,19 +20,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * 负责管理系统中所有可用的消息通道，包括初始化、启动、停止和消息路由：
  * 
  * 核心职责：
- * - 通道初始化：根据配置文件初始化各种消息通道（Telegram、Discord、微信等）
+ * - 通道初始化：发现 OpenClaw 插件声明的 channel
  * - 生命周期管理：统一管理所有通道的启动和停止
  * - 消息路由：将出站消息分发到正确的通道进行发送
  * - 状态监控：跟踪各通道的运行状态
  * 
- * 支持的通道类型：
- * - Telegram：基于Telegram Bot API的即时通讯通道
- * - Discord：基于Discord Bot的聊天通道
- * - WhatsApp：通过桥接服务支持WhatsApp消息
- * - 飞书：企业级协作平台消息通道
- * - 钉钉：阿里巴巴企业通讯平台
- * - QQ：腾讯QQ消息通道
- * - MaixCam：专用摄像头设备通道
+ * 支持的通道类型由已安装的 OpenClaw 插件动态决定。
  * 
  * 设计特点：
  * - 动态配置：根据配置文件动态决定启用哪些通道
@@ -41,48 +34,154 @@ import java.util.concurrent.ConcurrentHashMap;
  * - 灵活扩展：支持注册自定义通道实现
  *
  */
-public class ChannelManager {
+public class ChannelManager implements com.zl.ai.gladosclaw.plugin.PluginLifecycleListener {
     
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("channels");
     private static final int MAX_SEND_RETRIES = 3;
     private static final long RETRY_DELAY_MS = 1000L;
     
     private final Map<String, Channel> channels = new ConcurrentHashMap<>();
+    private final Map<String, String> channelPlugins = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Object>> channelMetadata = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Object>> channelSchemas = new ConcurrentHashMap<>();
     private final MessageBus bus;
     private final Config config;
+    private final PluginManager pluginManager;
     private volatile boolean dispatchRunning = false;
     private final List<Thread> dispatchThreads = new ArrayList<>();
     
     public ChannelManager(Config config, MessageBus bus) {
+        this(config, bus, null);
+    }
+
+    public ChannelManager(Config config, MessageBus bus, PluginManager pluginManager) {
         this.config = config;
         this.bus = bus;
+        this.pluginManager = pluginManager;
         initChannels();
     }
     
     private void initChannels() {
         logger.info("Initializing channel manager");
-        
-        ChannelsConfig channelsConfig = config.getChannels();
-
-        initDingTalkChannel(channelsConfig);
-        
+        if (pluginManager != null) {
+            pluginManager.addLifecycleListener(this);
+            // PluginManager is initialized before ChannelManager during gateway
+            // bootstrap. Channel plugins are the only plugins inspected here.
+            for (var entry : pluginManager.listAll()) {
+                if (entry.getManifest() != null && entry.getManifest().hasChannels() && entry.isActive()) {
+                    registerPluginChannels(entry);
+                }
+            }
+        }
         logger.info("Channel initialization completed", Map.of("enabled_channels", channels.size()));
     }
-    
-    /**
-     * 初始化钉钉通道
-     */
-    private void initDingTalkChannel(ChannelsConfig channelsConfig) {
-        if (channelsConfig.getDingtalk().isEnabled() 
-                && channelsConfig.getDingtalk().getClientId() != null 
-                && !channelsConfig.getDingtalk().getClientId().isEmpty()) {
-            try {
-                Channel dingtalk = new DingTalkChannel(channelsConfig.getDingtalk(), bus);
-                channels.put("dingtalk", dingtalk);
-                logger.info("DingTalk channel enabled successfully");
-            } catch (Exception e) {
-                logger.error("Failed to initialize DingTalk channel", Map.of("error", e.getMessage()));
+
+    @SuppressWarnings("unchecked")
+    private void registerPluginChannels(com.zl.ai.gladosclaw.plugin.PluginEntry entry) {
+        if (pluginManager == null || entry == null || entry.getManifest() == null || !entry.getManifest().hasChannels()) return;
+        var bridge = pluginManager.bridgeFor(entry).orElse(null);
+        if (bridge == null) return;
+        var response = bridge.sendRequest(com.zl.ai.gladosclaw.plugin.BridgeProtocol.METHOD_CHANNEL_LIST, null);
+        if (response == null || response.isError()) return;
+        Object value = response.result.get("channels");
+        if (!(value instanceof List<?> list)) return;
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> raw)) continue;
+            String id = String.valueOf(raw.get("id"));
+            if (id.isBlank() || "null".equals(id)) continue;
+            Map<String, Object> meta = new HashMap<>();
+            Object m = raw.get("meta"); if (m instanceof Map<?, ?> mm) mm.forEach((k, v) -> meta.put(String.valueOf(k), v));
+            Object c = raw.get("capabilities"); if (c instanceof Map<?, ?> cm) cm.forEach((k, v) -> meta.put("capability." + k, v));
+            Map<String, Object> openClawConfig = pluginConfig(entry, id);
+            PluginChannel channel = new PluginChannel(id, id, entry.getId(), bridge, bus, openClawConfig, List.of());
+            Channel old = channels.put(id, channel);
+            if (old != null) try { old.stop(); } catch (Exception ignored) {}
+            channelPlugins.put(id, entry.getId());
+            channelMetadata.put(id, meta);
+            Map<String, Object> schema = resolveChannelSchema(entry, id, raw.get("configSchema"));
+            if (schema.isEmpty()) channelSchemas.remove(id);
+            else channelSchemas.put(id, schema);
+            if (config.getChannels().isEnabled(id)) {
+                startChannel(id, channel);
+                startDispatcherIfNeeded(id);
             }
+            logger.info("OpenClaw channel registered", Map.of("channel", id, "plugin", entry.getId()));
+        }
+    }
+
+    /**
+     * Uses the same schema sources as OpenClaw: the channel-specific manifest
+     * descriptor is authoritative, followed by the runtime channel entry and
+     * finally the plugin-level schema used by older plugins.
+     */
+    private Map<String, Object> resolveChannelSchema(com.zl.ai.gladosclaw.plugin.PluginEntry entry,
+                                                     String channelId, Object runtimeSchema) {
+        Map<String, Object> schema = entry.getManifest().getChannelConfigSchema(channelId);
+        if (schema != null && !schema.isEmpty()) return schema;
+        if (runtimeSchema instanceof Map<?, ?> rawSchema) {
+            Map<String, Object> runtime = new HashMap<>();
+            rawSchema.forEach((key, value) -> runtime.put(String.valueOf(key), value));
+            if (!runtime.isEmpty()) return runtime;
+        }
+        Map<String, Object> pluginSchema = entry.getManifest().getConfigSchema();
+        return pluginSchema == null ? Map.of() : pluginSchema;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> pluginConfig(com.zl.ai.gladosclaw.plugin.PluginEntry entry, String channelId) {
+        Map<String, Object> channelsConfig = new HashMap<>();
+        Map<String, Object> channelConfig = new HashMap<>();
+        Map<String, Object> pluginSettings = entry.getConfig() == null
+                ? Map.of() : entry.getConfig();
+        Object configuredChannels = pluginSettings.get("channels");
+        if (configuredChannels instanceof Map<?, ?> rawChannels) {
+            rawChannels.forEach((k, v) -> channelsConfig.put(String.valueOf(k), v));
+            Object configuredChannel = channelsConfig.get(channelId);
+            if (configuredChannel instanceof Map<?, ?> rawChannel) {
+                rawChannel.forEach((k, v) -> channelConfig.put(String.valueOf(k), v));
+            }
+        } else {
+            pluginSettings.forEach((key, value) -> {
+                if (!"channels".equals(key)) channelConfig.put(key, value);
+            });
+        }
+        Map<String, Object> userSettings = new HashMap<>(config.getChannels().state(channelId).getSettings());
+        channelConfig.put("enabled", config.getChannels().isEnabled(channelId));
+        channelConfig.putAll(userSettings);
+        channelsConfig.put(channelId, channelConfig);
+        Map<String, Object> root = new HashMap<>();
+        root.put("channels", channelsConfig);
+        return root;
+    }
+
+    private void startChannel(String name, Channel channel) {
+        try { channel.start(); } catch (Exception e) {
+            logger.error("Failed to start channel", Map.of("channel", name, "error", String.valueOf(e.getMessage())));
+        }
+    }
+
+    private void startDispatcherIfNeeded(String channelName) {
+        if (!dispatchRunning || !config.getChannels().isEnabled(channelName)) return;
+        Thread t = new Thread(() -> dispatchOutboundForChannel(channelName), "channel-dispatcher-" + channelName);
+        t.setDaemon(true); t.start(); dispatchThreads.add(t);
+    }
+
+    @Override public void onPluginEnabled(com.zl.ai.gladosclaw.plugin.PluginEntry entry) { registerPluginChannels(entry); }
+    @Override public void onPluginDisabled(com.zl.ai.gladosclaw.plugin.PluginEntry entry) {
+        if (entry == null) return;
+        channelPlugins.entrySet().removeIf(item -> {
+            if (!entry.getId().equals(item.getValue())) return false;
+            Channel channel = channels.remove(item.getKey());
+            if (channel != null) try { channel.stop(); } catch (Exception ignored) {}
+            channelMetadata.remove(item.getKey());
+            channelSchemas.remove(item.getKey());
+            return true;
+        });
+    }
+    @Override public void onPluginRefreshed(com.zl.ai.gladosclaw.plugin.PluginEntry entry) {
+        onPluginDisabled(entry);
+        if (entry.getManifest() != null && entry.getManifest().hasChannels() && entry.isActive()) {
+            registerPluginChannels(entry);
         }
     }
     
@@ -108,6 +207,7 @@ public class ChannelManager {
         // 为每个通道启动独立的出站调度线程，各通道消费者只消费自己通道的消息
         dispatchRunning = true;
         for (String channelName : channels.keySet()) {
+            if (!config.getChannels().isEnabled(channelName)) continue;
             Thread dispatchThread = new Thread(
                 () -> dispatchOutboundForChannel(channelName),
                 "channel-dispatcher-" + channelName
@@ -121,6 +221,7 @@ public class ChannelManager {
         for (Map.Entry<String, Channel> entry : channels.entrySet()) {
             String channelName = entry.getKey();
             Channel channel = entry.getValue();
+            if (!config.getChannels().isEnabled(channelName)) continue;
             
             logger.info("Starting channel", Map.of("channel", channelName));
             try {
@@ -191,7 +292,7 @@ public class ChannelManager {
             return;
         }
 
-        while (dispatchRunning) {
+        while (dispatchRunning && config.getChannels().isEnabled(channelName)) {
             try {
                 OutboundMessage msg = bus.subscribeOutbound(channelName, 1, java.util.concurrent.TimeUnit.SECONDS);
                 if (msg == null) {
@@ -272,11 +373,17 @@ public class ChannelManager {
         Map<String, Object> status = new HashMap<>();
         for (Map.Entry<String, Channel> entry : channels.entrySet()) {
             Map<String, Object> channelStatus = new HashMap<>();
-            channelStatus.put("enabled", true);
+            channelStatus.put("enabled", config.getChannels().isEnabled(entry.getKey()));
             channelStatus.put("running", entry.getValue().isRunning());
+            channelStatus.put("pluginId", channelPlugins.get(entry.getKey()));
+            channelStatus.put("meta", channelMetadata.getOrDefault(entry.getKey(), Map.of()));
             status.put(entry.getKey(), channelStatus);
         }
         return status;
+    }
+
+    public Map<String, Object> getChannelSchema(String channelName) {
+        return channelSchemas.getOrDefault(channelName, Map.of());
     }
     
     /**
@@ -287,7 +394,7 @@ public class ChannelManager {
      * @return 通道名称列表
      */
     public List<String> getEnabledChannels() {
-        return new ArrayList<>(channels.keySet());
+        return channels.keySet().stream().filter(name -> config.getChannels().isEnabled(name)).toList();
     }
     
     /**
@@ -310,7 +417,11 @@ public class ChannelManager {
      * @param name 要取消注册的通道名称
      */
     public void unregisterChannel(String name) {
-        channels.remove(name);
+        Channel channel = channels.remove(name);
+        if (channel != null) try { channel.stop(); } catch (Exception ignored) {}
+        channelPlugins.remove(name);
+        channelMetadata.remove(name);
+        channelSchemas.remove(name);
     }
     
     /**
@@ -319,54 +430,52 @@ public class ChannelManager {
      * 流程：停止旧通道 → 根据最新配置重新初始化 → 若已启用则重新启动。
      * 若通道不存在于当前注册表中且配置为启用，则直接创建并启动。
      *
-     * @param channelName 通道名称（如 "dingtalk"）
+     * @param channelName 已由插件发现的 channel ID
      */
     public void reloadChannel(String channelName) {
         logger.info("Reloading channel", Map.of("channel", channelName));
-
-        // 1. 停止并移除旧通道
-        Channel oldChannel = channels.remove(channelName);
-        if (oldChannel != null) {
-            try {
-                oldChannel.stop();
-            } catch (Exception e) {
-                logger.warn("Error stopping channel during reload", Map.of(
-                        "channel", channelName,
-                        "error", e.getMessage()
-                ));
-            }
+        Channel channel = channels.get(channelName);
+        if (channel == null) { logger.warn("Unknown channel", Map.of("channel", channelName)); return; }
+        try { channel.stop(); } catch (Exception e) {
+            logger.warn("Error stopping channel during reload", Map.of("channel", channelName, "error", e.getMessage()));
         }
-
-        // 2. 根据最新配置重新初始化
-        ChannelsConfig channelsConfig = config.getChannels();
-        switch (channelName) {
-            case "dingtalk" -> initDingTalkChannel(channelsConfig);
-            default -> logger.warn("Unknown channel type for reload", Map.of("channel", channelName));
+        if (config.getChannels().isEnabled(channelName)) {
+            startChannel(channelName, channel);
+            startDispatcherIfNeeded(channelName);
         }
+    }
 
-        // 3. 如果通道已启用，重新启动并创建调度线程
-        Channel newChannel = channels.get(channelName);
-        if (newChannel != null) {
-            try {
-                newChannel.start();
-                // 启动新的出站调度线程
-                Thread dispatchThread = new Thread(
-                        () -> dispatchOutboundForChannel(channelName),
-                        "channel-dispatcher-" + channelName
-                );
-                dispatchThread.setDaemon(true);
-                dispatchThread.start();
-                dispatchThreads.add(dispatchThread);
-                logger.info("Channel reloaded and started", Map.of("channel", channelName));
-            } catch (Exception e) {
-                logger.error("Failed to start channel after reload", Map.of(
-                        "channel", channelName,
-                        "error", e.getMessage()
-                ));
+    /** Changes the channel switch. */
+    public boolean setChannelEnabled(String channelName, boolean enabled) {
+        Channel channel = channels.get(channelName);
+        if (channel == null) return false;
+        boolean wasEnabled = config.getChannels().isEnabled(channelName);
+        config.getChannels().setEnabled(channelName, enabled);
+        if (enabled) {
+            startChannel(channelName, channel);
+            if (dispatchRunning && !wasEnabled) {
+                Thread t = new Thread(() -> dispatchOutboundForChannel(channelName), "channel-dispatcher-" + channelName);
+                t.setDaemon(true); t.start(); dispatchThreads.add(t);
             }
         } else {
-            logger.info("Channel not enabled after reload, skipped start", Map.of("channel", channelName));
+            try { channel.stop(); } catch (Exception e) { logger.warn("Failed to stop channel", Map.of("channel", channelName)); }
         }
+        return true;
+    }
+
+    /** Updates channel settings and restarts the adapter so the plugin sees them immediately. */
+    public boolean updateChannelSettings(String channelName, Map<String, Object> settings) {
+        Channel channel = channels.get(channelName);
+        if (channel == null) return false;
+        config.getChannels().updateSettings(channelName, settings);
+        if (channel instanceof PluginChannel pluginChannel) {
+            pluginChannel.updateSettings(settings);
+            try { channel.stop(); } catch (Exception e) {
+                logger.warn("Failed to stop channel before settings reload", Map.of("channel", channelName));
+            }
+            if (config.getChannels().isEnabled(channelName)) startChannel(channelName, channel);
+        }
+        return true;
     }
 
     /**

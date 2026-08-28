@@ -4,6 +4,7 @@ import com.zl.ai.gladosclaw.collaboration.SharedContext;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +30,10 @@ public class WorkflowContext {
     private final long startTime;
     
     /** 已执行节点数 */
-    private int executedNodeCount;
+    private final AtomicInteger executedNodeCount;
+
+    /** Slots reserved for dispatched nodes, including nodes still running. */
+    private final AtomicInteger reservedNodeCount;
     
     public WorkflowContext(SharedContext sharedContext, Map<String, Object> initialVariables) {
         this.sharedContext = sharedContext;
@@ -39,7 +43,8 @@ public class WorkflowContext {
         }
         this.nodeResults = new HashMap<>();
         this.startTime = System.currentTimeMillis();
-        this.executedNodeCount = 0;
+        this.executedNodeCount = new AtomicInteger();
+        this.reservedNodeCount = new AtomicInteger();
     }
     
     /**
@@ -62,7 +67,7 @@ public class WorkflowContext {
     public void setNodeResult(String nodeId, NodeResult result) {
         nodeResults.put(nodeId, result);
         if (result.isFinished()) {
-            executedNodeCount++;
+            executedNodeCount.incrementAndGet();
         }
     }
     
@@ -71,6 +76,14 @@ public class WorkflowContext {
      */
     public NodeResult getNodeResult(String nodeId) {
         return nodeResults.get(nodeId);
+    }
+
+    /** Restore a finished node from a durable checkpoint before scheduling. */
+    public void restoreCompletedNode(String nodeId, String result) {
+        if (nodeId == null || nodeId.isBlank() || nodeResults.containsKey(nodeId)) return;
+        NodeResult restored = new NodeResult(nodeId);
+        restored.markCompleted(result);
+        nodeResults.put(nodeId, restored);
     }
     
     /**
@@ -298,6 +311,23 @@ public class WorkflowContext {
     }
     
     public int getExecutedNodeCount() {
-        return executedNodeCount;
+        return executedNodeCount.get();
+    }
+
+    /**
+     * Reserve one execution slot before dispatching a node.  This is required
+     * for parallel layers: checking the count after a node completes permits
+     * an entire layer to overrun the workflow limit.
+     */
+    public boolean tryReserveNodeExecution(int maxExecutions) {
+        while (true) {
+            int current = reservedNodeCount.get();
+            if (current >= maxExecutions) {
+                return false;
+            }
+            if (reservedNodeCount.compareAndSet(current, current + 1)) {
+                return true;
+            }
+        }
     }
 }

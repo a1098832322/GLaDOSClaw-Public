@@ -135,11 +135,37 @@ public class StreamEvent {
         return new StreamEvent(EventType.THINKING, content, null);
     }
 
-    /** 创建 Token 消耗事件 */
-    public static StreamEvent tokenUsage(int promptTokens, int completionTokens, int totalTokens, int modelContextWindow) {
+    /**
+     * 创建 Token 消耗事件。
+     *
+     * <p>字段语义（务必区分，避免口径混淆）：</p>
+     * <ul>
+     *   <li>{@code promptTokens}/{@code completionTokens}/{@code totalTokens}：本次<b>单次</b> LLM 调用
+     *       的 Provider usage（保留旧字段兼容）；</li>
+     *   <li>{@code requestPromptTokens}：明确表达"最近一次请求上下文输入 Token"，当前场景下等于
+     *       {@code promptTokens}；</li>
+     *   <li>{@code modelContextWindow}：本次请求所使用模型的上下文窗口；</li>
+     *   <li>{@code contextSource}：数据来源，{@code provider_actual} / {@code estimated} / {@code unknown}。</li>
+     * </ul>
+     *
+     * <p>注意：本事件不携带"本轮累计值"。累计是页面当前这一轮的视图状态，
+     * 前端按 SSE 事件累加更自然，也不会因多会话/多 SSE 连接串账。</p>
+     */
+    public static StreamEvent tokenUsage(int promptTokens, int completionTokens, int totalTokens,
+                                         int requestPromptTokens, int modelContextWindow, String contextSource) {
+        return tokenUsage(promptTokens, completionTokens, totalTokens, requestPromptTokens,
+                modelContextWindow, contextSource, "fallback");
+    }
+
+    public static StreamEvent tokenUsage(int promptTokens, int completionTokens, int totalTokens,
+                                         int requestPromptTokens, int modelContextWindow, String contextSource,
+                                         String contextWindowSource) {
         return new StreamEvent(EventType.TOKEN_USAGE, "",
                 Map.of("promptTokens", promptTokens, "completionTokens", completionTokens,
-                       "totalTokens", totalTokens, "modelContextWindow", modelContextWindow));
+                       "totalTokens", totalTokens, "requestPromptTokens", requestPromptTokens,
+                       "modelContextWindow", modelContextWindow,
+                       "contextSource", contextSource != null ? contextSource : Message.TokenUsage.SOURCE_UNKNOWN,
+                       "contextWindowSource", contextWindowSource != null ? contextWindowSource : "fallback"));
     }
     
     // ==================== Getters ====================
@@ -330,11 +356,19 @@ public class StreamEvent {
                     Integer promptTokens = getMeta("promptTokens");
                     Integer completionTokens = getMeta("completionTokens");
                     Integer totalTokens = getMeta("totalTokens");
+                    Integer requestPromptTokens = getMeta("requestPromptTokens");
                     Integer modelContextWindow = getMeta("modelContextWindow");
+                    String contextSource = getMeta("contextSource");
+                    String contextWindowSource = getMeta("contextWindowSource");
                     node.put("promptTokens", promptTokens != null ? promptTokens : 0);
                     node.put("completionTokens", completionTokens != null ? completionTokens : 0);
                     node.put("totalTokens", totalTokens != null ? totalTokens : 0);
+                    node.put("requestPromptTokens",
+                            requestPromptTokens != null ? requestPromptTokens : (promptTokens != null ? promptTokens : 0));
                     node.put("modelContextWindow", modelContextWindow != null ? modelContextWindow : 0);
+                    node.put("contextSource",
+                            contextSource != null ? contextSource : Message.TokenUsage.SOURCE_UNKNOWN);
+                    node.put("contextWindowSource", contextWindowSource != null ? contextWindowSource : "fallback");
                 }
             }
 

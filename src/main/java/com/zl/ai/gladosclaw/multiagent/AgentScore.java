@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.multiagent;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.zl.ai.gladosclaw.util.AtomicJsonStore;
 
 import java.io.File;
 import java.io.IOException;
@@ -71,15 +72,11 @@ public class AgentScore {
 
     static AgentScore load(File file) {
         if (!file.exists()) return new AgentScore();
-        try {
-            return MAPPER.readValue(file, AgentScore.class);
-        } catch (IOException e) {
-            return new AgentScore();
-        }
+        AgentScore score = AtomicJsonStore.readJsonOrNull(file.toPath(), MAPPER, AgentScore.class);
+        return score != null ? score : new AgentScore();
     }
 
     void save(File file) throws IOException {
-        file.getParentFile().mkdirs();
-        MAPPER.writeValue(file, this);
+        AtomicJsonStore.write(file.toPath(), MAPPER.writeValueAsString(this));
     }
 }

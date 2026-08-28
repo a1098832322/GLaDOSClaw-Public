@@ -4,6 +4,12 @@ import com.zl.ai.gladosclaw.harness.microkernel.ApprovalGateway;
 import com.zl.ai.gladosclaw.harness.select.ArchitectureRecommendation;
 import com.zl.ai.gladosclaw.harness.select.HarnessSelector;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.multiagent.TeamConcurrencyManager;
+import com.zl.ai.gladosclaw.runtime.ExecutionEvent;
+import com.zl.ai.gladosclaw.runtime.ExecutionEventStore;
+import com.zl.ai.gladosclaw.runtime.InMemoryExecutionEventStore;
+import com.zl.ai.gladosclaw.runtime.JsonlExecutionEventStore;
+import java.nio.file.Path;
 
 import java.util.Arrays;
 import java.util.List;
@@ -11,6 +17,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -29,16 +38,26 @@ public class HarnessService {
     private final Map<String, HarnessExecution> executions = new ConcurrentHashMap<>();
     private final Map<String, ApprovalGateway> approvalRegistry = new ConcurrentHashMap<>();
     private final AtomicInteger seq = new AtomicInteger(1);
+    private final ExecutionEventStore eventStore;
 
-    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
+    private final ExecutorService executor = new ThreadPoolExecutor(2, 8, 60, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32), r -> {
         Thread t = new Thread(r, "harness-exec");
         t.setDaemon(true);
         return t;
-    });
+    }, new ThreadPoolExecutor.CallerRunsPolicy());
 
     public HarnessService(Supplier<HarnessComponents> componentsSupplier, HarnessSelector selector) {
+        this(componentsSupplier, selector, null);
+    }
+
+    /** Optional JSONL path enables durable execution history without changing the public config format. */
+    public HarnessService(Supplier<HarnessComponents> componentsSupplier, HarnessSelector selector,
+                          Path eventLogPath) {
         this.componentsSupplier = componentsSupplier;
         this.selector = selector;
+        this.eventStore = eventLogPath == null
+                ? new InMemoryExecutionEventStore() : new JsonlExecutionEventStore(eventLogPath);
     }
 
     // ---- 选型 ----
@@ -64,7 +83,7 @@ public class HarnessService {
         HarnessConfig config = buildConfig(rec, context, components);
         Harness harness = factory.instantiate(rec.getType(), config, components);
         String id = "h-" + seq.getAndIncrement() + "-" + (System.currentTimeMillis() % 100000);
-        HarnessExecution exec = new HarnessExecution(id, harness, context);
+        HarnessExecution exec = new HarnessExecution(id, harness, context, eventStore);
         executions.put(id, exec);
         exec.start(executor);
         logger.info("Harness submitted", Map.of("executionId", id, "type", rec.getType().name(),
@@ -78,6 +97,9 @@ public class HarnessService {
         HarnessComponents components = componentsSupplier.get();
         HarnessConfig config = buildConfig(rec, context, components);
         Harness harness = factory.instantiate(rec.getType(), config, components);
+        String teamId = context.getMetadata().get("teamId") instanceof String value ? value : null;
+        String previousTeamId = TeamConcurrencyManager.currentTeamId();
+        if (teamId != null && !teamId.isBlank()) TeamConcurrencyManager.setCurrentTeamId(teamId);
         try {
             HarnessResult result = harness.execute(context);
             logger.info("Harness sync executed", Map.of("type", rec.getType().name(),
@@ -85,6 +107,14 @@ public class HarnessService {
             return result;
         } catch (HarnessException e) {
             return HarnessResult.failed(null, e.getMessage());
+        } finally {
+            if (teamId != null && !teamId.isBlank()) {
+                if (previousTeamId == null || previousTeamId.isBlank()) {
+                    TeamConcurrencyManager.clearCurrentTeamId();
+                } else {
+                    TeamConcurrencyManager.setCurrentTeamId(previousTeamId);
+                }
+            }
         }
     }
 
@@ -109,6 +139,10 @@ public class HarnessService {
     }
 
     public Map<String, HarnessExecution> getExecutions() { return executions; }
+
+    public List<ExecutionEvent> events(String executionId) {
+        return eventStore.events(executionId);
+    }
 
     // ---- 微内核审批 ----
 

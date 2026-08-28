@@ -17,10 +17,15 @@ public class SectionContext {
     private final PromptOptimizer promptOptimizer;
     private final SkillsLoader skillsLoader;
     private final MemoryStore memory;
+    private final String pythonExecutablePath;
+    private final String channel;
+    private final String chatId;
+    private final String sessionKey;
     
     public SectionContext(String currentMessage, String workspace, int contextWindow,
                          ToolRegistry tools, PromptOptimizer promptOptimizer,
-                         SkillsLoader skillsLoader, MemoryStore memory) {
+                         SkillsLoader skillsLoader, MemoryStore memory,
+                         String pythonExecutablePath, String channel, String chatId, String sessionKey) {
 
         this.currentMessage = currentMessage;
         this.workspace = workspace;
@@ -29,6 +34,10 @@ public class SectionContext {
         this.promptOptimizer = promptOptimizer;
         this.skillsLoader = skillsLoader;
         this.memory = memory;
+        this.pythonExecutablePath = pythonExecutablePath == null ? "" : pythonExecutablePath;
+        this.channel = channel == null ? "" : channel;
+        this.chatId = chatId == null ? "" : chatId;
+        this.sessionKey = sessionKey == null ? "" : sessionKey;
     }
     
     public String getCurrentMessage() {
@@ -58,4 +67,14 @@ public class SectionContext {
     public MemoryStore getMemory() {
         return memory;
     }
+
+    public String getPythonExecutablePath() {
+        return pythonExecutablePath;
+    }
+
+    public String getChannel() { return channel; }
+
+    public String getChatId() { return chatId; }
+
+    public String getSessionKey() { return sessionKey; }
 }

@@ -17,7 +17,8 @@ public class MemorySection implements ContextSection {
     @Override
     public String build(SectionContext context) {
         int memoryBudget = calculateMemoryTokenBudget(context.getContextWindow());
-        String memoryContext = context.getMemory().getMemoryContext(context.getCurrentMessage(), memoryBudget);
+        String memoryContext = context.getMemory().getMemoryContext(
+                context.getCurrentMessage(), memoryBudget, context.getChannel(), context.getSessionKey());
         
         if (StringUtils.isNotBlank(memoryContext)) {
             return "# Memory\n\n" + memoryContext;

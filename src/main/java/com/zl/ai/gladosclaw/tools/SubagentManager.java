@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.tools;
 
+import com.zl.ai.gladosclaw.GladosClawException;
 import com.zl.ai.gladosclaw.agent.ReActExecutor;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.bus.InboundMessage;
 import com.zl.ai.gladosclaw.bus.MessageBus;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
@@ -19,13 +21,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * 子代理管理器
  * 用于生成和跟踪子代理任务
  */
 public class SubagentManager {
+    private static final int MAX_SUBAGENT_EVENT_RESULT_CHARS = 48000;
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("subagent");
 
@@ -35,14 +42,18 @@ public class SubagentManager {
     private static final long CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 
     private static final int DEFAULT_MAX_ITERATIONS = 10;
+    private static final int MAX_FAILURE_DETAIL_LENGTH = 500;
+    private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
+            "(?i)(authorization|api[_-]?key|token|secret|password)\\s*[:=]\\s*[^\\s,;]+"
+    );
+    private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)bearer\\s+[^\\s,;]+");
+    private static final Pattern COMMON_API_KEY = Pattern.compile("(?:sk-[A-Za-z0-9_-]{10,}|AIza[A-Za-z0-9_-]{12,})");
 
     private final Map<String, SubagentTask> tasks = new ConcurrentHashMap<>();
-    private final LLMProvider provider;
+    private final Supplier<AgentExecutionContext> contextSupplier;
     private final MessageBus bus;
     private final String workspace;
     private final ToolRegistry tools;
-    private final String model;
-    private final int maxIterations;
     private final AtomicInteger nextId = new AtomicInteger(1);
     private final ExecutorService executor;
     private volatile long lastCleanup = System.currentTimeMillis();
@@ -59,6 +70,16 @@ public class SubagentManager {
         private String status;
         private String result;
         private long created;
+        private transient AgentExecutionContext executionContext;
+        private String provider;
+        private String actualModel;
+        private long modelContextRevision;
+        private String failureCode;
+        private String failureDetail;
+        private String parentExecutionId;
+        private SubagentOutcome outcome;
+        private long startedAt;
+        private long endedAt;
 
         public SubagentTask() {
         }
@@ -127,23 +148,54 @@ public class SubagentManager {
         public void setCreated(long created) {
             this.created = created;
         }
+
+        public String getProvider() { return provider; }
+        public String getActualModel() { return actualModel; }
+        public long getModelContextRevision() { return modelContextRevision; }
+        public String getFailureCode() { return failureCode; }
+        public String getFailureDetail() { return failureDetail; }
+        public String getParentExecutionId() { return parentExecutionId; }
+        public SubagentOutcome getOutcome() { return outcome; }
+        public long getStartedAt() { return startedAt; }
+        public long getEndedAt() { return endedAt; }
+
+        private void setExecutionContext(AgentExecutionContext context) {
+            this.executionContext = context;
+            this.provider = context.providerName();
+            this.actualModel = context.actualModel();
+            this.modelContextRevision = context.revision();
+            this.parentExecutionId = context.executionId();
+            this.startedAt = System.currentTimeMillis();
+        }
+
+        private void setFailure(String failureCode, String failureDetail) {
+            this.failureCode = failureCode;
+            this.failureDetail = failureDetail;
+        }
     }
 
-    public SubagentManager(LLMProvider provider, String workspace, MessageBus bus,
-                           ToolRegistry tools, String model, int maxIterations) {
-        this.provider = provider;
+    /** Uses the supplied context at invocation time; it is then fixed on the task. */
+    public SubagentManager(Supplier<AgentExecutionContext> contextSupplier, String workspace, MessageBus bus,
+                           ToolRegistry tools) {
+        this.contextSupplier = contextSupplier;
         this.workspace = workspace;
         this.bus = bus;
         this.tools = tools;
-        this.model = model;
-        this.maxIterations = maxIterations > 0 ? maxIterations : DEFAULT_MAX_ITERATIONS;
-        // 使用线程池管理子代理任务
-        this.executor = Executors.newCachedThreadPool(r -> {
+        this.executor = new ThreadPoolExecutor(2, 16, 60, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(64), r -> {
             Thread t = new Thread(r);
             t.setDaemon(true);
             t.setName("subagent-pool-" + t.getId());
             return t;
-        });
+        }, new ThreadPoolExecutor.CallerRunsPolicy());
+    }
+
+    /** @deprecated Use the context-supplier constructor so model reloads are inherited. */
+    @Deprecated
+    public SubagentManager(LLMProvider provider, String workspace, MessageBus bus,
+                           ToolRegistry tools, String model, int maxIterations) {
+        this(() -> new AgentExecutionContext(provider, provider.getName(), model,
+                maxIterations > 0 ? maxIterations : DEFAULT_MAX_ITERATIONS, 16384, 0), workspace, bus, tools);
     }
 
     /**
@@ -159,7 +211,7 @@ public class SubagentManager {
      * 结果作为 tool_result 直接返回给主 Agent 的推理循环。
      */
     public String spawnAndWait(String task, String label) {
-        return spawnAndWaitStream(task, label, null);
+        return spawnAndWaitStream(task, label, null, contextSupplier.get());
     }
 
     /**
@@ -172,6 +224,11 @@ public class SubagentManager {
      * @return 子代理的执行结果
      */
     public String spawnAndWaitStream(String task, String label, LLMProvider.EnhancedStreamCallback callback) {
+        return spawnAndWaitStream(task, label, callback, contextSupplier.get());
+    }
+
+    public String spawnAndWaitStream(String task, String label, LLMProvider.EnhancedStreamCallback callback,
+                                     AgentExecutionContext executionContext) {
         maybeCleanupOldTasks();
 
         String taskId = "subagent-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + nextId.getAndIncrement();
@@ -184,6 +241,7 @@ public class SubagentManager {
         subagentTask.setOriginChatId("sync");
         subagentTask.setStatus("running");
         subagentTask.setCreated(System.currentTimeMillis());
+        subagentTask.setExecutionContext(executionContext);
 
         tasks.put(taskId, subagentTask);
 
@@ -204,7 +262,8 @@ public class SubagentManager {
         // 通过回调输出子代理结束事件
         if (callback != null) {
             boolean success = "completed".equals(subagentTask.getStatus());
-            callback.onEvent(StreamEvent.subagentEnd(taskId, subagentTask.getResult(), success));
+            callback.onEvent(StreamEvent.subagentEnd(taskId,
+                    compactSubagentEventResult(subagentTask.getResult()), success));
         }
 
         return subagentTask.getResult();
@@ -213,6 +272,14 @@ public class SubagentManager {
     /**
      * 同步执行子代理任务（不通过 MessageBus 回传，直接将结果写入 task 对象）。
      */
+    private String compactSubagentEventResult(String result) {
+        if (result == null || result.length() <= MAX_SUBAGENT_EVENT_RESULT_CHARS) {
+            return result;
+        }
+        return result.substring(0, MAX_SUBAGENT_EVENT_RESULT_CHARS)
+                + "\n...[subagent result truncated for live display]";
+    }
+
     private void runTaskSync(SubagentTask task) {
         runTaskSyncWithStream(task, null);
     }
@@ -238,23 +305,28 @@ public class SubagentManager {
 
         try {
             // 使用默认的 maxTokens（子代理场景下不使用模型特定的上下文窗口）
-            int defaultMaxTokens = 16384;
-            ReActExecutor reActExecutor = new ReActExecutor(provider, tools, subagentSessions, model
-                    , provider.getName(), maxIterations, defaultMaxTokens);
+            AgentExecutionContext context = task.executionContext;
+            ReActExecutor reActExecutor = createExecutor(context, subagentSessions);
 
             String result;
 
             if (callback != null) {
                 // 使用流式执行，将子代理的输出通过回调传递
-                result = reActExecutor.executeStream(messages, sessionKey, chunk -> {
+                LLMProvider.EnhancedStreamCallback childCallback = event -> {
+                    if (event != null && event.getType() == StreamEvent.EventType.CONTENT) {
+                        callback.onEvent(StreamEvent.subagentContent(task.getId(), event.getContent()));
+                    }
+                };
+                    result = reActExecutor.executeStream(messages, sessionKey, childCallback,
+                            context.cancellationToken());
                     // 将子代理的内容包装为 subagentContent 事件
-                    callback.onEvent(StreamEvent.subagentContent(task.getId(), chunk));
-                });
             } else {
-                result = reActExecutor.execute(messages, sessionKey);
+                result = reActExecutor.execute(messages, sessionKey, context.cancellationToken());
             }
 
             task.setStatus("completed");
+            task.outcome = SubagentOutcome.SUCCESS;
+            task.endedAt = System.currentTimeMillis();
             task.setResult(result != null ? result : "任务已完成但无返回内容");
 
             logger.info("Sync subagent task completed", Map.of(
@@ -262,12 +334,7 @@ public class SubagentManager {
                     "result_length", task.getResult().length()
             ));
         } catch (Exception e) {
-            task.setStatus("failed");
-            task.setResult("子代理执行失败: " + e.getMessage());
-            logger.error("Sync subagent task failed", Map.of(
-                    "task_id", task.getId(),
-                    "error", e.getMessage()
-            ));
+            recordFailure(task, e, "Sync subagent task failed");
         }
     }
 
@@ -276,6 +343,11 @@ public class SubagentManager {
      * 子代理在后台线程中运行，完成后通过 MessageBus 通知主 Agent。
      */
     public String spawn(String task, String label, String originChannel, String originChatId) {
+        return spawn(task, label, originChannel, originChatId, contextSupplier.get());
+    }
+
+    public String spawn(String task, String label, String originChannel, String originChatId,
+                        AgentExecutionContext executionContext) {
         // 定期清理过期任务
         maybeCleanupOldTasks();
 
@@ -289,6 +361,7 @@ public class SubagentManager {
         subagentTask.setOriginChatId(originChatId != null ? originChatId : "direct");
         subagentTask.setStatus("running");
         subagentTask.setCreated(System.currentTimeMillis());
+        subagentTask.setExecutionContext(executionContext);
 
         tasks.put(taskId, subagentTask);
 
@@ -326,12 +399,13 @@ public class SubagentManager {
 
         try {
             // 使用默认的 maxTokens（子代理场景下不使用模型特定的上下文窗口）
-            int defaultMaxTokens = 16384;
-            // 使用 ReActExecutor 实现完整的工具调用和循环能力
-            ReActExecutor executor = new ReActExecutor(provider, tools, subagentSessions, model, provider.getName(), maxIterations, defaultMaxTokens);
-            String result = executor.execute(messages, sessionKey);
+            AgentExecutionContext context = task.executionContext;
+            ReActExecutor executor = createExecutor(context, subagentSessions);
+            String result = executor.execute(messages, sessionKey, context.cancellationToken());
 
             task.setStatus("completed");
+            task.outcome = SubagentOutcome.SUCCESS;
+            task.endedAt = System.currentTimeMillis();
             task.setResult(result != null ? result : "任务已完成但无返回内容");
 
             logger.info("Subagent task completed", Map.of(
@@ -339,12 +413,7 @@ public class SubagentManager {
                     "result_length", task.getResult().length()
             ));
         } catch (Exception e) {
-            task.setStatus("failed");
-            task.setResult("错误: " + e.getMessage());
-            logger.error("Subagent task failed", Map.of(
-                    "task_id", task.getId(),
-                    "error", e.getMessage()
-            ));
+            recordFailure(task, e, "Subagent task failed");
         } finally {
             // 发送通知消息回主 Agent
             sendTaskCompletion(task);
@@ -359,11 +428,14 @@ public class SubagentManager {
             return;
         }
 
+        boolean success = "completed".equals(task.getStatus()) && task.getOutcome() == SubagentOutcome.SUCCESS;
         String announceContent;
         if (task.getLabel() != null && !task.getLabel().isEmpty()) {
-            announceContent = "任务 '" + task.getLabel() + "' 已完成。\n\n结果:\n" + task.getResult();
+            announceContent = "任务 '" + task.getLabel() + (success ? "' 已完成。" : "' 未成功完成（" + task.getOutcome() + "）。")
+                    + "\n\n结果:\n" + task.getResult();
         } else {
-            announceContent = "任务已完成。\n\n结果:\n" + task.getResult();
+            announceContent = (success ? "任务已完成。" : "任务未成功完成（" + task.getOutcome() + "）。")
+                    + "\n\n结果:\n" + task.getResult();
         }
 
         bus.publishInbound(new InboundMessage(
@@ -372,6 +444,61 @@ public class SubagentManager {
                 task.getOriginChannel() + ":" + task.getOriginChatId(),
                 announceContent
         ));
+    }
+
+    /** Restores the immutable execution snapshot for every subagent invocation path. */
+    private ReActExecutor createExecutor(AgentExecutionContext context, SessionManager sessions) {
+        ReActExecutor executor = new ReActExecutor(context.provider(), tools, sessions,
+                context.actualModel(), context.providerName(), context.maxIterations(), context.maxTokens());
+        executor.setModelContextWindow(context.modelContextWindow());
+        executor.setThinkingEnabled(context.thinkingEnabled());
+        executor.setTemperature(context.temperature());
+        executor.setMaxParallelToolCalls(context.maxParallelToolCalls());
+        executor.setTokenUsageStore(context.tokenUsageStore());
+        executor.setHookDispatcher(context.hookDispatcher());
+        executor.setExecutionContext(context);
+        return executor;
+    }
+
+    private void recordFailure(SubagentTask task, Exception failure, String logMessage) {
+        String failureCode = resolveFailureCode(failure);
+        String failureDetail = sanitizeFailureDetail(failure);
+        task.setStatus("failed");
+        task.outcome = task.executionContext != null && task.executionContext.cancellationToken().isCancelled()
+                ? SubagentOutcome.CANCELLED : SubagentOutcome.FAILED;
+        task.endedAt = System.currentTimeMillis();
+        task.setFailure(failureCode, failureDetail);
+        task.setResult("子代理执行失败（" + failureCode + "）。请稍后重试或查看系统诊断。");
+        logger.error(logMessage, Map.of(
+                "task_id", task.getId(),
+                "provider", task.getProvider(),
+                "actual_model", task.getActualModel(),
+                "model_context_revision", task.getModelContextRevision(),
+                "failure_code", failureCode,
+                "failure_detail", failureDetail
+        ));
+    }
+
+    private static String resolveFailureCode(Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof GladosClawException exception
+                    && exception.getErrorCode() != null && !exception.getErrorCode().isBlank()) {
+                return exception.getErrorCode();
+            }
+            current = current.getCause();
+        }
+        return "SUBAGENT_EXECUTION_FAILED";
+    }
+
+    private static String sanitizeFailureDetail(Throwable failure) {
+        String detail = failure.getMessage();
+        if (detail == null || detail.isBlank()) detail = failure.getClass().getSimpleName();
+        detail = BEARER_TOKEN.matcher(detail).replaceAll("Bearer [REDACTED]");
+        detail = SENSITIVE_ASSIGNMENT.matcher(detail).replaceAll("$1=[REDACTED]");
+        detail = COMMON_API_KEY.matcher(detail).replaceAll("[REDACTED]");
+        return detail.length() <= MAX_FAILURE_DETAIL_LENGTH
+                ? detail : detail.substring(0, MAX_FAILURE_DETAIL_LENGTH) + "...";
     }
 
     /**
@@ -410,7 +537,8 @@ public class SubagentManager {
         for (Map.Entry<String, SubagentTask> entry : tasks.entrySet()) {
             SubagentTask task = entry.getValue();
             // 清理已完成或失败且超过保留时间的任务
-            boolean isFinished = "completed".equals(task.getStatus()) || "failed".equals(task.getStatus());
+            boolean isFinished = "completed".equals(task.getStatus()) || "failed".equals(task.getStatus())
+                    || "cancelled".equals(task.getStatus());
             boolean isExpired = now - task.getCreated() > TASK_RETENTION_MS;
 
             if (isFinished && isExpired) {

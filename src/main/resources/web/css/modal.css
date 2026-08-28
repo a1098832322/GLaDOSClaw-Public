@@ -8,7 +8,9 @@
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     z-index: 9999;
     animation: fadeIn 0.2s ease-out;
 }
@@ -22,6 +24,7 @@
 /* Modal Content */
 .modal-content {
     background: var(--card);
+    border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     width: 90%;
@@ -31,8 +34,12 @@
     animation: slideInUp 0.3s ease-out;
 }
 
+body.dark-theme .modal {
+    background: rgba(2, 1, 10, 0.68);
+}
+
 body.dark-theme .modal-content {
-    box-shadow: 0 8px 32px rgba(0, 255, 65, 0.2);
+    box-shadow: 0 18px 54px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(34, 211, 238, 0.08);
 }
 
 /* Modal Header */
@@ -49,10 +56,6 @@ body.dark-theme .modal-content {
     font-size: 18px;
     font-weight: 600;
     color: var(--text);
-}
-
-body.dark-theme .modal-header h3 {
-    color: #e0e7ff;
 }
 
 .modal-close {
@@ -76,11 +79,6 @@ body.dark-theme .modal-header h3 {
     color: var(--text);
 }
 
-body.dark-theme .modal-close:hover {
-    background: rgba(0, 255, 65, 0.1);
-    color: #00ff41;
-}
-
 /* Modal Body */
 .modal-body {
     padding: 20px;
@@ -89,6 +87,74 @@ body.dark-theme .modal-close:hover {
     line-height: 1.6;
     max-height: 400px;
     overflow-y: auto;
+}
+
+.app-dialog-body {
+    min-height: 92px;
+    display: flex;
+    align-items: center;
+}
+
+.app-dialog-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    width: 100%;
+}
+
+.app-dialog-message p {
+    margin: 2px 0 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.app-dialog-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border-radius: 50%;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.app-dialog-info .app-dialog-icon {
+    color: var(--primary);
+    background: var(--primary-light);
+}
+
+.app-dialog-success .app-dialog-icon {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.app-dialog-warning .app-dialog-icon {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 16%, transparent);
+}
+
+.app-dialog-error .app-dialog-icon {
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
+body.dark-theme .app-dialog-body {
+    color: var(--text);
+}
+
+body.dark-theme .modal-close:focus-visible,
+body.dark-theme .modal-footer button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .modal,
+    .modal-content {
+        animation: none;
+    }
 }
 
 .modal-body p {
@@ -136,11 +202,6 @@ body.dark-theme .modal-close:hover {
         transform: translateY(0);
         opacity: 1;
     }
-}
-
-/* Dark Theme Adjustments */
-body.dark-theme .modal {
-    background: rgba(0, 0, 0, 0.7);
 }
 
 /* Responsive */

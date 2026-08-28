@@ -264,8 +264,23 @@ public class AgentDefinition {
     public String getWorkspacePath() { return workspacePath; }
     public void setWorkspacePath(String workspacePath) { this.workspacePath = workspacePath; }
 
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public synchronized String getStatus() { return status; }
+    public synchronized void setStatus(String status) { this.status = status; }
+
+    /**
+     * Performs a guarded status transition.  Worker completion must not turn an
+     * Agent that was taken offline concurrently back into idle.
+     */
+    public synchronized boolean transitionStatus(String expected, String next) {
+        if (!Objects.equals(this.status, expected)) return false;
+        this.status = next;
+        return true;
+    }
+
+    /** Restores a busy Agent after work, without overriding offline. */
+    public boolean setIdleIfBusy() {
+        return transitionStatus("busy", "idle");
+    }
 
     public List<String> getAllowedTools() { return allowedTools; }
     public void setAllowedTools(List<String> allowedTools) {

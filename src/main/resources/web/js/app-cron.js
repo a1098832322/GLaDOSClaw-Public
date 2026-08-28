@@ -5,6 +5,9 @@ GLaDOSConsole.prototype.loadCronJobs = async function () {
         document.getElementById('refreshCronBtn').onclick = () => this.loadCronJobs();
         try {
             const response = await this.authFetch('/api/cron');
+            if (!response.ok) {
+                throw new Error(`Failed to load cron jobs: ${response.status}`);
+            }
             const jobs = await response.json();
             
             const list = document.getElementById('cronList');
@@ -13,23 +16,51 @@ GLaDOSConsole.prototype.loadCronJobs = async function () {
                 return;
             }
             
-            list.innerHTML = jobs.map(job => `
-                <div class="cron-item">
-                    <div class="cron-info">
-                        <div class="cron-name">${job.name}</div>
-                        <div class="cron-meta">${job.schedule} • ${job.message.substring(0, 50)}...</div>
-                    </div>
-                    <span class="badge ${job.enabled ? 'badge-success' : 'badge-disabled'}">${job.enabled ? '已启用' : '已禁用'}</span>
-                    <div class="cron-actions">
-                        <button class="btn btn-secondary btn-sm" onclick="app.toggleCronJob('${job.id}', ${!job.enabled})">${job.enabled ? '禁用' : '启用'}</button>
-                        <button class="btn btn-danger btn-sm" onclick="app.deleteCronJob('${job.id}')">删除</button>
-                    </div>
-                </div>
-            `).join('');
+            list.replaceChildren(...jobs.map(job => this.createCronJobElement(job)));
         } catch (error) {
-            console.error('Failed to load cron jobs:', error);
+            GLaDOSLogger.error('Failed to load cron jobs:', error);
         }
 
+};
+
+GLaDOSConsole.prototype.createCronJobElement = function (job) {
+        const id = typeof job.id === 'string' ? job.id : '';
+        const item = document.createElement('div');
+        const info = document.createElement('div');
+        const name = document.createElement('div');
+        const meta = document.createElement('div');
+        const badge = document.createElement('span');
+        const actions = document.createElement('div');
+        const toggle = document.createElement('button');
+        const remove = document.createElement('button');
+
+        item.className = 'cron-item';
+        info.className = 'cron-info';
+        name.className = 'cron-name';
+        meta.className = 'cron-meta';
+        badge.className = `badge ${job.enabled ? 'badge-success' : 'badge-disabled'}`;
+        actions.className = 'cron-actions';
+        toggle.className = 'btn btn-secondary btn-sm';
+        remove.className = 'btn btn-danger btn-sm';
+
+        name.textContent = String(job.name || '未命名任务');
+        meta.textContent = `${String(job.schedule || '未设置计划')} • ${String(job.message || '').slice(0, 50)}...`;
+        badge.textContent = job.enabled ? '已启用' : '已禁用';
+        toggle.textContent = job.enabled ? '禁用' : '启用';
+        remove.textContent = '删除';
+
+        if (!id) {
+            toggle.disabled = true;
+            remove.disabled = true;
+        } else {
+            toggle.addEventListener('click', () => this.toggleCronJob(id, !job.enabled));
+            remove.addEventListener('click', () => this.deleteCronJob(id));
+        }
+
+        info.append(name, meta);
+        actions.append(toggle, remove);
+        item.append(info, badge, actions);
+        return item;
 };
 
 GLaDOSConsole.prototype.showAddCronModal = function () {
@@ -59,11 +90,11 @@ GLaDOSConsole.prototype.showAddCronModal = function () {
             </div>
             <div class="form-group">
                 <label>通道（可选）</label>
-                <input class="form-control" id="cronChannel" placeholder="例如：dingtalk, telegram（留空使用默认通道）">
+                <input class="form-control" id="cronChannel" placeholder="例如：qqbot, dingtalk（留空使用默认通道）">
             </div>
             <div class="form-group">
                 <label>目标 / 聊天 ID（可选）</label>
-                <input class="form-control" id="cronTo" placeholder="目标聊天 ID（留空使用通道默认值）">
+                <input class="form-control" id="cronTo" placeholder="QQ 示例：qqbot:c2c:<openid> 或 qqbot:group:<group_openid>">
             </div>
 
         `, async () => {
@@ -80,11 +111,14 @@ GLaDOSConsole.prototype.showAddCronModal = function () {
             const to = document.getElementById('cronTo').value.trim();
             if (channel) data.channel = channel;
             if (to) data.to = to;
-            await this.authFetch('/api/cron', {
+            const response = await this.authFetch('/api/cron', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
+            if (!response.ok) {
+                throw new Error(`Failed to create cron job: ${response.status}`);
+            }
             this.loadCronJobs();
         });
 
@@ -101,17 +135,32 @@ GLaDOSConsole.prototype.showAddCronModal = function () {
 };
 
 GLaDOSConsole.prototype.toggleCronJob = async function (id, enabled) {
-        await this.authFetch(`/api/cron/${id}/enable`, {
-            method: 'POST',
+    try {
+        const response = await this.authFetch(`/api/cron/${encodeURIComponent(id)}/enable`, {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ enabled })
         });
+        if (!response.ok) {
+            throw new Error(`Failed to update cron job: ${response.status}`);
+        }
         this.loadCronJobs();
+    } catch (error) {
+        GLaDOSLogger.error('Failed to update cron job:', error);
+        this.showToast('更新定时任务失败', 'error');
+    }
 };
 
 GLaDOSConsole.prototype.deleteCronJob = async function (id) {
-        if (!confirm('确定要删除此任务吗？')) return;
-        await this.authFetch(`/api/cron/${id}`, { method: 'POST' });
+        if (!await this.customConfirm('确定要删除此任务吗？', '删除定时任务', '删除', '取消')) return;
+    try {
+        const response = await this.authFetch(`/api/cron/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!response.ok) {
+            throw new Error(`Failed to delete cron job: ${response.status}`);
+        }
         this.loadCronJobs();
+    } catch (error) {
+        GLaDOSLogger.error('Failed to delete cron job:', error);
+        this.showToast('删除定时任务失败', 'error');
+    }
 };
-

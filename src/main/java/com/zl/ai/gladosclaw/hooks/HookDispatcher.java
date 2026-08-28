@@ -59,6 +59,10 @@ public final class HookDispatcher {
         return registry;
     }
 
+    public void unregisterOwner(String owner) {
+        registry.unregisterOwner(owner);
+    }
+
     /**
      * 触发一次事件。
      *

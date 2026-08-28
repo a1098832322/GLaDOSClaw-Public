@@ -6,6 +6,8 @@ import com.zl.ai.gladosclaw.mcp.MCPClient;
 import com.zl.ai.gladosclaw.mcp.MCPManager;
 import com.zl.ai.gladosclaw.mcp.MCPMessage;
 import com.zl.ai.gladosclaw.mcp.MCPServerInfo;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +22,7 @@ import java.util.Map;
  * 工具名格式：mcp_{serverName}_{toolName}
  * 例如：mcp_my-mcp-server_search_documents
  */
-public class MCPTool implements Tool {
+public class MCPTool implements Tool, ExecutionContextAware {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("mcp");
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -31,6 +33,8 @@ public class MCPTool implements Tool {
     private final MCPServerInfo.ToolInfo toolInfo;
     private volatile MCPClient client;
     private final MCPManager manager;
+    private final ThreadLocal<CancellationToken> cancellationToken = new ThreadLocal<>();
+    private final ThreadLocal<AgentExecutionContext> executionContext = new ThreadLocal<>();
 
     public MCPTool(String serverName, MCPServerInfo.ToolInfo toolInfo,
                    MCPClient client, MCPManager manager) {
@@ -45,6 +49,17 @@ public class MCPTool implements Tool {
     @Override
     public String name() {
         return registeredName;
+    }
+
+    @Override
+    public void setExecutionContext(AgentExecutionContext context) {
+        if (context == null) {
+            executionContext.remove();
+            cancellationToken.remove();
+        } else {
+            executionContext.set(context);
+            cancellationToken.set(context.cancellationToken());
+        }
     }
 
     @Override
@@ -70,6 +85,12 @@ public class MCPTool implements Tool {
 
     @Override
     public String execute(Map<String, Object> args) throws ToolException {
+        AgentExecutionContext context = executionContext.get();
+        if (context != null
+                && !context.toolInvocationPolicy().networkAllowed()
+                && manager.isNetworkServer(serverName)) {
+            return "Error: MCP network access is disabled by the execution policy";
+        }
         // 检查连接状态，如果断开则尝试自动重连
         if (!client.isConnected()) {
             try {
@@ -100,7 +121,7 @@ public class MCPTool implements Tool {
                     "tool", toolName
             ));
 
-            MCPMessage response = client.sendRequest("tools/call", mcpParams);
+            MCPMessage response = client.sendRequest("tools/call", mcpParams, cancellationToken.get());
 
             if (response.getResult() != null) {
                 return formatResult(response.getResult());

@@ -96,7 +96,7 @@ public class ReflectionHandler {
             }
         } catch (Exception e) {
             logger.error("Reflection API error", Map.of("error", e.getMessage(), "path", path));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -280,6 +280,7 @@ public class ReflectionHandler {
                 } else {
                     boolean applied = comps.applier.apply(found.get());
                     if (applied) {
+                        comps.engine.persistProposalState();
                         WebUtils.sendJson(exchange, 200, WebUtils.successJson("方案已应用: " + proposalId), corsOrigin);
                     } else {
                         WebUtils.sendJson(exchange, 500, WebUtils.errorJson("Failed to apply proposal"), corsOrigin);

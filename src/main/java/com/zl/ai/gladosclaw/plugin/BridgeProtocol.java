@@ -41,6 +41,13 @@ public class BridgeProtocol {
         public boolean isSuccess() { return error == null; }
     }
 
+    /** Bridge 主动推送的事件（没有 request id）。 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Event {
+        public String event;
+        public Map<String, Object> payload;
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ErrorInfo {
         public int code;
@@ -53,4 +60,9 @@ public class BridgeProtocol {
     public static final String METHOD_TOOL_EXEC   = "tool.execute";
     public static final String METHOD_HOOK_INVOKE = "hook.invoke";
     public static final String METHOD_CONFIG_GET  = "config.get";
+    public static final String METHOD_CONFIG_SET  = "config.set";
+    public static final String METHOD_CHANNEL_LIST = "channel.list";
+    public static final String METHOD_CHANNEL_START = "channel.start";
+    public static final String METHOD_CHANNEL_STOP = "channel.stop";
+    public static final String METHOD_CHANNEL_SEND = "channel.send";
 }

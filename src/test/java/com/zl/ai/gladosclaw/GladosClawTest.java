@@ -3,6 +3,10 @@ package com.zl.ai.gladosclaw;
 import com.zl.ai.gladosclaw.cli.CliCommand;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -43,8 +47,15 @@ class GladosClawTest {
      */
     @Test
     void testRun_NoArgs_ReturnsError() {
-        int exitCode = GladosClaw.run(new String[]{});
-        assertEquals(1, exitCode, "Should return 1 when no arguments provided");
+        InputStream originalIn = System.in;
+        try {
+            // 无参数启动会进入交互式启动或 onboard；提供固定无效选项，确保测试不等待终端输入。
+            System.setIn(new ByteArrayInputStream("3\n".getBytes(StandardCharsets.UTF_8)));
+            int exitCode = GladosClaw.run(new String[]{});
+            assertEquals(1, exitCode, "Should return 1 when no arguments provided");
+        } finally {
+            System.setIn(originalIn);
+        }
     }
 
     /**

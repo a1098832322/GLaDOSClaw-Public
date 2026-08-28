@@ -22,7 +22,12 @@ import com.zl.ai.gladosclaw.config.ProvidersConfig;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Map;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 
 /**
@@ -34,7 +39,9 @@ import java.util.function.BiFunction;
 public class WebConsoleServer {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
-    private static final int THREAD_POOL_SIZE  = 8;
+    private static final int MIN_HTTP_WORKERS = 8;
+    private static final int MAX_HTTP_WORKERS = 32;
+    private static final int QUEUED_REQUESTS_PER_WORKER = 32;
     private static final int SERVER_STOP_DELAY = 2;
 
     private final String host;
@@ -51,13 +58,22 @@ public class WebConsoleServer {
     private volatile com.zl.ai.gladosclaw.heartbeat.HeartbeatService heartbeatService;
     private ConfigHandler configHandler;
     private HttpServer httpServer;
+    private ExecutorService httpExecutor;
     private volatile com.zl.ai.gladosclaw.harness.HarnessService harnessService;
+    private volatile com.zl.ai.gladosclaw.web.session.AuthSessionStore sessionStore;
 
     /** 注入心跳服务，使配置修改后能实时更新心跳间隔 */
     public void setHeartbeatService(com.zl.ai.gladosclaw.heartbeat.HeartbeatService heartbeatService) {
         this.heartbeatService = heartbeatService;
         if (configHandler != null) {
             configHandler.setHeartbeatService(heartbeatService);
+        }
+    }
+
+    /** 注入进化调度器，使配置修改后能实时更新进化间隔与启停 */
+    public void setEvolutionScheduler(com.zl.ai.gladosclaw.evolution.EvolutionScheduler evolutionScheduler) {
+        if (configHandler != null) {
+            configHandler.setEvolutionScheduler(evolutionScheduler);
         }
     }
 
@@ -84,9 +100,14 @@ public class WebConsoleServer {
      */
     public void start() throws IOException {
         httpServer = HttpServer.create(new InetSocketAddress(host, port), 0);
-        httpServer.setExecutor(Executors.newFixedThreadPool(THREAD_POOL_SIZE));
+        httpExecutor = createHttpExecutor();
+        httpServer.setExecutor(httpExecutor);
 
-        SecurityMiddleware security = new SecurityMiddleware(config);
+        // P1-AUTH-01：会话存储（随机不透明 Token，服务端仅存哈希，支持过期/撤销）
+        this.sessionStore = new com.zl.ai.gladosclaw.web.session.AuthSessionStore(
+                        Math.max(1, config.getGateway().getSessionTimeoutMinutes()) * 60_000L,
+                        Math.max(1, config.getGateway().getSessionIdleTimeoutMinutes()) * 60_000L);
+        SecurityMiddleware security = new SecurityMiddleware(config, this.sessionStore);
         ProvidersHandler providersHandler = new ProvidersHandler(config, security, agentRuntime);
 
         registerApiEndpoints(security, providersHandler);
@@ -108,18 +129,26 @@ public class WebConsoleServer {
     }
 
     private void registerApiEndpoints(SecurityMiddleware security, ProvidersHandler providersHandler) {
-        httpServer.createContext("/api/auth",          new AuthHandler(config, security)::handle);
-        httpServer.createContext(WebUtils.API_CHAT,      new ChatHandler(config, agentRuntime, security)::handle);
-        httpServer.createContext(WebUtils.API_CHAT_ABORT, new ChatHandler(config, agentRuntime, security)::handle);
-        httpServer.createContext(WebUtils.API_CHAT_STATUS, new ChatHandler(config, agentRuntime, security)::handle);
+        httpServer.createContext("/api/auth",          new AuthHandler(config, security, sessionStore)::handle);
+        // The stream endpoint and status polling endpoint must share snapshots for a
+        // refreshed page to receive the response that is still being generated.
+        ChatHandler chatHandler = new ChatHandler(config, agentRuntime, security, channelManager);
+        httpServer.createContext(WebUtils.API_CHAT_STREAM, chatHandler::handle);
+        httpServer.createContext(WebUtils.API_CHAT,        chatHandler::handle);
+        httpServer.createContext(WebUtils.API_CHAT_ABORT,  chatHandler::handle);
+        httpServer.createContext(WebUtils.API_CHAT_STATUS, chatHandler::handle);
+        httpServer.createContext("/api/security/approvals",
+                new SecurityApprovalHandler(config, security, agentRuntime.getSecurityApprovalService())::handle);
         httpServer.createContext(WebUtils.API_CHANNELS,  new ChannelsHandler(config, security, channelManager)::handle);
-        httpServer.createContext(WebUtils.API_SESSIONS,  new SessionsHandler(config, sessionManager, security, config.getWorkspacePath(), agentRuntime)::handle);
+        httpServer.createContext(WebUtils.API_SESSIONS,  new SessionsHandler(config, sessionManager, security,
+                config.getWorkspacePath(), agentRuntime, channelManager)::handle);
         httpServer.createContext(WebUtils.API_CRON,      new CronHandler(config, cronService, security)::handle);
         httpServer.createContext(WebUtils.API_WORKSPACE, new WorkspaceHandler(config, security)::handle);
         httpServer.createContext(WebUtils.API_SKILLS,    new SkillsHandler(config, skillsLoader, security)::handle);
         httpServer.createContext(WebUtils.API_PROVIDERS, providersHandler::handle);
-        httpServer.createContext(WebUtils.API_MODELS,    new ModelsHandler(config, security, providersHandler)::handle);
-        ConfigHandler configHandler = new ConfigHandler(config, security, providersHandler, agentRuntime);
+        httpServer.createContext(WebUtils.API_MODELS,    new ModelsHandler(config, security, providersHandler, agentRuntime)::handle);
+        ConfigHandler configHandler = new ConfigHandler(config, security, providersHandler, agentRuntime,
+                marketplaceConfigManager);
         this.configHandler = configHandler;
         httpServer.createContext(WebUtils.API_CONFIG,    configHandler::handle);
         httpServer.createContext(WebUtils.API_FEEDBACK,  new FeedbackHandler(config, security,
@@ -127,7 +156,8 @@ public class WebConsoleServer {
         httpServer.createContext(WebUtils.API_MCP,       new MCPHandler(config, security)::handle);
         // 插件管理 API（OpenClaw 兼容）
         if (agentRuntime != null && agentRuntime.getPluginManager() != null) {
-            PluginHandler pluginHandler = new PluginHandler(config, security, agentRuntime.getPluginManager());
+            PluginHandler pluginHandler = new PluginHandler(config, security, agentRuntime.getPluginManager(),
+                    config.getWorkspacePath());
             httpServer.createContext("/api/plugins", pluginHandler::handle);
         }
         // 多模态支持：文件上传和静态文件服务
@@ -136,6 +166,11 @@ public class WebConsoleServer {
         // Token 消耗统计
         TokenUsageStore tokenUsageStore = new TokenUsageStore(config.getWorkspacePath());
         httpServer.createContext(WebUtils.API_TOKEN_STATS, new TokenStatsHandler(config, tokenUsageStore, security)::handle);
+
+        // Skill Marketplace
+        SkillMarketplaceHandler skillMarketplaceHandler = new SkillMarketplaceHandler(
+                config, security, marketplaceConfigManager, skillCategoriesManager, config.getWorkspacePath());
+        httpServer.createContext("/api/skill-marketplace", skillMarketplaceHandler::handle);
 
         // Reflection 2.0：工具健康面板 + HITL 审批（仅在组件可用时注册）
         ReflectionHandler reflectionHandler = new ReflectionHandler(config, security, agentRuntime);
@@ -177,8 +212,6 @@ public class WebConsoleServer {
                                             buildHarnessSelectorConfig(config))));
             this.harnessService = hs;
             httpServer.createContext(WebUtils.API_HARNESS, new HarnessHandler(config, security, hs)::handle);
-            // 注册 HarnessTool 到主 Agent（团队 agent 的 wrapped registry 继承自主 registry）
-            agentRuntime.registerTool(new com.zl.ai.gladosclaw.tools.HarnessTool(hs));
         }
 
         // 多智能体/多团队管理（持久化智能体和团队）
@@ -215,7 +248,8 @@ public class WebConsoleServer {
             teamRegistry.initialize();
 
             com.zl.ai.gladosclaw.multiagent.AgentMessageQueue messageQueue =
-                    new com.zl.ai.gladosclaw.multiagent.AgentMessageQueue();
+                    new com.zl.ai.gladosclaw.multiagent.AgentMessageQueue(
+                            java.nio.file.Paths.get(workspacePath, "multiagent", "message-queue.json"));
 
             // 获取 MultiAgentService 所需的组件
             // 按 agent 配置的 provider 名 + model 名解析 LLMProvider
@@ -312,9 +346,13 @@ public class WebConsoleServer {
                             config.getAgent().getModel(), // 压缩用模型
                             providerResolver,
                             modelResolver,
+                            config.getModels(),
                             config.getAgent().isTeamEconomyMode());
             // 注入识图能力：visionModel + supportsVision 判断（供团队图片识别）
             multiAgentService.setVisionModel(config.getAgent().getVisionModel());
+            multiAgentService.setCompressionThresholds(
+                    config.getAgent().getCompressMessageThreshold(),
+                    config.getAgent().getCompressTokenPercentage());
             multiAgentService.setVisionSupportChecker(modelName -> {
                 if (modelName == null || config.getModels() == null) return false;
                 var defs = config.getModels().getDefinitions();
@@ -338,6 +376,8 @@ public class WebConsoleServer {
             // 启动后台消息处理循环（需要 provider、tools、sessions 均可用）
             if (agentRuntime != null && agentRuntime.getProvider() != null
                     && agentRuntime.getToolRegistry() != null) {
+                // 团队注册表已就绪后再注册 HarnessTool，使其能读取团队级微内核配置。
+                agentRuntime.registerTool(new com.zl.ai.gladosclaw.tools.HarnessTool(harnessService, teamRegistry));
                 multiAgentService.start();
                 // 同步给 AgentRuntime，启用响应标签路由
                 agentRuntime.setMultiAgentService(multiAgentService);
@@ -361,9 +401,31 @@ public class WebConsoleServer {
         httpServer.createContext(WebUtils.PATH_ROOT, new StaticHandler()::handle);
     }
 
+    /**
+     * HTTP handlers are mostly short CPU/light-I/O work.  Size workers from the
+     * local machine, cap them to avoid unbounded context switching, and keep the
+     * queue bounded so overload becomes backpressure instead of heap growth.
+     */
+    private ExecutorService createHttpExecutor() {
+        int workers = Math.max(MIN_HTTP_WORKERS,
+                Math.min(MAX_HTTP_WORKERS, Runtime.getRuntime().availableProcessors() * 2));
+        AtomicInteger threadIndex = new AtomicInteger();
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "web-http-" + threadIndex.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new ThreadPoolExecutor(
+                workers, workers, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(workers * QUEUED_REQUESTS_PER_WORKER),
+                threadFactory,
+                new ThreadPoolExecutor.CallerRunsPolicy());
+    }
+
     private void shutdownExecutor() {
-        if (httpServer.getExecutor() != null) {
-            ((java.util.concurrent.ExecutorService) httpServer.getExecutor()).shutdown();
+        if (httpExecutor != null) {
+            httpExecutor.shutdown();
+            httpExecutor = null;
         }
     }
 }

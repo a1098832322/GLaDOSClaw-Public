@@ -8,24 +8,100 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.24);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
     align-items: center;
     justify-content: center;
     z-index: 2000;
 }
 
-.login-overlay.active {
+.login-overlay.active,
+body.auth-pending .login-overlay {
     display: flex;
+}
+
+.login-theme-toggle {
+    position: absolute;
+    z-index: 2;
+    top: 24px;
+    right: 28px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.42);
+    color: var(--text);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 5px 16px rgba(71, 85, 105, 0.12);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.login-theme-toggle:hover {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 20px rgba(71, 85, 105, 0.18);
+    transform: translateY(-1px);
+}
+
+.login-theme-toggle:focus-visible {
+    outline: 3px solid var(--primary-light);
+    outline-offset: 3px;
+}
+
+body.dark-theme .login-theme-toggle {
+    background: rgba(255, 255, 255, 0.42);
+    border-color: rgba(255, 255, 255, 0.62);
+    color: #fef3c7;
+    box-shadow: 0 5px 16px rgba(3, 1, 12, 0.26);
+}
+
+body.dark-theme .login-theme-toggle:hover {
+    background: rgba(255, 255, 255, 0.68);
+    border-color: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 8px 20px rgba(3, 1, 12, 0.32), 0 0 16px rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 640px) {
+    .login-theme-toggle {
+        top: 16px;
+        right: 16px;
+    }
+}
+
+.login-overlay::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -20px;
+    background: var(--page-background-image) center / cover no-repeat;
+    filter: blur(10px) saturate(var(--background-saturation)) brightness(var(--background-brightness));
+}
+
+body.auth-pending .app,
+body.auth-required .app {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .login-modal {
     background: var(--card);
-    border-radius: 16px;
+    border-radius: 8px;
     width: 90%;
     max-width: 400px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     overflow: hidden;
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
 }
 
 .login-header {
@@ -33,10 +109,11 @@
     padding: 32px 24px 16px;
 }
 
-.login-header .login-icon {
-    font-size: 48px;
+.login-header .login-logo {
+    width: 164px;
+    height: 164px;
     display: block;
-    margin-bottom: 12px;
+    margin: 0 auto 4px;
 }
 
 .login-header h2 {

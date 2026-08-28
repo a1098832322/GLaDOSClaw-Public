@@ -151,6 +151,21 @@ class SessionTest {
         assertTrue(history.isEmpty());
     }
 
+    @Test
+    @DisplayName("快照: 外部修改消息对象不会污染会话")
+    void messageSnapshot_IsDeepCopy() {
+        Message original = Message.user("before", new java.util.ArrayList<>(List.of("a.png")));
+        session.addFullMessage(original);
+
+        Message snapshot = session.getHistory().get(0);
+        snapshot.setContent("changed");
+        snapshot.getImages().add("b.png");
+
+        Message stored = session.getHistory().get(0);
+        assertEquals("before", stored.getContent());
+        assertEquals(List.of("a.png"), stored.getImages());
+    }
+
     // ==================== truncateHistory 测试 ====================
 
     @Test

@@ -197,7 +197,6 @@ public class GatewayCommand extends CliCommand {
      */
     private void printWebhookInfo(GatewayBootstrap gateway) {
         System.out.println("✓ Webhook Server 已启动（" + gateway.getWebhookUrl() + "）");
-        System.out.println("  • POST /webhook/dingtalk  → 钉钉回调");
         System.out.println("  • GET  /health            → 健康检查");
     }
     

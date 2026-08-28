@@ -19,6 +19,8 @@ import com.zl.ai.gladosclaw.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * 消息路由器，负责将入站消息分发到不同的处理逻辑。
@@ -33,12 +35,23 @@ class MessageRouter {
             "⚠️ LLM Provider 未配置，请通过 Web Console 的 Settings -> Models 页面配置 API Key 后再试。";
     private static final String DEFAULT_EMPTY_RESPONSE = "已完成处理但没有回复内容。";
     private static final int LOG_PREVIEW_LENGTH = 80;
+    private static final long CORRECTION_DEDUP_WINDOW_MS = 10 * 60_000L;
+    private static final long MAX_CORRECTIONS_FILE_BYTES = 256 * 1024L;
+    private static final int MAX_CORRECTION_DEDUP_ENTRIES = 1_024;
+    private static final Pattern DIRECT_CHINESE_CORRECTION = Pattern.compile(
+            "(?:你|你的(?:回答|方案|做法)?|你刚才(?:的)?(?:回答|方案)?).{0,16}(?:不对|错了|有问题|搞错了|不准确|不正确)");
+    private static final Pattern DIRECT_ENGLISH_CORRECTION = Pattern.compile(
+            "\\b(?:you(?:'re| are) wrong|your (?:answer|response) is (?:wrong|incorrect)|"
+                    + "that's not (?:right|correct)|don't do that)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     private final ProviderManager providerManager;
     private final MessageBus bus;
     private final SessionManager sessions;
     private final ContextBuilder contextBuilder;
     private final Config config;
+    private final ActiveExecutionRegistry activeExecutions;
+    private final Map<String, Long> recentCorrections = new ConcurrentHashMap<>();
 
     private volatile ChannelManager channelManager;
 
@@ -46,12 +59,14 @@ class MessageRouter {
     private volatile HookDispatcher hookDispatcher = HookDispatcher.noop();
 
     MessageRouter(ProviderManager providerManager, MessageBus bus,
-                  SessionManager sessions, ContextBuilder contextBuilder, Config config) {
+                  SessionManager sessions, ContextBuilder contextBuilder, Config config,
+                  ActiveExecutionRegistry activeExecutions) {
         this.providerManager = providerManager;
         this.bus = bus;
         this.sessions = sessions;
         this.contextBuilder = contextBuilder;
         this.config = config;
+        this.activeExecutions = activeExecutions;
     }
 
     void setChannelManager(ChannelManager channelManager) {
@@ -191,31 +206,36 @@ class MessageRouter {
         }
 
         boolean usedStreaming = isStreamingChannel(msg);
-        String response = ensureNonBlank(
-                executeWithStreamingIfSupported(msg, messages, sessionKey, usedStreaming),
-                DEFAULT_EMPTY_RESPONSE);
+        String response;
+        try (ProviderExecution execution = providerManager.acquireExecution();
+             ActiveExecutionRegistry.Registration ignored = activeExecutions.register(sessionKey, execution.executor())) {
+            ReActExecutor executor = execution.executor();
+            response = ensureNonBlank(
+                    executeWithStreamingIfSupported(executor, msg, messages, sessionKey, usedStreaming),
+                    DEFAULT_EMPTY_RESPONSE);
 
-        // ---------- Stop ----------
-        HookContext stopCtx = HookContext.builder(HookEvent.STOP)
-                .sessionKey(sessionKey)
-                .prompt(effectiveContent)
-                .toolOutput(response)
-                .build();
-        HookDecision stopDecision = hookDispatcher.fire(HookEvent.STOP, stopCtx);
-        if (stopDecision.isDeny()) {
-            String reason = stopDecision.getReason() == null
-                    ? "Response blocked by hook"
-                    : stopDecision.getReason();
-            logger.info("Stop hook denied response", Map.of(
-                    "session_key", sessionKey == null ? "" : sessionKey, "reason", reason));
-            response = reason;
-        } else if (stopDecision.getModifiedOutput() != null) {
-            response = stopDecision.getModifiedOutput();
-            logger.info("Stop hook modified response", Map.of(
-                    "session_key", sessionKey == null ? "" : sessionKey));
+            // ---------- Stop ----------
+            HookContext stopCtx = HookContext.builder(HookEvent.STOP)
+                    .sessionKey(sessionKey)
+                    .prompt(effectiveContent)
+                    .toolOutput(response)
+                    .build();
+            HookDecision stopDecision = hookDispatcher.fire(HookEvent.STOP, stopCtx);
+            if (stopDecision.isDeny()) {
+                String reason = stopDecision.getReason() == null
+                        ? "Response blocked by hook"
+                        : stopDecision.getReason();
+                logger.info("Stop hook denied response", Map.of(
+                        "session_key", sessionKey == null ? "" : sessionKey, "reason", reason));
+                response = reason;
+            } else if (stopDecision.getModifiedOutput() != null) {
+                response = stopDecision.getModifiedOutput();
+                logger.info("Stop hook modified response", Map.of(
+                        "session_key", sessionKey == null ? "" : sessionKey));
+            }
+
+            persistAndSummarize(sessionKey, response, executor, execution.components());
         }
-
-        persistAndSummarize(sessionKey, response);
         publishReplyIfNeeded(msg, response);
         return response;
     }
@@ -277,21 +297,19 @@ class MessageRouter {
      * @param usedStreaming 是否走流式路径
      * @return LLM 生成的完整回复内容
      */
-    private String executeWithStreamingIfSupported(InboundMessage msg,
+    private String executeWithStreamingIfSupported(ReActExecutor executor, InboundMessage msg,
                                                    List<Message> messages,
                                                    String sessionKey,
                                                    boolean usedStreaming) throws Exception {
         if (!usedStreaming) {
-            ProviderComponents comps = providerManager.getComponents();
-            return comps.reActExecutor.execute(messages, sessionKey);
+            return executor.execute(messages, sessionKey);
         }
 
         Channel channel = channelManager.getChannel(msg.getChannel()).orElse(null);
         LLMProvider.StreamCallback streamingCallback = channel.createStreamingCallback(msg.getChatId());
 
         logger.info("Using streaming output for channel", Map.of("channel", msg.getChannel()));
-        ProviderComponents comps = providerManager.getComponents();
-        return comps.reActExecutor.executeStream(messages, sessionKey, streamingCallback);
+        return executor.executeStream(messages, sessionKey, streamingCallback);
     }
 
     /**
@@ -319,7 +337,11 @@ class MessageRouter {
         String[] origin = parseOrigin(msg.getChatId());
         String originChannel = origin[0];
         String originChatId = origin[1];
-        String sessionKey = originChannel + ":" + originChatId;
+        // 优先使用调用方显式指定的会话键（如 cron-{id} / heartbeat:default）；
+        // 未指定时回退到 originChannel:originChatId（兼容 subagent 完成通知等内嵌来源的会话）
+        String sessionKey = msg.hasExplicitSessionKey()
+                ? msg.getSessionKey()
+                : (originChannel + ":" + originChatId);
         String userMessage = "[System: " + msg.getSenderId() + "] " + msg.getContent();
 
         InboundMessage syntheticMessage =
@@ -328,11 +350,15 @@ class MessageRouter {
         sessions.addMessage(sessionKey, "user", userMessage);
         sessions.save(sessions.getOrCreate(sessionKey));
 
-        ProviderComponents comps = providerManager.getComponents();
-        String response = ensureNonBlank(
-                comps.reActExecutor.execute(messages, sessionKey), "Background task completed.");
+        String response;
+        try (ProviderExecution execution = providerManager.acquireExecution();
+             ActiveExecutionRegistry.Registration ignored = activeExecutions.register(sessionKey, execution.executor())) {
+            ReActExecutor executor = execution.executor();
+            response = ensureNonBlank(
+                    executor.execute(messages, sessionKey), "Background task completed.");
+            persistAndSummarize(sessionKey, response, executor, execution.components());
+        }
 
-        persistAndSummarize(sessionKey, response);
         bus.publishOutbound(new OutboundMessage(originChannel, originChatId, response));
         return response;
     }
@@ -346,7 +372,7 @@ class MessageRouter {
         return contextBuilder.buildMessages(
                 sessions.getHistory(sessionKey),
                 sessions.getSummary(sessionKey),
-                msg.getContent(), msg.getChannel(), msg.getChatId());
+                msg.getContent(), null, msg.getChannel(), msg.getChatId(), sessionKey);
     }
 
     /**
@@ -356,34 +382,37 @@ class MessageRouter {
         return contextBuilder.buildMessages(
                 sessions.getHistory(sessionKey),
                 sessions.getSummary(sessionKey),
-                msg.getContent(), images, msg.getChannel(), msg.getChatId());
+                msg.getContent(), images, msg.getChannel(), msg.getChatId(), sessionKey);
     }
 
     /**
      * 保存助手回复并按需触发会话摘要。
      */
-    void persistAndSummarize(String sessionKey, String response) {
+    void persistAndSummarize(String sessionKey, String response, ReActExecutor executor,
+                             ProviderComponents comps) {
         Message assistantMsg = new Message("assistant", response);
 
         // 从 ReActExecutor 获取最近一次 LLM 调用的 Token 消耗，附加到消息上
-        ProviderComponents comps = providerManager.getComponents();
-        if (comps.reActExecutor.getLastUsage() != null) {
-            LLMResponse.UsageInfo usage = comps.reActExecutor.getLastUsage();
+        if (executor.getLastUsage() != null) {
+            LLMResponse.UsageInfo usage = executor.getLastUsage();
             // 直接从 ProviderManager 查询模型上下文窗口（确保始终有值）
-            int ctxWindow = providerManager.getModelContextWindow();
-            assistantMsg.setTokenUsage(new Message.TokenUsage(
-                    usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens(), ctxWindow));
+            ContextWindowInfo contextWindow = providerManager.getModelContextWindowInfo();
+            Message.TokenUsage tokenUsage = new Message.TokenUsage(
+                    usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens(),
+                    contextWindow.tokens());
+            tokenUsage.setContextWindowSource(contextWindow.source().wireValue());
+            assistantMsg.setTokenUsage(tokenUsage);
         }
 
         // 存储思考过程内容（用于历史回放）
-        String thinkingContent = comps.reActExecutor.getLastThinkingContent();
+        String thinkingContent = executor.getLastThinkingContent();
         if (thinkingContent != null && !thinkingContent.isEmpty()) {
             assistantMsg.setThinkingContent(thinkingContent);
         }
 
         sessions.addFullMessage(sessionKey, assistantMsg);
         sessions.save(sessions.getOrCreate(sessionKey));
-        if (config.getAgent().isCompressionEnabled()) {
+        if (config.getAgent().isCompressionEnabled() && comps != null) {
             comps.summarizer.maybeSummarize(sessionKey);
         }
 
@@ -462,25 +491,8 @@ class MessageRouter {
 
     // ==================== 用户纠错检测 ====================
 
-    private static final String[] CORRECTION_PATTERNS = {
-        "不对", "你错了", "错了", "不是这样", "应该是", "重新来",
-        "再试", "再来", "重试", "不对的", "有问题", "搞错了",
-        "你搞错", "你不对", "不行", "不准确", "不正确", "不正确",
-        "No,", "wrong", "incorrect", "not right", "that's not",
-        "don't do that", "stop", "never do", "不应该"
-    };
-
     private void detectUserCorrection(String content, String sessionKey) {
-        if (content == null || content.isBlank()) return;
-        String lower = content.toLowerCase();
-        boolean isCorrection = false;
-        for (String pattern : CORRECTION_PATTERNS) {
-            if (lower.contains(pattern.toLowerCase())) {
-                isCorrection = true;
-                break;
-            }
-        }
-        if (!isCorrection) return;
+        if (!isUserCorrection(content) || !shouldRecordCorrection(content, sessionKey)) return;
 
         logger.info("User correction detected", Map.of(
                 "sessionKey", sessionKey != null ? sessionKey : "",
@@ -492,6 +504,12 @@ class MessageRouter {
             java.nio.file.Path correctionsFile = java.nio.file.Paths.get(
                     System.getProperty("user.home"), "self-improving", "corrections.md");
             java.nio.file.Files.createDirectories(correctionsFile.getParent());
+            if (java.nio.file.Files.exists(correctionsFile)
+                    && java.nio.file.Files.size(correctionsFile) >= MAX_CORRECTIONS_FILE_BYTES) {
+                logger.warn("Corrections file reached size limit", Map.of(
+                        "path", correctionsFile.toString(), "max_bytes", MAX_CORRECTIONS_FILE_BYTES));
+                return;
+            }
             String entry = "[" + java.time.Instant.now() + "] " + sessionKey + "\n"
                     + "CONTEXT: user correction\n"
                     + "REFLECTION: " + (content.length() > 300 ? content.substring(0, 300) : content) + "\n"
@@ -499,5 +517,23 @@ class MessageRouter {
             java.nio.file.Files.writeString(correctionsFile, entry,
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
         } catch (Exception ignored) {}
+    }
+
+    static boolean isUserCorrection(String content) {
+        if (content == null || content.isBlank()) return false;
+        return DIRECT_CHINESE_CORRECTION.matcher(content).find()
+                || DIRECT_ENGLISH_CORRECTION.matcher(content).find();
+    }
+
+    private boolean shouldRecordCorrection(String content, String sessionKey) {
+        long now = System.currentTimeMillis();
+        if (recentCorrections.size() >= MAX_CORRECTION_DEDUP_ENTRIES) {
+            recentCorrections.entrySet().removeIf(entry -> now - entry.getValue() >= CORRECTION_DEDUP_WINDOW_MS);
+            if (recentCorrections.size() >= MAX_CORRECTION_DEDUP_ENTRIES) recentCorrections.clear();
+        }
+        String normalized = content.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+        String key = (sessionKey == null ? "" : sessionKey) + ':' + Integer.toUnsignedString(normalized.hashCode());
+        Long previous = recentCorrections.put(key, now);
+        return previous == null || now - previous >= CORRECTION_DEDUP_WINDOW_MS;
     }
 }

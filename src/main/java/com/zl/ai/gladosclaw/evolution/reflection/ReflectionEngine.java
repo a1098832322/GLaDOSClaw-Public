@@ -40,6 +40,7 @@ public class ReflectionEngine {
     private final PatternMiner patternMiner;
     private final ToolHealthAggregator aggregator;
     private final ToolRegistry toolRegistry;
+    private final ProposalStore proposalStore;
 
     /** 所有历史提案（线程安全） */
     private final CopyOnWriteArrayList<RepairProposal> proposals = new CopyOnWriteArrayList<>();
@@ -57,6 +58,8 @@ public class ReflectionEngine {
         this.patternMiner = patternMiner;
         this.aggregator = aggregator;
         this.toolRegistry = toolRegistry;
+        this.proposalStore = new ProposalStore(logStore.getStorageDir().getParent());
+        this.proposals.addAll(proposalStore.load());
     }
 
     /**
@@ -98,6 +101,7 @@ public class ReflectionEngine {
 
         if (!newProposals.isEmpty()) {
             proposals.addAll(newProposals);
+            persistProposals();
             lastReflectionTimeMs.set(System.currentTimeMillis());
             logger.info("Reflection completed", Map.of("proposals_generated", newProposals.size()));
         }
@@ -380,6 +384,7 @@ public class ReflectionEngine {
         Optional<RepairProposal> found = findProposal(proposalId);
         if (found.isPresent() && found.get().getStatus() == RepairProposal.Status.PENDING) {
             found.get().approve(note);
+            persistProposals();
             return true;
         }
         return false;
@@ -390,9 +395,15 @@ public class ReflectionEngine {
         Optional<RepairProposal> found = findProposal(proposalId);
         if (found.isPresent() && found.get().getStatus() == RepairProposal.Status.PENDING) {
             found.get().reject(note);
+            persistProposals();
             return true;
         }
         return false;
+    }
+
+    /** Records the state transition performed by {@link RepairApplier}. */
+    public void persistProposalState() {
+        persistProposals();
     }
 
     /** 获取统计信息。 */
@@ -412,6 +423,10 @@ public class ReflectionEngine {
     private boolean canReflect() {
         long cooldownMs = config.getReflectionIntervalHours() * 60 * 60 * 1000L;
         return System.currentTimeMillis() - lastReflectionTimeMs.get() >= cooldownMs;
+    }
+
+    private void persistProposals() {
+        proposalStore.save(List.copyOf(proposals));
     }
 
     private static String resolveModel(String defaultModel, ReflectionConfig config) {

@@ -62,7 +62,7 @@ public class ProvidersHandler {
 
                 if (WebUtils.HTTP_METHOD_DELETE.equals(method)) {
                     handleDeleteProvider(exchange, name, corsOrigin);
-                } else if (WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) {
+                } else if (WebUtils.HTTP_METHOD_PUT.equals(method)) {
                     handleUpdateProvider(exchange, name, corsOrigin);
                 } else {
                     WebUtils.sendJson(exchange, 405, WebUtils.errorJson("Method not allowed"), corsOrigin);
@@ -72,7 +72,7 @@ public class ProvidersHandler {
             }
         } catch (Exception e) {
             logger.error("Providers API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 

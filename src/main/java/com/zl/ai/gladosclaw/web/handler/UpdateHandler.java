@@ -64,7 +64,7 @@ public class UpdateHandler {
             }
         } catch (Exception e) {
             logger.error("Update API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -87,7 +87,7 @@ public class UpdateHandler {
             }
         } catch (IOException e) {
             result.put("hasUpdate", false);
-            result.put("error", e.getMessage());
+            result.put("error", "检查更新失败");
         }
         WebUtils.sendJson(exchange, 200, result, corsOrigin);
     }
@@ -173,6 +173,8 @@ public class UpdateHandler {
         ObjectNode result = WebUtils.MAPPER.createObjectNode();
         result.put("updateUrl", uc.getUpdateUrl() != null ? uc.getUpdateUrl() : "");
         result.put("autoCheckEnabled", uc.isAutoCheckEnabled());
+        result.put("allowInsecureHttp", uc.isAllowInsecureHttp());
+        result.put("allowUnsignedUpdates", uc.isAllowUnsignedUpdates());
         WebUtils.sendJson(exchange, 200, result, corsOrigin);
     }
 
@@ -180,12 +182,31 @@ public class UpdateHandler {
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);
         UpdateConfig uc = config.getUpdate();
+        String effectiveUpdateUrl = json.has("updateUrl")
+                ? json.get("updateUrl").asText().trim()
+                : uc.getUpdateUrl();
+        boolean allowInsecureHttp = json.has("allowInsecureHttp")
+                ? json.get("allowInsecureHttp").asBoolean()
+                : uc.isAllowInsecureHttp();
+        if (effectiveUpdateUrl != null && effectiveUpdateUrl.startsWith("http://") && !allowInsecureHttp) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(
+                    "更新地址必须使用 HTTPS；请改用 HTTPS 地址，或在「环境配置 > 外部服务配置」中关闭「强制使用 HTTPS 更新源」"),
+                    corsOrigin);
+            return;
+        }
 
         if (json.has("updateUrl")) {
-            uc.setUpdateUrl(json.get("updateUrl").asText().trim());
+            String newUrl = json.get("updateUrl").asText().trim();
+            uc.setUpdateUrl(newUrl);
         }
         if (json.has("autoCheckEnabled")) {
             uc.setAutoCheckEnabled(json.get("autoCheckEnabled").asBoolean());
+        }
+        if (json.has("allowInsecureHttp")) {
+            uc.setAllowInsecureHttp(json.get("allowInsecureHttp").asBoolean());
+        }
+        if (json.has("allowUnsignedUpdates")) {
+            uc.setAllowUnsignedUpdates(json.get("allowUnsignedUpdates").asBoolean());
         }
 
         WebUtils.saveConfig(config, logger);

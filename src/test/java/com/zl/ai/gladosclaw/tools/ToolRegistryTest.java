@@ -83,6 +83,16 @@ class ToolRegistryTest {
         assertDoesNotThrow(() -> registry.unregister("non-existent"));
     }
 
+    @Test
+    @DisplayName("clear: 同时清除 owner，使新 owner 可以重新注册")
+    void clear_RemovesOwners() {
+        assertTrue(registry.register(createMockTool("shared", "first"), "plugin-a"));
+
+        registry.clear();
+
+        assertTrue(registry.register(createMockTool("shared", "second"), "plugin-b"));
+    }
+
     // ==================== get / hasTool 测试 ====================
 
     @Test

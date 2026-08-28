@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -100,7 +99,7 @@ public class LLMRequestBuilder {
             // 多模态格式：content 为数组
             ArrayNode contentArray = msgNode.putArray("content");
             
-            // 文档内容缓冲区
+            // 非图片附件引用缓冲区；文档实际读取交给模型的 skill/tool。
             StringBuilder textContent = new StringBuilder();
             
             // 添加文本内容
@@ -119,11 +118,8 @@ public class LLMRequestBuilder {
                         // 图片：添加到视觉内容
                         addImageToContent(contentArray, filePath);
                     } else {
-                        // 文档 Base64：转换为文本添加到消息
-                        String docText = extractDocumentContent(filePath);
-                        if (docText != null && !docText.isEmpty()) {
-                            appendDocumentContent(textContent, docText, "uploaded-document");
-                        }
+                        // 非图片 data URI：保留附件引用，不在 Java 侧解析。
+                        appendAttachmentReference(textContent, filePath, "uploaded-document");
                     }
                 } else {
                     // 文件路径
@@ -134,17 +130,14 @@ public class LLMRequestBuilder {
                             addImageToContent(contentArray, imageUrl);
                         }
                     } else {
-                        // 文档：提取文本内容
-                        String docText = extractDocumentContentFromPath(filePath);
-                        if (docText != null && !docText.isEmpty()) {
-                            String fileName = Paths.get(filePath).getFileName().toString();
-                            appendDocumentContent(textContent, docText, fileName);
-                        }
+                        // 非图片附件：传递明确路径，交给模型的 skill/tool 读取。
+                        appendAttachmentReference(textContent, filePath,
+                                Paths.get(filePath).getFileName().toString());
                     }
                 }
             }
             
-            // 如果有文档内容，添加到文本部分
+            // 如果有附件引用，添加到文本部分
             if (!textContent.isEmpty()) {
                 // 在原有文本内容后面追加文档内容
                 String fullContent = (msg.getContent() != null ? msg.getContent() : "") + "\n\n" + textContent.toString();
@@ -245,25 +238,12 @@ public class LLMRequestBuilder {
     }
     
     /**
-     * 根据文件路径获取文档 MIME 类型。
-     */
-    private String getDocumentMimeType(String path) {
-        String lower = path.toLowerCase();
-        if (lower.endsWith(".txt")) return "text/plain";
-        if (lower.endsWith(".json")) return "application/json";
-        if (lower.endsWith(".pdf")) return "application/pdf";
-        if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-        if (lower.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-        return "application/octet-stream";
-    }
-    
-    /**
      * 判断文件路径是否为图片文件。
      */
     private boolean isImageFile(String path) {
         String lower = path.toLowerCase();
         return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") 
-            || lower.endsWith(".gif") || lower.endsWith(".webp") || lower.endsWith(".svg");
+            || lower.endsWith(".gif") || lower.endsWith(".webp");
     }
     
     /**
@@ -276,81 +256,15 @@ public class LLMRequestBuilder {
         imageUrlNode.put("url", imageUrl);
     }
     
-    /**
-     * 追加文档内容到文本缓冲区
-     */
-    private void appendDocumentContent(StringBuilder textContent, String docText, String fileName) {
+    /** 将附件的明确路径和文件名交给模型，由模型按已安装技能决定如何读取。 */
+    private void appendAttachmentReference(StringBuilder textContent, String path, String fileName) {
         if (textContent.length() > 0) {
             textContent.append("\n\n");
         }
-        textContent.append("---").append(fileName).append("---\n");
-        textContent.append(docText);
-    }
-    
-    /**
-     * 从 Base64 data URI 中提取文档内容
-     */
-    private String extractDocumentContent(String dataUri) {
-        try {
-            int commaIndex = dataUri.indexOf(',');
-            if (commaIndex == -1) return null;
-            
-            String header = dataUri.substring(5, commaIndex);
-            String mimeType = header.split(";")[0];
-            String base64Data = dataUri.substring(commaIndex + 1);
-            
-            byte[] fileBytes = Base64.getDecoder().decode(base64Data);
-            return extractTextFromBytes(fileBytes, mimeType, "uploaded-document");
-        } catch (Exception e) {
-            logger.error("Failed to extract document content from data URI", Map.of(
-                    "error", e.getMessage()));
-            return null;
-        }
-    }
-    
-    /**
-     * 从文件路径提取文档内容
-     */
-    private String extractDocumentContentFromPath(String filePath) {
-        try {
-            Path path = Paths.get(filePath);
-            if (!Files.exists(path)) {
-                logger.error("Document file not found", Map.of("path", filePath));
-                return null;
-            }
-            
-            byte[] fileBytes = Files.readAllBytes(path);
-            String mimeType = getDocumentMimeType(filePath);
-            return extractTextFromBytes(fileBytes, mimeType, filePath);
-        } catch (Exception e) {
-            logger.error("Failed to extract document content from path", Map.of(
-                    "path", filePath,
-                    "error", e.getMessage()));
-            return null;
-        }
-    }
-    
-    /**
-     * 从字节数组提取文本内容（根据 MIME 类型）
-     */
-    private String extractTextFromBytes(byte[] fileBytes, String mimeType, String sourceName) {
-        try {
-            // 纯文本文件：直接解码
-            if (mimeType.equals("text/plain") || mimeType.equals("application/json")) {
-                return new String(fileBytes, java.nio.charset.StandardCharsets.UTF_8);
-            }
-            
-            // PDF、docx、xlsx 等二进制文件：暂时返回文件信息
-            // TODO: 未来可以集成 Apache Tika 或 POI 来提取文本
-            return String.format("[%s: %d bytes - binary file content not extractable yet]\n" +
-                    "Note: For full text extraction, please use the read_file tool to read this file.",
-                    sourceName, fileBytes.length);
-        } catch (Exception e) {
-            logger.error("Failed to extract text from bytes", Map.of(
-                    "source", sourceName,
-                    "error", e.getMessage()));
-            return null;
-        }
+        textContent.append("[附件]\n")
+                .append("文件名: ").append(fileName).append('\n')
+                .append("存储路径: ").append(path).append('\n')
+                .append("请根据文件类型调用合适的技能或工具读取该文件。\n");
     }
     
     /**
@@ -410,6 +324,12 @@ public class LLMRequestBuilder {
 
         if (options.containsKey("temperature")) {
             requestBody.put("temperature", ((Number) options.get("temperature")).doubleValue());
+        }
+
+        // OpenAI 推理模型的标准控制参数。推理摘要是否返回由上游模型/网关决定；
+        // 若返回，StreamResponseParser 会将其映射为既有的 THINKING 事件。
+        if (options.containsKey("reasoning_effort")) {
+            requestBody.put("reasoning_effort", String.valueOf(options.get("reasoning_effort")));
         }
 
         // 启用模型思考/推理过程

@@ -13,54 +13,127 @@
     --primary-light: #e0e7ff;
     --bg: #f8f9fc;
     --bg-dark: #f1f5f9;
-    --card: #ffffff;
+    --card: rgba(255, 255, 255, 0.58);
     --text: #1e293b;
     --text-secondary: #64748b;
     --border: #e2e8f0;
     --success: #22c55e;
     --warning: #f59e0b;
     --error: #ef4444;
+    --success-strong: #15803d;
+    --warning-strong: #b45309;
+    --error-strong: #dc2626;
+    --text-on-accent: #ffffff;
     --disabled: #9ca3af;
     --sidebar-width: 260px;
     --chat-user-bg: #6366f1;
     --chat-assistant-bg: #f1f5f9;
-    --code-bg: rgba(0, 0, 0, 0.05);
+    --code-bg: rgba(255, 255, 255, 0.52);
+    --page-background-image: url('/img/1920-C_-7QStv.webp');
+    --background-blur: 3px;
+    --background-saturation: 0.96;
+    --background-brightness: 1.0;
+    --background-hue: 0deg;
+    --scrollbar-track: rgba(226, 232, 240, 0.88);
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --scrollbar-thumb-fill: linear-gradient(180deg, #f8fafc, #cbd5e1);
+    --scrollbar-thumb-hover-fill: linear-gradient(180deg, #e2e8f0, #94a3b8);
+    --glass-overlay:
+        linear-gradient(135deg, rgba(248, 250, 252, 0.38), rgba(238, 242, 255, 0.28)),
+        radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.18), transparent 34%);
 }
 
-/* 暗色主题 - 控制台风格 */
+/* 暗色主题基础变量；详细霓虹覆盖位于 neon-theme-preview.css。 */
 body.dark-theme {
-    --primary: #00ff41;
-    --primary-hover: #00cc33;
-    --primary-light: rgba(0, 255, 65, 0.1);
-    --bg: #1a1a1a;
-    --bg-dark: #2a2a2a;
-    --card: #1a1a1a;
-    --text: #e0e7ff;
-    --text-secondary: #a0aec0;
-    --border: #333333;
-    --success: #00ff41;
-    --warning: #f59e0b;
-    --error: #ff4444;
-    --disabled: #666666;
-    --chat-user-bg: #00ff41;
-    --chat-assistant-bg: #2a2a2a;
-    --code-bg: rgba(0, 255, 65, 0.1);
+    --primary: #22d3ee;
+    --primary-hover: #67e8f9;
+    --primary-light: rgba(34, 211, 238, 0.14);
+    --bg: #090614;
+    --bg-dark: #120c27;
+    --card: rgba(19, 12, 42, 0.78);
+    --text: #f5f3ff;
+    --text-secondary: #c4b5d4;
+    --border: rgba(167, 139, 250, 0.34);
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --error: #fb7185;
+    --success-strong: #86efac;
+    --warning-strong: #fbbf24;
+    --error-strong: #fda4af;
+    --text-on-accent: #ffffff;
+    --disabled: #6b647d;
+    --chat-user-bg: #0891b2;
+    --chat-assistant-bg: rgba(42, 25, 78, 0.88);
+    --code-bg: rgba(167, 139, 250, 0.14);
+    --background-blur: 4px;
+    --background-saturation: 0.8;
+    --background-brightness: 0.68;
+    --background-hue: 8deg;
+    --scrollbar-track: rgba(8, 5, 23, 0.86);
+    --scrollbar-thumb: #8b5cf6;
+    --scrollbar-thumb-hover: #a78bfa;
+    --scrollbar-thumb-fill: linear-gradient(180deg, #a78bfa, #5b21b6);
+    --scrollbar-thumb-hover-fill: linear-gradient(180deg, #c4b5fd, #7c3aed);
+    --glass-overlay:
+        radial-gradient(circle at 82% 8%, rgba(217, 70, 239, 0.12), transparent 32%),
+        linear-gradient(135deg, rgba(5, 3, 16, 0.48), rgba(20, 9, 49, 0.40));
+}
+
+/* The document scrollbar belongs to html, so it needs the same variables as
+   the body-based dark theme used by the rest of the console. */
+html.dark-theme {
+    --scrollbar-track: rgba(8, 5, 23, 0.86);
+    --scrollbar-thumb: #8b5cf6;
+    --scrollbar-thumb-hover: #a78bfa;
+    --scrollbar-thumb-fill: linear-gradient(180deg, #a78bfa, #5b21b6);
+    --scrollbar-thumb-hover-fill: linear-gradient(180deg, #c4b5fd, #7c3aed);
 }
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    background: var(--bg);
+    background: transparent;
     color: var(--text);
     line-height: 1.5;
+    position: relative;
+    isolation: isolate;
     transition: background 0.3s ease, color 0.3s ease;
 }
 
-/* 暗色主题下的控制台字体 */
-body.dark-theme {
-    font-family: 'Courier New', 'Consolas', 'Monaco', monospace;
+/* The logo is a decorative accent, not a status indicator. */
+.logo-icon circle {
+    fill: #22d3ee;
 }
 
+/* 背景独立于内容：高斯模糊不会污染正文和控件。 */
+body::before {
+    content: '';
+    position: fixed;
+    z-index: -2;
+    inset: -24px;
+    background: var(--page-background-image) center center / cover no-repeat;
+    filter: blur(var(--background-blur))
+        saturate(var(--background-saturation))
+        brightness(var(--background-brightness))
+        hue-rotate(var(--background-hue));
+    transform: scale(1.035);
+    pointer-events: none;
+}
+
+/* 亮色玻璃遮罩：背景有存在感，信息仍然好读。 */
+body::after {
+    content: '';
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    background: var(--glass-overlay);
+    pointer-events: none;
+}
+
+/* 暗色继续使用同图，冷调压暗，避免暖色背景和紫蓝主题互殴。 */
 .app {
+    position: relative;
+    z-index: 0;
     display: flex;
     min-height: 100vh;
     width: 100%;

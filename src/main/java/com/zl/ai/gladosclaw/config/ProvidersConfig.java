@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 支持动态添加/删除多个 LLM 提供商。
  *
  * <p>JSON 序列化会将 Map 展开为平铺的 key-value 属性，
- * 与旧版本格式兼容：{"deepseek": {...}, "dashscope": {...}}。</p>
+ * 与旧版本格式兼容：{"dashscope": {...}}。</p>
  */
 public class ProvidersConfig {
 
@@ -41,7 +41,7 @@ public class ProvidersConfig {
     // ==================== 向后兼容的具名访问器 ====================
 
     @JsonIgnore
-    public ProviderConfig getDashscope() { return providerEntries.get("dashscope"); }
+    public ProviderConfig getDashscope() { return providerEntries.computeIfAbsent("dashscope", k -> new ProviderConfig(getDefaultApiBase(k))); }
 
     @JsonIgnore
     public void setDashscope(ProviderConfig pc) { providerEntries.put("dashscope", pc); }
@@ -147,8 +147,8 @@ public class ProvidersConfig {
     public static String getDefaultApiBase(String providerName) {
         return switch (providerName) {
             case "dashscope" -> "https://dashscope.aliyuncs.com/compatible-mode/v1";
-            case "openrouter" -> "https://openrouter.ai/api/v1";
             case "openai" -> "https://api.openai.com/v1";
+            case "openrouter" -> "https://openrouter.ai/api/v1";
             case "anthropic" -> "https://api.anthropic.com/v1";
             case "deepseek" -> "https://api.deepseek.com";
             case "zhipu" -> "https://open.bigmodel.cn/api/paas/v4";

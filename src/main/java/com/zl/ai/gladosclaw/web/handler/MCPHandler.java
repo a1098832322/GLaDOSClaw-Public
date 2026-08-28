@@ -83,7 +83,7 @@ public class MCPHandler {
             }
         } catch (Exception e) {
             logger.error("MCP API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -397,7 +397,7 @@ public class MCPHandler {
                     "server", serverName, "error", e.getMessage()));
             result.put("connected", false);
             result.put("success", false);
-            result.put("error", e.getMessage());
+            result.put("error", "连接失败，请检查服务器配置");
             WebUtils.sendJson(exchange, 200, result, corsOrigin);
         } finally {
             if (client != null) {

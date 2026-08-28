@@ -8,11 +8,21 @@ import com.zl.ai.gladosclaw.providers.Message;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.StandardOpenOption;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 会话管理器 - 处理对话持久化
@@ -51,10 +61,17 @@ public class SessionManager {
     
     private final Map<String, Session> sessions;
     private final String storagePath;
+    private final ScheduledExecutorService deferredSaveExecutor;
+    private final Map<String, AtomicBoolean> deferredSaves = new ConcurrentHashMap<>();
     
     public SessionManager(String storagePath) {
         this.sessions = new ConcurrentHashMap<>();
         this.storagePath = storagePath;
+        this.deferredSaveExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "session-persistence");
+            thread.setDaemon(true);
+            return thread;
+        });
         
         if (storagePath != null && !storagePath.isEmpty()) {
             try {
@@ -131,6 +148,47 @@ public class SessionManager {
         Session session = sessions.get(sessionKey);
         return session != null ? session.getHistory() : List.of();
     }
+
+    public long getRevision(String sessionKey) {
+        Session session = sessions.get(sessionKey);
+        return session == null ? -1 : session.getRevision();
+    }
+
+    public boolean applySummaryIfUnchanged(String sessionKey, long expectedRevision,
+                                           String summary, int keepLast) {
+        Session session = sessions.get(sessionKey);
+        if (session == null) return false;
+        if (storagePath == null || storagePath.isEmpty()) {
+            synchronized (session) {
+                if (session.getRevision() != expectedRevision) return false;
+                session.setSummary(summary);
+                session.truncateHistory(keepLast);
+                return true;
+            }
+        }
+
+        Path sessionFile = sessionPath(session.getKey());
+        try (FileChannel channel = FileChannel.open(lockPath(sessionFile),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             FileLock ignored = channel.lock()) {
+            synchronized (session) {
+                Session persisted = readPersistedSession(sessionFile);
+                if (session.getRevision() != expectedRevision
+                        || (persisted != null && persisted.getRevision() != expectedRevision)) {
+                    return false;
+                }
+                session.setSummary(summary);
+                session.truncateHistory(keepLast);
+                writeSessionLocked(sessionFile, session);
+                return true;
+            }
+        } catch (IOException | OverlappingFileLockException e) {
+            logger.warn("Failed to apply session summary with CAS", Map.of(
+                    "sessionKey", sessionKey, "error", e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage()));
+            return false;
+        }
+    }
     
     /**
      * 获取会话的摘要
@@ -148,6 +206,7 @@ public class SessionManager {
         if (session != null) {
             session.setSummary(summary);
             session.setUpdated(Instant.now());
+            save(session);
         }
     }
     
@@ -158,6 +217,7 @@ public class SessionManager {
         Session session = sessions.get(sessionKey);
         if (session != null) {
             session.truncateHistory(keepLast);
+            save(session);
         }
     }
     
@@ -170,15 +230,93 @@ public class SessionManager {
         }
         
         try {
-            // 将 session key 转换为安全的文件名（Windows 不支持冒号）
-            String safeFileName = toSafeFileName(session.getKey());
-            String sessionFile = Paths.get(storagePath, safeFileName + ".json").toString();
-            String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(session);
-            Files.writeString(Paths.get(sessionFile), json);
+            Path sessionFile = sessionPath(session.getKey());
+            try (FileChannel channel = FileChannel.open(lockPath(sessionFile),
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock ignored = channel.lock()) {
+                synchronized (session) {
+                    Session persisted = readPersistedSession(sessionFile);
+                    // A stale process must not overwrite a newer snapshot. Callers that
+                    // need an explicit result should use saveIfRevision/applySummaryIfUnchanged.
+                    if (persisted != null && persisted.getRevision() > session.getRevision()) {
+                        logger.warn("Skipped stale session save", Map.of(
+                                "sessionKey", session.getKey(),
+                                "localRevision", session.getRevision(),
+                                "persistedRevision", persisted.getRevision()));
+                        return;
+                    }
+                    writeSessionLocked(sessionFile, session);
+                }
+            }
             logger.debug("Saved session: " + session.getKey());
-        } catch (IOException e) {
+        } catch (IOException | OverlappingFileLockException e) {
             logger.error("Failed to save session: " + session.getKey(), Map.of("error", e.getMessage()));
         }
+    }
+
+    /**
+     * Coalesces routine progress snapshots for a session. User input, final replies, and
+     * explicit mutations continue to use {@link #save(Session)} for immediate durability.
+     */
+    public void saveDeferred(Session session) {
+        if (session == null || storagePath == null || storagePath.isEmpty()) return;
+        AtomicBoolean scheduled = deferredSaves.computeIfAbsent(session.getKey(), ignored -> new AtomicBoolean());
+        if (!scheduled.compareAndSet(false, true)) return;
+        deferredSaveExecutor.schedule(() -> {
+            try {
+                save(session);
+            } finally {
+                scheduled.set(false);
+            }
+        }, 100, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Cross-process optimistic save. The snapshot is written only when both the
+     * in-memory and persisted revisions still equal {@code expectedRevision}.
+     */
+    public boolean saveIfRevision(Session session, long expectedRevision) {
+        if (session == null) return false;
+        if (storagePath == null || storagePath.isEmpty()) {
+            return session.getRevision() == expectedRevision;
+        }
+        Path sessionFile = sessionPath(session.getKey());
+        try (FileChannel channel = FileChannel.open(lockPath(sessionFile),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             FileLock ignored = channel.lock()) {
+            synchronized (session) {
+                Session persisted = readPersistedSession(sessionFile);
+                if (session.getRevision() != expectedRevision
+                        || (persisted != null && persisted.getRevision() != expectedRevision)) {
+                    return false;
+                }
+                writeSessionLocked(sessionFile, session);
+                return true;
+            }
+        } catch (IOException | OverlappingFileLockException e) {
+            logger.warn("Failed to save session with CAS", Map.of(
+                    "sessionKey", session.getKey(), "error", e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage()));
+            return false;
+        }
+    }
+
+    private Path sessionPath(String key) {
+        return Paths.get(storagePath, toSafeFileName(key) + ".json");
+    }
+
+    private Path lockPath(Path sessionFile) {
+        return sessionFile.resolveSibling(sessionFile.getFileName() + ".lock");
+    }
+
+    private Session readPersistedSession(Path sessionFile) {
+        return com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                sessionFile, objectMapper, Session.class);
+    }
+
+    private void writeSessionLocked(Path sessionFile, Session session) throws IOException {
+        String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(session);
+        com.zl.ai.gladosclaw.util.AtomicJsonStore.write(sessionFile, json);
     }
     
     /**
@@ -194,30 +332,92 @@ public class SessionManager {
             return;
         }
         
-        File[] files = storageDir.listFiles((dir, name) -> name.endsWith(".json"));
+        // A crash can leave only the AtomicJsonStore backup. Load it as a
+        // candidate as well, otherwise external sessions disappear after restart.
+        File[] files = storageDir.listFiles((dir, name) ->
+                name.endsWith(".json") || name.endsWith(".json.bak"));
         if (files == null) {
             return;
         }
         
+        Map<String, File> loadedSessionFiles = new HashMap<>();
         for (File file : files) {
+            if (file.getName().contains(".tmp-")) {
+                continue;
+            }
             try {
-                String content = Files.readString(file.toPath());
-                Session session = objectMapper.readValue(content, Session.class);
-                sessions.put(session.getKey(), session);
+                Session session = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                        file.toPath(), objectMapper, Session.class);
+                if (session == null) {
+                    continue;
+                }
+                if (session.getKey() == null || session.getKey().isEmpty()) {
+                    logger.warn("Skipping session file with missing key: " + file.getName());
+                    continue;
+                }
+                Session existing = sessions.get(session.getKey());
+                if (existing == null) {
+                    sessions.put(session.getKey(), session);
+                    loadedSessionFiles.put(session.getKey(), file);
+                } else {
+                    File existingFile = loadedSessionFiles.get(session.getKey());
+                    if (shouldPreferLoadedSession(session, file, existing, existingFile)) {
+                        sessions.put(session.getKey(), session);
+                        loadedSessionFiles.put(session.getKey(), file);
+                        logDuplicateSessionFile(session.getKey(), file, existingFile);
+                    } else {
+                        logDuplicateSessionFile(session.getKey(), existingFile, file);
+                    }
+                }
                 logger.debug("Loaded session: " + session.getKey());
-            } catch (IOException e) {
+            } catch (RuntimeException e) {
                 logger.warn("Failed to load session from file: " + file.getName());
             }
         }
         
         logger.info("Loaded " + sessions.size() + " sessions from storage");
     }
+
+    /**
+     * Resolve duplicated persisted sessions independently of filesystem enumeration order.
+     * The most recently updated session wins; the canonical SHA-256 filename wins ties.
+     */
+    private boolean shouldPreferLoadedSession(Session candidate, File candidateFile,
+                                              Session existing, File existingFile) {
+        Instant candidateUpdated = candidate.getUpdated();
+        Instant existingUpdated = existing.getUpdated();
+        if (candidateUpdated != null && existingUpdated != null) {
+            int comparison = candidateUpdated.compareTo(existingUpdated);
+            if (comparison != 0) {
+                return comparison > 0;
+            }
+        } else if (candidateUpdated != null) {
+            return true;
+        } else if (existingUpdated != null) {
+            return false;
+        }
+
+        return isCanonicalSessionFile(candidate, candidateFile)
+                && !isCanonicalSessionFile(existing, existingFile);
+    }
+
+    private boolean isCanonicalSessionFile(Session session, File file) {
+        return file != null
+                && file.getName().equals(toSafeFileName(session.getKey()) + ".json");
+    }
+
+    private void logDuplicateSessionFile(String key, File retainedFile, File discardedFile) {
+        logger.warn("Duplicate session files found; retained the preferred session", Map.of(
+                "sessionKey", key,
+                "retainedFile", retainedFile == null ? "unknown" : retainedFile.getName(),
+                "discardedFile", discardedFile == null ? "unknown" : discardedFile.getName()));
+    }
     
     /**
      * 获取所有会话键
      */
     public java.util.Set<String> getSessionKeys() {
-        return sessions.keySet();
+        return java.util.Set.copyOf(sessions.keySet());
     }
     
     /**
@@ -237,23 +437,27 @@ public class SessionManager {
     }
     
     /**
-     * 将 session key 转换为安全的文件名
-     * 将不安全字符（如冒号、斜杠）替换为下划线
+     * 将 session key 转换为安全的文件名。
+     *
+     * <p>P1-PERSIST-03 整改：改用 SHA-256 十六进制作为文件名，彻底消除
+     * "不同 key 映射到同一文件名" 的碰撞问题，且不含任何非法文件名字符。
+     * 原始 key 已保存在 JSON 内容中，加载时以 JSON 中的 key 为准，无需还原文件名。</p>
      */
     private String toSafeFileName(String key) {
         if (key == null) {
             return "unknown";
         }
-        // 替换文件名中的不安全字符: : / \ * ? " < > |
-        return key.replaceAll("[:/\\\\*?\"<>|]", "_");
-    }
-    
-    /**
-     * 从安全文件名还原 session key
-     * 注意：这是一个近似还原，无法完美还原所有情况
-     */
-    private String fromSafeFileName(String safeFileName) {
-        // 将单个下划线还原为冒号（第一个出现的下划线）
-        return safeFileName.replaceFirst("_", ":");
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            // SHA-256 一定存在；理论不可达，回退到转义式命名
+            return key.replaceAll("[:/\\\\*?\"<>|]", "_");
+        }
     }
 }

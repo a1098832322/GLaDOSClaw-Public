@@ -23,30 +23,10 @@
 }
 
 .message-copy-btn.copied {
-    color: #10b981 !important;
-    border-color: #10b981 !important;
+    color: var(--success) !important;
+    border-color: var(--success) !important;
     background: rgba(16, 185, 129, 0.1) !important;
     opacity: 1 !important;
-}
-
-body.dark-theme .message-copy-btn {
-    color: #00ff41;
-    border-color: #00ff41;
-    opacity: 0.9;
-}
-
-body.dark-theme .message-copy-btn:hover {
-    color: #00ff41;
-    border-color: #00ff41;
-    background: rgba(0, 255, 65, 0.1);
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.3);
-}
-
-body.dark-theme .message-copy-btn.copied {
-    color: #10b981;
-    border-color: #10b981;
-    background: rgba(16, 185, 129, 0.15);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.3);
 }
 
 /* 重试按钮 */
@@ -70,16 +50,6 @@ body.dark-theme .message-copy-btn.copied {
 .message-retry-btn:hover {
     opacity: 1;
     background: var(--primary-light);
-}
-
-body.dark-theme .message-retry-btn {
-    color: #00ff41;
-    border-color: #00ff41;
-}
-
-body.dark-theme .message-retry-btn:hover {
-    background: rgba(0, 255, 65, 0.1);
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.3);
 }
 
 /* 代码块复制按钮 */
@@ -107,23 +77,7 @@ body.dark-theme .message-retry-btn:hover {
 }
 
 .code-copy-btn.copied {
-    color: #10b981;
-    border-color: #10b981;
+    color: var(--success);
+    border-color: var(--success);
     opacity: 1;
-}
-
-body.dark-theme .code-copy-btn {
-    background: #0a0a0a;
-    border-color: #00ff41;
-    color: rgba(0, 255, 65, 0.7);
-}
-
-body.dark-theme .code-copy-btn:hover {
-    color: #00ff41;
-    background: rgba(0, 255, 65, 0.1);
-}
-
-body.dark-theme .code-copy-btn.copied {
-    color: #10b981;
-    border-color: #10b981;
 }

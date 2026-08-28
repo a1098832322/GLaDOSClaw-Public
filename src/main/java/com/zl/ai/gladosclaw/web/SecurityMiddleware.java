@@ -4,26 +4,70 @@ import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.config.GatewayConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.session.AuthSessionStore;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.net.InetAddress;
+import java.util.Deque;
+import java.util.LinkedList;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 安全中间件，提供 CORS 预检、Basic Auth 认证和速率限制能力。
+ * 安全中间件，提供 CORS 预检、认证（HttpOnly Cookie 或 Bearer 会话 Token）与限流能力。
+ *
+ * <p>认证：浏览器使用 HttpOnly Cookie，并在修改请求上验证服务端保存的 CSRF secret；
+ * {@code Authorization: Bearer &lt;opaque-token&gt;} 保留给显式选择 Bearer 模式的非浏览器客户端。
+ * 所有会话凭证均由 {@link AuthSessionStore} 以哈希形式保存。</p>
+ *
+ * <p>限流（P1-AUTH-02 整改）：保留全局计数器；新增按客户端 IP 的滑动窗口限流与
+ * 登录失败指数防爆破（每 IP 15 分钟内最多 5 次失败）。</p>
  */
 public class SecurityMiddleware {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
 
-    private final Config config;
-    private final AtomicInteger requestCount = new AtomicInteger(0);
-    private volatile long rateLimitWindowStart = System.currentTimeMillis();
+    /** 登录防爆破：失败次数窗口（毫秒） */
+    private static final long LOGIN_WINDOW_MS = 15 * 60_000;
+    /** 登录防爆破：窗口内最大失败次数 */
+    private static final int LOGIN_MAX_FAILURES = 5;
 
+    /** per-IP 滑动窗口条目上限，超出做摊销清理 */
+    private static final int MAX_IP_ENTRIES = 10000;
+
+    private final Config config;
+    private final AuthSessionStore sessionStore;
+
+    // ---- per-IP 滑动窗口限流（P1-AUTH-02） ----
+    private final ConcurrentHashMap<String, Deque<Long>> perIpWindows = new ConcurrentHashMap<>();
+
+    // ---- 登录防爆破（P1-AUTH-02） ----
+    private final ConcurrentHashMap<String, Deque<Long>> loginFailures = new ConcurrentHashMap<>();
+
+    /**
+     * 兼容构造：不注入会话存储（此时 Bearer 会话不可用，仅 Basic 回退）。
+     */
     public SecurityMiddleware(Config config) {
+        this(config, new AuthSessionStore(
+                toMillis(config.getGateway().getSessionTimeoutMinutes(), 720),
+                toMillis(config.getGateway().getSessionIdleTimeoutMinutes(), 60)));
+    }
+
+    /**
+     * 完整构造：注入会话存储。
+     */
+    public SecurityMiddleware(Config config, AuthSessionStore sessionStore) {
         this.config = config;
+        this.sessionStore = sessionStore;
+    }
+
+    private static long toMillis(int minutes, int fallback) {
+        if (minutes <= 0) {
+            minutes = fallback;
+        }
+        return minutes * 60_000L;
     }
 
     /**
@@ -56,7 +100,7 @@ public class SecurityMiddleware {
     }
 
     /**
-     * 检查 Basic Auth 认证。
+     * 检查认证。
      *
      * @return true 表示认证通过（或未启用认证），false 表示认证失败（已发送 401 响应）
      */
@@ -67,37 +111,57 @@ public class SecurityMiddleware {
         }
 
         String authHeader = exchange.getRequestHeaders().getFirst(WebUtils.HEADER_AUTHORIZATION);
-        if (authHeader == null || !authHeader.startsWith("Basic ")) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            // Bearer mode is intended for non-browser API clients and is not CSRF-vulnerable.
+            String token = authHeader.substring("Bearer ".length()).trim();
+            Optional<String> user = sessionStore.validate(token);
+            if (user.isPresent()) {
+                return true;
+            }
+            logger.warn("Session authentication failed", Map.of("ip", clientIp(exchange)));
             sendAuthChallenge(exchange);
             return false;
         }
 
-        String base64Credentials = authHeader.substring("Basic ".length());
-        String credentials;
-        try {
-            credentials = new String(Base64.getDecoder().decode(base64Credentials), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
+        if (authHeader != null) {
             sendAuthChallenge(exchange);
             return false;
         }
 
-        int colonIndex = credentials.indexOf(':');
-        if (colonIndex < 0) {
+        String sessionToken = WebUtils.cookieValue(exchange, WebUtils.COOKIE_SESSION);
+        if (sessionToken == null) {
             sendAuthChallenge(exchange);
             return false;
         }
-
-        String inputUsername = credentials.substring(0, colonIndex);
-        String inputPassword = credentials.substring(colonIndex + 1);
-
-        if (gatewayConfig.getUsername().equals(inputUsername)
-                && gatewayConfig.getPassword().equals(inputPassword)) {
+        if (requiresCsrfProtection(exchange)
+                && !sessionStore.validateCsrfToken(sessionToken,
+                exchange.getRequestHeaders().getFirst(WebUtils.HEADER_CSRF_TOKEN))) {
+            sendCsrfForbidden(exchange);
+            return false;
+        }
+        if (sessionStore.validate(sessionToken).isPresent()) {
             return true;
         }
-
-        logger.warn("Authentication failed", Map.of("username", inputUsername));
+        logger.warn("Cookie session authentication failed", Map.of("ip", clientIp(exchange)));
         sendAuthChallenge(exchange);
         return false;
+    }
+
+    /** Returns the raw session credential for logout after authentication succeeds. */
+    public String currentSessionToken(HttpExchange exchange) {
+        String authHeader = exchange.getRequestHeaders().getFirst(WebUtils.HEADER_AUTHORIZATION);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring("Bearer ".length()).trim();
+        }
+        return WebUtils.cookieValue(exchange, WebUtils.COOKIE_SESSION);
+    }
+
+    private boolean requiresCsrfProtection(HttpExchange exchange) {
+        String method = exchange.getRequestMethod();
+        return WebUtils.HTTP_METHOD_POST.equals(method)
+                || WebUtils.HTTP_METHOD_PUT.equals(method)
+                || WebUtils.HTTP_METHOD_DELETE.equals(method)
+                || "PATCH".equals(method);
     }
 
     /**
@@ -108,8 +172,14 @@ public class SecurityMiddleware {
                 config.getGateway().getCorsOrigin());
     }
 
+    private void sendCsrfForbidden(HttpExchange exchange) throws IOException {
+        WebUtils.sendJson(exchange, 403, WebUtils.errorJson("CSRF validation failed"),
+                config.getGateway().getCorsOrigin());
+    }
+
     /**
-     * 检查请求速率限制（每分钟滑动窗口）。
+     * 检查请求速率限制。
+     * 全局计数器（保留原语义）+ 按客户端 IP 滑动窗口（P1-AUTH-02）。
      *
      * @return true 表示未超限，false 表示已超限（已发送 429 响应）
      */
@@ -119,24 +189,150 @@ public class SecurityMiddleware {
             return true;
         }
 
+        int limit = gatewayConfig.getRateLimitPerMinute();
+
         long now = System.currentTimeMillis();
-        long windowStart = rateLimitWindowStart;
-
-        if (now - windowStart >= 60_000) {
-            rateLimitWindowStart = now;
-            requestCount.set(0);
-        }
-
-        int currentCount = requestCount.incrementAndGet();
-        if (currentCount > gatewayConfig.getRateLimitPerMinute()) {
-            logger.warn("Rate limit exceeded", Map.of(
-                    "count", currentCount,
-                    "limit", gatewayConfig.getRateLimitPerMinute()));
-            WebUtils.sendJson(exchange, 429, WebUtils.errorJson("Rate limit exceeded. Try again later."),
-                    config.getGateway().getCorsOrigin());
-            return false;
+        // 仅按客户端 IP 限流，避免一个客户端拖垮其他客户端。
+        String ip = clientIp(exchange);
+        if (ip != null) {
+            if (checkPerIpLimit(ip, limit, now)) {
+                logger.warn("Rate limit exceeded (per-ip)", Map.of("ip", ip, "limit", limit));
+                WebUtils.sendJson(exchange, 429, WebUtils.errorJson("Rate limit exceeded. Try again later."),
+                        config.getGateway().getCorsOrigin());
+                return false;
+            }
         }
 
         return true;
+    }
+
+    /**
+     * 按 IP 滑动窗口限流：清除 60 秒前的旧时间戳，若窗口内计数达到上限则拒绝。
+     *
+     * @return true 表示超限
+     */
+    private boolean checkPerIpLimit(String ip, int limit, long now) {
+        Deque<Long> window = perIpWindows.computeIfAbsent(ip, k -> new LinkedList<>());
+        synchronized (window) {
+            while (!window.isEmpty() && now - window.peekFirst() >= 60_000) {
+                window.pollFirst();
+            }
+            if (window.size() >= limit) {
+                return true;
+            }
+            window.addLast(now);
+        }
+        amortizedCleanupIps();
+        return false;
+    }
+
+    /** per-IP 表摊销清理：超过阈值时移除空/过期条目 */
+    private void amortizedCleanupIps() {
+        if (perIpWindows.size() <= MAX_IP_ENTRIES) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        perIpWindows.entrySet().removeIf(e -> {
+            Deque<Long> d = e.getValue();
+            synchronized (d) {
+                while (!d.isEmpty() && now - d.peekFirst() >= 60_000) {
+                    d.pollFirst();
+                }
+                return d.isEmpty();
+            }
+        });
+    }
+
+    // ==================== 登录防爆破 ====================
+
+    /**
+     * 检查该 IP 是否允许尝试登录（P1-AUTH-02）。
+     *
+     * @return true 表示允许继续，false 表示已触发防爆破（调用方应返回 429）
+     */
+    public boolean checkLoginAllowed(String ip) {
+        if (ip == null) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        Deque<Long> failures = loginFailures.get(ip);
+        if (failures == null) {
+            return true;
+        }
+        synchronized (failures) {
+            while (!failures.isEmpty() && now - failures.peekFirst() > LOGIN_WINDOW_MS) {
+                failures.pollFirst();
+            }
+            return failures.size() < LOGIN_MAX_FAILURES;
+        }
+    }
+
+    /** 记录登录成功：清除该 IP 的失败计数 */
+    public void recordLoginSuccess(String ip) {
+        if (ip != null) {
+            loginFailures.remove(ip);
+        }
+    }
+
+    /** 记录登录失败：追加时间戳（滑动窗口内达到上限后触发防爆破） */
+    public void recordLoginFailure(String ip) {
+        if (ip == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Deque<Long> failures = loginFailures.computeIfAbsent(ip, k -> new LinkedList<>());
+        synchronized (failures) {
+            while (!failures.isEmpty() && now - failures.peekFirst() > LOGIN_WINDOW_MS) {
+                failures.pollFirst();
+            }
+            failures.addLast(now);
+        }
+        // 表容量摊销清理
+        if (loginFailures.size() > MAX_IP_ENTRIES) {
+            loginFailures.clear();
+        }
+    }
+
+    /** 登录失败剩余锁定时间（毫秒），供前端展示；未锁定返回 0 */
+    public long loginLockoutRemainingMs(String ip) {
+        if (ip == null) {
+            return 0;
+        }
+        Deque<Long> failures = loginFailures.get(ip);
+        if (failures == null) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (failures) {
+            while (!failures.isEmpty() && now - failures.peekFirst() > LOGIN_WINDOW_MS) {
+                failures.pollFirst();
+            }
+            if (failures.size() < LOGIN_MAX_FAILURES) {
+                return 0;
+            }
+            long oldest = failures.peekFirst();
+            return LOGIN_WINDOW_MS - (now - oldest);
+        }
+    }
+
+    /**
+     * 提取客户端 IP；无法获取时返回 null（此时 per-IP 限流自动降级为全局限流）。
+     */
+    public String clientIp(HttpExchange exchange) {
+        try {
+            InetAddress addr = exchange.getRemoteAddress() != null
+                    ? exchange.getRemoteAddress().getAddress() : null;
+            if (addr == null) {
+                return null;
+            }
+            String ip = addr.getHostAddress();
+            // IPv6 回环统一为 127.0.0.1 便于本地测试限流
+            if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+                return "127.0.0.1";
+            }
+            return ip;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

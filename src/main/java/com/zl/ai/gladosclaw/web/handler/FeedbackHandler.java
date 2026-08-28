@@ -28,15 +28,12 @@ public class FeedbackHandler {
     private final SecurityMiddleware security;
     private final FeedbackStore store;
     private final String currentVersion;
-    private final String adminPassword;
 
     public FeedbackHandler(Config config, SecurityMiddleware security, String currentVersion) {
         this.config = config;
         this.security = security;
         this.store = new FeedbackStore(config.getWorkspacePath());
         this.currentVersion = currentVersion != null ? currentVersion : "unknown";
-        // 管理员密码：优先从环境变量读取，默认 glados-admin
-        this.adminPassword = System.getenv().getOrDefault("GLADOS_FEEDBACK_ADMIN_PW", "glados-admin");
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -51,12 +48,14 @@ public class FeedbackHandler {
                     && !"GET".equals(method) && !path.endsWith("/reply") && !path.endsWith("/status"));
         // 公开操作：POST /api/feedback（提交）、GET 列表和详情、版本号
 
-        // 管理员操作：验证 admin token
+        // 管理员操作复用 Gateway 会话认证。认证未配置时管理员接口禁用，
+        // 防止反馈系统成为绕过主认证的后门。
         if (isAdminOp) {
-            if (!checkAdmin(exchange)) {
+            if (!config.getGateway().isAuthEnabled()) {
                 WebUtils.sendJson(exchange, 403, WebUtils.errorJson("需要管理员权限"), cors);
                 return;
             }
+            if (!security.checkAuth(exchange)) return;
         }
 
         try {
@@ -83,7 +82,7 @@ public class FeedbackHandler {
             }
         } catch (Exception e) {
             logger.error("Feedback API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), cors);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), cors);
         }
     }
 
@@ -132,12 +131,14 @@ public class FeedbackHandler {
     }
 
     private void handleGetOne(HttpExchange exchange, String cors, String id) throws IOException {
+        if (!isValidId(exchange, cors, id)) return;
         FeedbackEntry f = store.get(id);
-        if (f == null) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), cors); return; }
-        WebUtils.sendJson(exchange, 200, toJson(f, true), cors);
+        if (f == null || !f.isPublic()) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), cors); return; }
+        WebUtils.sendJson(exchange, 200, toJson(f, false), cors);
     }
 
     private void handleReply(HttpExchange exchange, String cors, String id) throws IOException {
+        if (!isValidId(exchange, cors, id)) return;
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);
         FeedbackEntry f = store.get(id);
@@ -151,6 +152,7 @@ public class FeedbackHandler {
     }
 
     private void handleStatus(HttpExchange exchange, String cors, String id) throws IOException {
+        if (!isValidId(exchange, cors, id)) return;
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);
         FeedbackEntry f = store.get(id);
@@ -161,14 +163,15 @@ public class FeedbackHandler {
     }
 
     private void handleDelete(HttpExchange exchange, String cors, String id) throws IOException {
+        if (!isValidId(exchange, cors, id)) return;
         store.delete(id);
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("已删除"), cors);
     }
 
-    /** 验证管理员令牌 */
-    private boolean checkAdmin(HttpExchange exchange) {
-        String auth = exchange.getRequestHeaders().getFirst("X-Admin-Token");
-        return adminPassword.equals(auth);
+    private boolean isValidId(HttpExchange exchange, String cors, String id) throws IOException {
+        if (WebUtils.isValidIdentifier(id)) return true;
+        WebUtils.sendJson(exchange, 400, WebUtils.errorJson("非法反馈 ID"), cors);
+        return false;
     }
 
     private ObjectNode toJson(FeedbackEntry f, boolean includeIp) {

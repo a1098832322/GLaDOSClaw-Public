@@ -83,6 +83,9 @@ public class ConfigLoader {
     public static Config load(String path) throws IOException {
         Config config = loadFromFile(path);
         applyEnvironmentOverrides(config);
+        // Runtime paths are inferred only for empty settings.  The inferred
+        // values remain in memory until the user explicitly saves the config.
+        RuntimeEnvironmentDetector.apply(config.getAgent());
         return config;
     }
     
@@ -99,8 +102,13 @@ public class ConfigLoader {
             return Config.defaultConfig();
         }
         
-        String content = Files.readString(configFile.toPath());
-        return objectMapper.readValue(content, Config.class);
+        // P1-PERSIST-02：主文件损坏时回退 .bak 备份
+        Config config = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                configFile.toPath(), objectMapper, Config.class);
+        if (config == null) {
+            return Config.defaultConfig();
+        }
+        return config;
     }
     
     /**
@@ -115,9 +123,10 @@ public class ConfigLoader {
     public static void save(String path, Config config) throws IOException {
         File configFile = new File(path);
         ensureParentDirectory(configFile);
-        
+
+        // P1-PERSIST-02：原子写入（临时文件 + fsync + 原子替换 + .bak 备份）
         String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(config);
-        Files.writeString(configFile.toPath(), json);
+        com.zl.ai.gladosclaw.util.AtomicJsonStore.write(configFile.toPath(), json);
     }
     
     /**
@@ -225,6 +234,7 @@ public class ConfigLoader {
      * @param config 配置对象
      */
     private static void applyProviderOverrides(Config config) {
+        if (config.getProviders() == null) config.setProviders(new ProvidersConfig());
         applyStringOverride("GLADOS_PROVIDERS_DASHSCOPE_API_KEY",
             config.getProviders().getDashscope()::setApiKey);
     }
@@ -235,6 +245,7 @@ public class ConfigLoader {
      * @param config 配置对象
      */
     private static void applyToolsOverrides(Config config) {
+        if (config.getTools() == null) return;
         applyStringOverride("GLADOS_TOOLS_WEB_SEARCH_API_KEY", 
             config.getTools().getWeb().getSearch()::setApiKey);
     }

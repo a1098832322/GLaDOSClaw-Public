@@ -15,6 +15,7 @@ import com.zl.ai.gladosclaw.harness.HarnessException;
 import com.zl.ai.gladosclaw.harness.HarnessResult;
 import com.zl.ai.gladosclaw.harness.HarnessStatus;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 import java.util.Map;
 import java.util.UUID;
@@ -34,6 +35,7 @@ public class GraphBasedHarness implements Harness {
     private volatile boolean running;
     private volatile boolean aborted;
     private String executionId;
+    private volatile CancellationToken cancellationToken;
 
     public GraphBasedHarness(HarnessComponents components, HarnessConfig config) {
         this.components = components;
@@ -48,6 +50,7 @@ public class GraphBasedHarness implements Harness {
         this.executionId = "graph-" + UUID.randomUUID().toString().substring(0, 8);
         this.running = true;
         this.aborted = false;
+        this.cancellationToken = new CancellationToken();
         long started = System.currentTimeMillis();
 
         CollaborationExecutorPool pool = null;
@@ -60,6 +63,16 @@ public class GraphBasedHarness implements Harness {
 
             // 2. 构建执行上下文
             SharedContext shared = new SharedContext(context.getGoal(), context.getGoal());
+            shared.setMeta("cancellationToken", cancellationToken);
+            CheckpointStore checkpointStore = new CheckpointStore(components.workspace());
+            Object resumeId = config.getParam("resumeExecutionId");
+            if (resumeId != null && !String.valueOf(resumeId).isBlank()) {
+                checkpointStore.restore(String.valueOf(resumeId), shared);
+            }
+            if (Boolean.TRUE.equals(config.getParam("checkpointEnabled", Boolean.FALSE))) {
+                shared.setMeta("checkpoint.sink", (java.util.function.Consumer<com.zl.ai.gladosclaw.collaboration.workflow.WorkflowContext>)
+                        workflowContext -> checkpointStore.save(executionId, shared, workflowContext));
+            }
             if (context.getTokenBudget() > 0) shared.setTokenBudget(context.getTokenBudget());
             if (context.getApprovalCallback() != null) {
                 shared.setMeta("approvalCallback", context.getApprovalCallback());
@@ -76,13 +89,20 @@ public class GraphBasedHarness implements Harness {
             WorkflowEngine engine = new WorkflowEngine(pool);
             String output = engine.execute(workflow, shared, ec);
 
+            if (cancellationToken.isCancelled()) {
+                HarnessResult cancelled = HarnessResult.failed(executionId, "图执行已取消");
+                cancelled.setStatus(HarnessStatus.ABORTED);
+                cancelled.setStartedAt(started);
+                return cancelled;
+            }
+
             HarnessResult result = HarnessResult.completed(output, executionId,
                     shared.getHistory().size(), shared.getTotalTokensUsed());
             result.setStartedAt(started);
 
             // 4. 可选检查点落盘（观察用；恢复失败节点需 WorkflowEngine 增加 checkpoint 钩子）
             if (Boolean.TRUE.equals(config.getParam("checkpointEnabled", Boolean.FALSE))) {
-                new CheckpointStore(components.workspace()).save(executionId, shared);
+                checkpointStore.save(executionId, shared);
             }
 
             logger.info("Graph harness completed", Map.of(
@@ -91,10 +111,17 @@ public class GraphBasedHarness implements Harness {
             return result;
         } catch (Exception e) {
             logger.warn("Graph harness failed", Map.of("executionId", executionId, "error", e.getMessage()));
+            if (cancellationToken != null && cancellationToken.isCancelled()) {
+                HarnessResult cancelled = HarnessResult.failed(executionId, "图执行已取消");
+                cancelled.setStatus(HarnessStatus.ABORTED);
+                cancelled.setStartedAt(started);
+                return cancelled;
+            }
             return HarnessResult.failed(executionId, String.valueOf(e.getMessage()));
         } finally {
             if (pool != null) pool.shutdown();
             this.running = false;
+            this.cancellationToken = null;
         }
     }
 
@@ -111,7 +138,7 @@ public class GraphBasedHarness implements Harness {
     @Override
     public void abort() {
         this.aborted = true;
-        // WorkflowEngine 无中断钩子：标记 abort，结果将不被采用
+        if (cancellationToken != null) cancellationToken.cancel();
     }
 
     @Override

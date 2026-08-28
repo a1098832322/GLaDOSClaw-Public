@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -95,6 +96,7 @@ public class TeamRegistry {
         if (team.getId() == null || team.getId().isBlank()) {
             throw new IllegalArgumentException("Team ID is required");
         }
+        validateTeamId(team.getId());
         if (cache.containsKey(team.getId())) {
             throw new IllegalArgumentException("Team already exists: " + team.getId());
         }
@@ -122,6 +124,7 @@ public class TeamRegistry {
         if (team.getId() == null || !cache.containsKey(team.getId())) {
             throw new IllegalArgumentException("Team not found: " + team.getId());
         }
+        validateTeamId(team.getId());
 
         // 验证成员存在
         validateMembers(team);
@@ -140,6 +143,7 @@ public class TeamRegistry {
      * @return 是否成功删除
      */
     public boolean delete(String teamId) throws IOException {
+        validateTeamId(teamId);
         TeamDefinition team = cache.remove(teamId);
         if (team == null) {
             return false;
@@ -225,7 +229,14 @@ public class TeamRegistry {
     // -------------------------------------------------------------------------
 
     private File getTeamFile(String teamId) {
+        validateTeamId(teamId);
         return teamsDir.resolve(teamId + ".json").toFile();
+    }
+
+    private static void validateTeamId(String teamId) {
+        if (!WebUtils.isValidIdentifier(teamId)) {
+            throw new IllegalArgumentException("Invalid team ID");
+        }
     }
 
     private void save(TeamDefinition team) throws IOException {
@@ -233,11 +244,19 @@ public class TeamRegistry {
             Files.createDirectories(teamsDir);
         }
         File file = getTeamFile(team.getId());
-        OBJECT_MAPPER.writeValue(file, team);
+        // P1-PERSIST-02：原子写入（临时文件 + fsync + 原子替换 + .bak 备份）
+        String json = OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(team);
+        com.zl.ai.gladosclaw.util.AtomicJsonStore.write(file.toPath(), json);
     }
 
     private TeamDefinition loadFromFile(File file) throws IOException {
-        return OBJECT_MAPPER.readValue(file, TeamDefinition.class);
+        // P1-PERSIST-02：主文件损坏时回退 .bak 备份
+        TeamDefinition team = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                file.toPath(), OBJECT_MAPPER, TeamDefinition.class);
+        if (team == null) {
+            throw new IOException("Team file unreadable: " + file.getName());
+        }
+        return team;
     }
 
     /**

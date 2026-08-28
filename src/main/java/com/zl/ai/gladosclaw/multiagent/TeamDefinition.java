@@ -45,6 +45,26 @@ public class TeamDefinition {
     @JsonProperty("leaderId")
     private String leaderId;
 
+    /** Harness 协作模式；FOLLOW_SYSTEM 表示沿用环境配置。 */
+    @JsonProperty("harnessMode")
+    private String harnessMode = "FOLLOW_SYSTEM";
+
+    /** provider:model -> 最大并发数，0 表示不限制。 */
+    @JsonProperty("modelConcurrencyLimits")
+    private Map<String, Integer> modelConcurrencyLimits = new HashMap<>();
+
+    /** provider:model -> 每分钟最大请求数，0 表示不限制。 */
+    @JsonProperty("modelRpmLimits")
+    private Map<String, Integer> modelRpmLimits = new HashMap<>();
+
+    /** 微内核 worker 数量覆盖值，0 表示跟随环境配置。 */
+    @JsonProperty("microkernelWorkerPoolSize")
+    private int microkernelWorkerPoolSize = 0;
+
+    /** 微内核 token 预算覆盖值，0 表示跟随环境配置。 */
+    @JsonProperty("microkernelBudgetTokens")
+    private long microkernelBudgetTokens = 0;
+
     /** 创建时间戳 */
     @JsonProperty("createdAt")
     private long createdAt;
@@ -102,6 +122,16 @@ public class TeamDefinition {
 
     public TeamDefinition leaderId(String leaderId) {
         this.leaderId = leaderId;
+        return this;
+    }
+
+    public TeamDefinition harnessMode(String harnessMode) {
+        this.harnessMode = harnessMode;
+        return this;
+    }
+
+    public TeamDefinition modelConcurrencyLimits(Map<String, Integer> limits) {
+        this.modelConcurrencyLimits = limits != null ? new HashMap<>(limits) : new HashMap<>();
         return this;
     }
 
@@ -165,6 +195,35 @@ public class TeamDefinition {
 
     public String getLeaderId() { return leaderId; }
     public void setLeaderId(String leaderId) { this.leaderId = leaderId; }
+
+    public String getHarnessMode() {
+        return harnessMode == null || harnessMode.isBlank() ? "FOLLOW_SYSTEM" : harnessMode;
+    }
+    public void setHarnessMode(String harnessMode) {
+        this.harnessMode = harnessMode == null || harnessMode.isBlank() ? "FOLLOW_SYSTEM" : harnessMode;
+    }
+
+    public Map<String, Integer> getModelConcurrencyLimits() {
+        if (modelConcurrencyLimits == null) modelConcurrencyLimits = new HashMap<>();
+        return modelConcurrencyLimits;
+    }
+    public void setModelConcurrencyLimits(Map<String, Integer> limits) {
+        this.modelConcurrencyLimits = limits != null ? new HashMap<>(limits) : new HashMap<>();
+    }
+
+    public Map<String, Integer> getModelRpmLimits() {
+        if (modelRpmLimits == null) modelRpmLimits = new HashMap<>();
+        return modelRpmLimits;
+    }
+    public void setModelRpmLimits(Map<String, Integer> limits) {
+        this.modelRpmLimits = limits != null ? new HashMap<>(limits) : new HashMap<>();
+    }
+
+    public int getMicrokernelWorkerPoolSize() { return Math.max(0, microkernelWorkerPoolSize); }
+    public void setMicrokernelWorkerPoolSize(int value) { this.microkernelWorkerPoolSize = Math.max(0, value); }
+
+    public long getMicrokernelBudgetTokens() { return Math.max(0, microkernelBudgetTokens); }
+    public void setMicrokernelBudgetTokens(long value) { this.microkernelBudgetTokens = Math.max(0, value); }
 
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }

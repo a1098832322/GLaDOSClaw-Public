@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.AttachmentPolicy;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.agent.SessionSummarizer;
@@ -12,6 +13,7 @@ import com.zl.ai.gladosclaw.tools.TaskBoardTool;
 import com.zl.ai.gladosclaw.tools.TokenUsageStore;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
 import com.zl.ai.gladosclaw.tools.ToolException;
+import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -36,9 +38,11 @@ public class MultiAgentService {
 
     /** 消息轮询间隔（秒） */
     private static final long POLL_INTERVAL_SEC = 2;
+    private static final int MAX_MESSAGES_PER_AGENT_POLL = 4;
 
     private final AgentRegistry agentRegistry;
     private final TeamRegistry teamRegistry;
+    private final TeamConcurrencyManager concurrencyManager;
     private final AgentMessageQueue messageQueue;
     private final LLMProvider provider;
     private final ToolRegistry tools;
@@ -49,6 +53,15 @@ public class MultiAgentService {
 
     /** 当前正在处理的消息所属团队（线程局部），供 CollaborateTool 消息回调使用 */
     final ThreadLocal<String> currentTeamId = new ThreadLocal<>();
+
+    /** 当前正在处理消息的 agentId（线程局部），供 rate_agent / vote_leader 等工具识别操作者 */
+    final ThreadLocal<String> currentAgentId = new ThreadLocal<>();
+
+    /** Causal root propagated through all messages emitted while processing a request. */
+    final ThreadLocal<String> currentRootRequestId = new ThreadLocal<>();
+    /** Current inbound event contract, used to validate explicit question/answer transitions. */
+    final ThreadLocal<Map<String, String>> currentInboundMetadata = new ThreadLocal<>();
+    final ThreadLocal<String> currentInboundMessageId = new ThreadLocal<>();
 
     /** 会话摘要器（团队 agent 上下文自动压缩） */
     private final SessionSummarizer summarizer;
@@ -83,11 +96,16 @@ public class MultiAgentService {
     /** 团队消息历史：teamId -> 消息列表（每条消息格式："[agentName] content"） */
     private final ConcurrentHashMap<String, List<TeamMessage>> teamHistory = new ConcurrentHashMap<>();
 
+    /** Team state persistence is coordinated by {@link TeamPersistenceCoordinator}. */
+
     /** 团队共享记忆：teamId -> TeamMemory */
     private final ConcurrentHashMap<String, TeamMemory> teamMemories = new ConcurrentHashMap<>();
 
     /** 团队任务看板：teamId -> TaskBoard */
-    private final ConcurrentHashMap<String, TaskBoard> taskBoards = new ConcurrentHashMap<>();
+    private final TaskBoardStore taskBoardStore;
+    private final AgentMessageRouter messageRouter;
+    /** Team-level admission gate; intentionally separate from generic execution cancellation. */
+    private final TeamRunCoordinator teamRuns;
 
     /** 任务看护线程 */
     private ScheduledExecutorService taskWatchdog;
@@ -96,9 +114,18 @@ public class MultiAgentService {
     private static final long DELIVERY_TIMEOUT_MS = 60 * 1000; // 60 秒未处理 = 投递失败
     private static final long SUMMARY_NUDGE_MS = 3 * 60 * 1000; // 队长 3 分钟未汇报 = 再次催办
     private static final long SUMMARY_HARD_TIMEOUT_MS = 10 * 60 * 1000; // 队长 10 分钟未汇报 = 强制进入结算
+    /** Only this server-validated structured claim can transition a task to DONE. */
+    private static final java.util.regex.Pattern TASK_COMPLETE_PATTERN =
+            java.util.regex.Pattern.compile("\\[TASK_COMPLETE\\s*:\\s*([A-Za-z0-9_-]{1,64})\\]");
+    private static final java.util.regex.Pattern AGENT_EVENT_PATTERN =
+            java.util.regex.Pattern.compile("^(QUESTION|ANSWER)\\s+([A-Za-z0-9_-]{1,64})\\s*:\\s*(.+)$",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
 
-    /** 消息投递追踪：targetAgentId → 投递时间戳（检测队长消息是否送达） */
-    private final ConcurrentHashMap<String, Long> messageDeliveryTimes = new ConcurrentHashMap<>();
+    /**
+     * 消息超时告警追踪：targetAgentId → 上次告警时间。
+     * 实际投递时间从队列消息自身的 timestamp 读取，避免按 Agent 聚合时丢失消息。
+     */
+    private final ConcurrentHashMap<String, Long> deliveryAlertTimes = new ConcurrentHashMap<>();
 
     /** Agent 间私聊消息（按团队隔离）：teamId → (conversationKey → 消息列表) */
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, List<TeamMessage>>> privateMessages = new ConcurrentHashMap<>();
@@ -112,12 +139,11 @@ public class MultiAgentService {
     /** 全局 Agent 得分 */
     private volatile AgentScore agentScore;
 
-    /** 队长选举投票箱：teamId → (agentId → candidateId) */
-    private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> electionBallots = new ConcurrentHashMap<>();
-    private volatile boolean electionInProgress = false;
+    /** 队长选举的可恢复状态：一人一票、候选人范围、有效期和审计轨迹均由服务端保存。 */
+    private static final long ELECTION_TTL_MS = TimeUnit.MINUTES.toMillis(30);
+    private final ConcurrentHashMap<String, TeamElectionState> elections = new ConcurrentHashMap<>();
 
     /** 团队任务看板变更时间：teamId → 最后更新时间戳（前端轮询用） */
-    private final ConcurrentHashMap<String, Long> lastTaskUpdateTimes = new ConcurrentHashMap<>();
 
     /** 队长汇报待办：teamId → 请求时间戳（本轮任务已完成，等待队长向用户总结汇报） */
     private final ConcurrentHashMap<String, Long> pendingCaptainSummary = new ConcurrentHashMap<>();
@@ -130,6 +156,13 @@ public class MultiAgentService {
 
     /** 本轮评分参与成员：teamId -> Set<agentId>（评分结算时仅对参与成员更新得分，未参与的成员得分保持不变） */
     private final ConcurrentHashMap<String, java.util.Set<String>> roundParticipants = new ConcurrentHashMap<>();
+
+    /** Durable scoring round, keyed by team. Its participant list is frozen when work completes. */
+    private final ConcurrentHashMap<String, TeamScoreRound> scoreRounds = new ConcurrentHashMap<>();
+    private static final long SCORE_ROUND_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(5);
+
+    /** Team state persistence boundary; routing code only requests delayed flushes. */
+    private final TeamPersistenceCoordinator persistence;
 
     /** 调度线程（单线程轮询） */
     private ScheduledExecutorService scheduler;
@@ -159,6 +192,7 @@ public class MultiAgentService {
         }
     }
 
+    /** Backward-compatible constructor for integrations that do not provide model settings. */
     public MultiAgentService(AgentRegistry agentRegistry,
                             TeamRegistry teamRegistry,
                             AgentMessageQueue messageQueue,
@@ -173,8 +207,29 @@ public class MultiAgentService {
                             java.util.function.BiFunction<String, String, LLMProvider> providerResolver,
                             java.util.function.Function<String, String> modelResolver,
                             boolean economyMode) {
+        this(agentRegistry, teamRegistry, messageQueue, provider, tools, sessions, workspace,
+                maxToolIterations, maxTokens, compressionEnabled, compressionModel,
+                providerResolver, modelResolver, null, economyMode);
+    }
+
+    public MultiAgentService(AgentRegistry agentRegistry,
+                            TeamRegistry teamRegistry,
+                            AgentMessageQueue messageQueue,
+                            LLMProvider provider,
+                            ToolRegistry tools,
+                            SessionManager sessions,
+                            String workspace,
+                            int maxToolIterations,
+                            int maxTokens,
+                            boolean compressionEnabled,
+                            String compressionModel,
+                            java.util.function.BiFunction<String, String, LLMProvider> providerResolver,
+                            java.util.function.Function<String, String> modelResolver,
+                            com.zl.ai.gladosclaw.config.ModelsConfig modelsConfig,
+                            boolean economyMode) {
         this.agentRegistry = agentRegistry;
         this.teamRegistry = teamRegistry;
+        this.concurrencyManager = new TeamConcurrencyManager(teamRegistry, modelsConfig);
         this.messageQueue = messageQueue;
         this.provider = provider;
         this.tools = tools;
@@ -187,6 +242,14 @@ public class MultiAgentService {
         this.modelResolver = modelResolver != null ? modelResolver : (m) -> m;
         this.economyMode = economyMode;
         this.compressionEnabled = compressionEnabled;
+        this.persistence = new TeamPersistenceCoordinator(teamRegistry.getTeamsDir(), teamHistory,
+                privateMessages, teamRatings, teamMemories);
+        this.taskBoardStore = new TaskBoardStore(teamRegistry.getTeamsDir(), persistence::lock);
+        this.teamRuns = new TeamRunCoordinator(teamRegistry.getTeamsDir());
+        this.messageRouter = new AgentMessageRouter(agentRegistry, teamRegistry, messageQueue, currentTeamId::get,
+                currentRootRequestId::get,
+                message -> teamRuns.admit(message.getMetadata().get("teamId"),
+                        message.getMetadata().get("messageKind"), message.getMetadata()));
 
         // Token 用量追踪（团队模式下所有 agent 的 LLM 调用统计）
         this.tokenUsageStore = new TokenUsageStore(workspace);
@@ -227,41 +290,49 @@ public class MultiAgentService {
     private static final ObjectMapper HISTORY_MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
 
+    /**
+     * 构造团队数据文件的绝对路径，并对 teamId 做安全字符集与目录边界校验（防路径遍历）。
+     *
+     * <p>所有直接以 teamId 拼接文件路径的调用都必须走这里，禁止字符串拼接。
+     * 非法 teamId（含路径分隔符、点、冒号等）抛出 {@link IllegalArgumentException}，
+     * 由上层捕获转为 400 或跳过，绝不落到文件系统。</p>
+     *
+     * @param teamId 团队标识符
+     * @param suffix 文件名后缀（如 "-history.json"）
+     * @return 规范化后的绝对路径
+     * @throws IllegalArgumentException teamId 非法或解析后越出团队目录
+     */
+    private String teamFilePath(String teamId, String suffix) {
+        if (!WebUtils.isValidIdentifier(teamId)) {
+            throw new IllegalArgumentException("非法 teamId: " + teamId);
+        }
+        java.nio.file.Path root = java.nio.file.Paths.get(teamRegistry.getTeamsDir())
+                .toAbsolutePath().normalize();
+        java.nio.file.Path file = root.resolve(teamId + suffix).normalize();
+        if (!file.startsWith(root)) {
+            throw new IllegalArgumentException("teamId 解析越出团队目录: " + teamId);
+        }
+        return file.toString();
+    }
+
     private String getHistoryFilePath(String teamId) {
-        return teamRegistry.getTeamsDir() + java.io.File.separator + teamId + "-history.json";
+        return teamFilePath(teamId, "-history.json");
     }
 
     private void loadTeamHistory(String teamId) {
-        try {
-            java.io.File f = new java.io.File(getHistoryFilePath(teamId));
-            if (!f.exists()) return;
-            com.fasterxml.jackson.core.type.TypeReference<List<TeamMessage>> tr =
-                    new com.fasterxml.jackson.core.type.TypeReference<List<TeamMessage>>() {};
-            List<TeamMessage> loaded = HISTORY_MAPPER.readValue(f, tr);
-            if (loaded != null && !loaded.isEmpty()) {
-                teamHistory.put(teamId, Collections.synchronizedList(new ArrayList<>(loaded)));
-                logger.info("Team history loaded", Map.of("teamId", teamId, "messages", loaded.size()));
-            }
-        } catch (Exception e) {
-            logger.warn("Failed to load team history", Map.of("teamId", teamId, "error", e.getMessage()));
-        }
+        persistence.loadTeamHistory(teamId);
     }
 
-    private void saveTeamHistory() {
-        for (Map.Entry<String, List<TeamMessage>> entry : teamHistory.entrySet()) {
-            try {
-                List<TeamMessage> history;
-                synchronized (entry.getValue()) {
-                    history = new ArrayList<>(entry.getValue());
-                }
-                java.io.File f = new java.io.File(getHistoryFilePath(entry.getKey()));
-                f.getParentFile().mkdirs();
-                HISTORY_MAPPER.writeValue(f, history);
-            } catch (Exception e) {
-                logger.warn("Failed to save team history",
-                        Map.of("teamId", entry.getKey(), "error", e.getMessage()));
-            }
-        }
+    private void saveTeamHistory(String teamId) {
+        persistence.schedule(teamId);
+    }
+
+    private void scheduleTeamFlush(String teamId) {
+        persistence.schedule(teamId);
+    }
+
+    private void flushTeamNow(String teamId) {
+        persistence.schedule(teamId);
     }
 
     /**
@@ -270,15 +341,30 @@ public class MultiAgentService {
      */
     public void reloadRuntimeConfig(int maxToolIterations, int maxTokens,
                                     boolean compressionEnabled, boolean economyMode) {
+        boolean agentRuntimeChanged = (maxToolIterations > 0 && maxToolIterations != this.maxToolIterations)
+                || (maxTokens > 0 && maxTokens != this.maxTokens);
         if (maxToolIterations > 0) this.maxToolIterations = maxToolIterations;
         if (maxTokens > 0) this.maxTokens = maxTokens;
         this.compressionEnabled = compressionEnabled;
         this.economyMode = economyMode;
+        if (agentRuntimeChanged) {
+            int invalidated = activeAgents.size();
+            activeAgents.clear();
+            logger.info("Invalidated cached RoleAgents after runtime config change", Map.of(
+                    "count", invalidated));
+        }
         logger.info("MultiAgentService runtime config updated", Map.of(
                 "maxToolIterations", this.maxToolIterations,
                 "maxTokens", this.maxTokens,
                 "compressionEnabled", this.compressionEnabled,
                 "economyMode", this.economyMode));
+    }
+
+    /** Updates automatic compression thresholds for existing team sessions. */
+    public void setCompressionThresholds(int messageThreshold, int tokenPercentage) {
+        if (summarizer != null) {
+            summarizer.configureThresholds(messageThreshold, tokenPercentage);
+        }
     }
 
     /** 注入识图模型名（环境配置 → 模型选择中的识图模型），可为空 */
@@ -294,7 +380,9 @@ public class MultiAgentService {
     /** 标记成员本轮参与过讨论/工作（评分结算时据此决定是否更新其得分） */
     private void markRoundParticipant(String teamId, String agentId) {
         if (teamId == null || agentId == null) return;
-        roundParticipants.computeIfAbsent(teamId, k -> ConcurrentHashMap.newKeySet()).add(agentId);
+        synchronized (persistence.lock(teamId)) {
+            roundParticipants.computeIfAbsent(teamId, k -> ConcurrentHashMap.newKeySet()).add(agentId);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -312,6 +400,20 @@ public class MultiAgentService {
         for (TeamDefinition team : teamRegistry.listAll()) {
             loadTeamHistory(team.getId());
             loadPrivateMessages(team.getId());
+            restoreElection(team.getId());
+            restoreScoreRound(team.getId());
+            TaskBoard board = loadTaskBoard(team.getId());
+            boolean hasPersistedWork = !board.getPendingAndActive().isEmpty()
+                    || messageQueue.countByMetadata("teamId", team.getId()) > 0;
+            TeamRunCoordinator.Snapshot state = teamRuns.initialize(team.getId(), hasPersistedWork);
+            if (hasPersistedWork && state.status != TeamRunCoordinator.Status.RUNNING) {
+                // Old agent chatter is not a resumable task. It is intentionally
+                // discarded at the recovery boundary to prevent a restart storm.
+                int removed = messageQueue.clearByMetadata("teamId", team.getId());
+                logger.warn("Team requires explicit recovery; discarded stale messages", Map.of(
+                        "teamId", team.getId(), "removedMessages", removed,
+                        "status", state.status.name()));
+            }
         }
 
         // 调度器：单线程轮询，不阻塞
@@ -329,7 +431,9 @@ public class MultiAgentService {
             return t;
         });
 
-        scheduler.scheduleWithFixedDelay(this::pollAndProcess, 1, POLL_INTERVAL_SEC, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(
+                () -> runScheduledTask("message polling", this::pollAndProcess),
+                1, POLL_INTERVAL_SEC, TimeUnit.SECONDS);
 
         // 任务看护线程：每 5 分钟检查卡住的任务
         taskWatchdog = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -337,7 +441,11 @@ public class MultiAgentService {
             t.setDaemon(true);
             return t;
         });
-        taskWatchdog.scheduleWithFixedDelay(this::watchdogCheck, 5, 5, TimeUnit.MINUTES);
+        taskWatchdog.scheduleWithFixedDelay(
+                () -> runScheduledTask("task watchdog", this::watchdogCheck),
+                5, 5, TimeUnit.MINUTES);
+
+        persistence.start();
 
         logger.info("MultiAgentService started", Map.of(
                 "pollIntervalSec", POLL_INTERVAL_SEC, "workerThreads", workers));
@@ -360,11 +468,12 @@ public class MultiAgentService {
             taskWatchdog.shutdownNow();
             taskWatchdog = null;
         }
+        persistence.stopAndFlush();
         // 将所有活跃智能体状态重置为空闲
         activeAgents.keySet().forEach(id -> {
             AgentDefinition agent = agentRegistry.get(id);
             if (agent != null && "busy".equals(agent.getStatus())) {
-                agent.setStatus("idle");
+                agent.setIdleIfBusy();
             }
         });
         activeAgents.clear();
@@ -382,49 +491,97 @@ public class MultiAgentService {
         if (!running) return;
 
         long now = System.currentTimeMillis();
+        for (TeamDefinition team : teamRegistry.listAll()) {
+            drainTaskOutbox(team.getId());
+        }
         List<AgentDefinition> agents = agentRegistry.listAll();
         for (AgentDefinition agent : agents) {
             if (!messageQueue.hasPending(agent.getId())) {
+                deliveryAlertTimes.remove(agent.getId());
                 continue;
             }
 
+            // 先检查队列中最早消息的等待时间；busy/offline 状态也可能有积压消息。
+            checkMessageDeliveryTimeout(agent, now);
+
             // 跳过正在处理或已离线的智能体
             if ("busy".equals(agent.getStatus())) {
-                // 正在处理，清除投递追踪
-                messageDeliveryTimes.remove(agent.getId());
                 continue;
             }
             if ("offline".equals(agent.getStatus())) {
                 continue; // 离线 agent 不处理消息，消息保留在队列中
             }
 
-            // 检测消息投递是否超时（>60s 仍未处理 → 通知队长重发）
-            Long deliveredAt = messageDeliveryTimes.get(agent.getId());
-            if (deliveredAt != null && (now - deliveredAt) > DELIVERY_TIMEOUT_MS) {
-                List<TeamDefinition> agentTeams = teamRegistry.getTeamsForAgent(agent.getId());
-                for (TeamDefinition team : agentTeams) {
-                    String leaderId = team.getLeaderId();
-                    if (leaderId != null && !leaderId.isBlank()) {
-                        recordSystemMessage(team.getId(),
-                                "⏰ 消息发送给 " + agent.getName() + " 已超过 60 秒未处理，请队长检查并重新发送");
-                    }
+            // Claim before submitting.  The previous code set busy inside the
+            // worker, leaving a scheduling window where several poll cycles
+            // could submit the same cached RoleAgent concurrently.
+            synchronized (agent) {
+                if ("busy".equals(agent.getStatus()) || "offline".equals(agent.getStatus())) {
+                    continue;
                 }
-                messageDeliveryTimes.remove(agent.getId());
+                agent.setStatus("busy");
             }
 
             // 提交到 worker 池并行处理
             final String agentId = agent.getId();
-            workerPool.submit(() -> {
-                try {
-                    processAgentMessages(agentId);
-                } catch (Exception e) {
-                    logger.error("Error processing agent messages", Map.of(
-                            "agentId", agentId, "error", e.getMessage()));
-                    AgentDefinition ag = agentRegistry.get(agentId);
-                    if (ag != null) ag.setStatus("idle");
-                }
-            });
+            try {
+                workerPool.submit(() -> {
+                    try {
+                        processAgentMessages(agentId);
+                    } catch (Exception e) {
+                        logger.error("Error processing agent messages", Map.of(
+                                "agentId", agentId, "error", e.getMessage()));
+                        AgentDefinition ag = agentRegistry.get(agentId);
+                        if (ag != null) ag.setIdleIfBusy();
+                    }
+                });
+            } catch (RuntimeException e) {
+                agent.setIdleIfBusy();
+                logger.error("Failed to submit agent work", Map.of(
+                        "agentId", agentId, "error", e.getMessage() == null
+                                ? e.getClass().getSimpleName() : e.getMessage()));
+            }
         }
+    }
+
+    /** ScheduledExecutorService silently cancels periodic work after an uncaught exception. */
+    private void runScheduledTask(String name, Runnable task) {
+        try {
+            task.run();
+        } catch (RuntimeException e) {
+            logger.error("Multi-agent " + name + " failed; next cycle will continue", Map.of(
+                    "error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
+
+    /**
+     * 检查队列中最早消息的等待时间。使用消息自身 timestamp，避免 busy 分支
+     * 清除 Agent 级时间戳后导致积压消息永远不触发告警。
+     */
+    private void checkMessageDeliveryTimeout(AgentDefinition agent, long now) {
+        List<AgentMessageQueue.QueuedMessage> pending = messageQueue.peekAll(agent.getId());
+        if (pending.isEmpty()) {
+            deliveryAlertTimes.remove(agent.getId());
+            return;
+        }
+
+        long oldestTimestamp = pending.stream()
+                .mapToLong(AgentMessageQueue.QueuedMessage::getTimestamp)
+                .min()
+                .orElse(now);
+        if (now - oldestTimestamp <= DELIVERY_TIMEOUT_MS) return;
+
+        Long lastAlert = deliveryAlertTimes.get(agent.getId());
+        if (lastAlert != null && now - lastAlert <= DELIVERY_TIMEOUT_MS) return;
+
+        for (TeamDefinition team : teamRegistry.getTeamsForAgent(agent.getId())) {
+            String leaderId = team.getLeaderId();
+            if (leaderId != null && !leaderId.isBlank()) {
+                recordSystemMessage(team.getId(),
+                        "⏰ 消息发送给 " + agent.getName() + " 已超过 60 秒未处理，请队长检查并重新发送");
+            }
+        }
+        deliveryAlertTimes.put(agent.getId(), now);
     }
 
     /**
@@ -434,12 +591,9 @@ public class MultiAgentService {
         AgentDefinition agentDef = agentRegistry.get(agentId);
         if (agentDef == null) return;
 
-        // 标记为忙碌
-        agentDef.setStatus("busy");
-
-        List<AgentMessageQueue.QueuedMessage> messages = messageQueue.dequeueAll(agentId);
+        List<AgentMessageQueue.QueuedMessage> messages = messageQueue.dequeueBatch(agentId, MAX_MESSAGES_PER_AGENT_POLL);
         if (messages.isEmpty()) {
-            agentDef.setStatus("idle");
+            agentDef.setIdleIfBusy();
             return;
         }
 
@@ -458,17 +612,44 @@ public class MultiAgentService {
                     recordSystemMessage(teamId,
                             "🚫 " + agentDef.getName() + " 配置无效（未设置模型或提供商），暂不可用，已跳过消息处理。");
                 }
+                // Configuration errors are recoverable after an operator fixes
+                // the agent. Preserve the claim with bounded retry/DLQ semantics.
+                messageQueue.nack(agentId, msg.getMessageId(), "agent configuration is invalid");
             }
-            agentDef.setStatus("idle");
+            agentDef.setIdleIfBusy();
             return;
         }
 
-        // 获取或创建 RoleAgent
-        RoleAgent roleAgent = getOrCreateRoleAgent(agentDef);
+        // 获取或创建 RoleAgent。
+        // 创建失败必须对本批全部已 claim 消息立即 nack，否则消息会一直滞留 inflight，
+        // 只能等 lease 到期或进程重启才被回收（P1：RoleAgent 创建失败的消息 claim 处理不完整）。
+        RoleAgent roleAgent;
+        try {
+            roleAgent = getOrCreateRoleAgent(agentDef);
+        } catch (Exception e) {
+            String error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            logger.error("Failed to create RoleAgent, nacking all claimed messages", Map.of(
+                    "agentId", agentId, "agentName", agentDef.getName(),
+                    "messageCount", messages.size(), "error", error));
+            for (AgentMessageQueue.QueuedMessage msg : messages) {
+                messageQueue.nack(agentId, msg.getMessageId(), "role agent creation failed: " + error);
+            }
+            agentDef.setIdleIfBusy();
+            return;
+        }
 
         // 逐条处理消息
         for (AgentMessageQueue.QueuedMessage msg : messages) {
             String teamId = msg.getMetadata().get("teamId");
+            if (teamId != null && !teamRuns.isProcessable(teamId, msg.getMetadata())) {
+                // A paused/cancelled/old-generation message must never reach an
+                // LLM. Acking here removes it from inflight without retrying it.
+                messageQueue.ack(agentId, msg.getMessageId());
+                logger.info("Discarded message from inactive team run", Map.of(
+                        "teamId", teamId, "agentId", agentId,
+                        "messageId", msg.getMessageId()));
+                continue;
+            }
             try {
                 // 设置当前团队上下文（供 CollaborateTool 回调写入群聊历史）
                 if (teamId != null) {
@@ -483,10 +664,40 @@ public class MultiAgentService {
                         recordSystemMessage(teamId, "🤖 " + agentDef.getName() + " 正在分析消息...");
                     }
                 }
+                // 设置当前线程的 agent 上下文（供 rate_agent / vote_leader 等工具识别操作者；
+                // 多 worker 并发处理时必须用线程局部精确定位，而非扫描 busy 状态）
+                currentAgentId.set(agentId);
+                currentRootRequestId.set(msg.getMetadata().get("rootRequestId"));
+                currentInboundMetadata.set(new HashMap<>(msg.getMetadata()));
+                currentInboundMessageId.set(msg.getMessageId());
+                TeamConcurrencyManager.setCurrentTeamId(teamId);
+                if ("false".equals(msg.getMetadata().get("requiresReply"))) {
+                    recordSystemMessage(teamId, "已投递任务事件：" + msg.getMetadata().getOrDefault("eventType", "CONTROL"));
+                    messageQueue.ack(agentId, msg.getMessageId());
+                    continue;
+                }
                 String prompt = buildProcessingPrompt(msg, agentDef);
                 String response = roleAgent.answer(prompt);
 
+                // The operator may pause/cancel while the LLM call is in flight.
+                // Do not persist or route a late response into a new run.
+                if (teamId != null && !teamRuns.isProcessable(teamId, msg.getMetadata())) {
+                    messageQueue.ack(agentId, msg.getMessageId());
+                    logger.info("Discarded late response from inactive team run", Map.of(
+                            "teamId", teamId, "agentId", agentId,
+                            "messageId", msg.getMessageId()));
+                    continue;
+                }
+
+                if (!agentRegistry.exists(agentId)) {
+                    messageQueue.ack(agentId, msg.getMessageId());
+                    logger.info("Discarded response from removed agent", Map.of(
+                            "agentId", agentId, "messageId", msg.getMessageId()));
+                    continue;
+                }
+
                 if (response == null || response.isBlank()) {
+                    messageQueue.nack(agentId, msg.getMessageId(), "agent returned an empty response");
                     continue;
                 }
 
@@ -502,6 +713,7 @@ public class MultiAgentService {
                         || "无需回复".equals(trimmed) || "NO_ACTION".equalsIgnoreCase(trimmed)) {
                     logger.debug("Agent skipped response", Map.of("agentId", agentId));
                     recordPerformanceEvent(teamId, agentId, "skip");
+                    messageQueue.ack(agentId, msg.getMessageId());
                     continue;
                 }
 
@@ -514,6 +726,7 @@ public class MultiAgentService {
                 // 剥离路由标签后，再次检查是否为跳过标记
                 // （场景：AI 在路由标签后附加 [SKIP]，如 "[@agentB: xxx]\n[SKIP]"）
                 if (cleanResponse == null || cleanResponse.isBlank()) {
+                    messageQueue.ack(agentId, msg.getMessageId());
                     continue;
                 }
                 String cleanTrimmed = cleanResponse.trim();
@@ -522,6 +735,7 @@ public class MultiAgentService {
                         || cleanTrimmed.startsWith("[跳过]") || cleanTrimmed.endsWith("[跳过]")
                         || "无需回复".equals(cleanTrimmed) || "NO_ACTION".equalsIgnoreCase(cleanTrimmed)) {
                     logger.debug("Agent skipped response after tag stripping", Map.of("agentId", agentId));
+                    messageQueue.ack(agentId, msg.getMessageId());
                     continue;
                 }
 
@@ -536,30 +750,23 @@ public class MultiAgentService {
                     // Agent 间私聊：写入私聊存储（按团队隔离），不回显到群聊
                     recordPrivateMessage(teamId, agentId, agentDef.getName(),
                             msg.getSenderAgentId(), cleanResponse);
-                    // 回传给原始发送者
-                    if (agentRegistry.exists(msg.getSenderAgentId())) {
-                        String replyContent = "[" + agentDef.getName() + " 的回复] " + cleanResponse;
-                        sendMessageToAgent(agentId, msg.getSenderAgentId(), replyContent, msg.getHopCount() + 1);
-                    }
                 } else {
                     // 用户消息的回复：写入群聊历史
                     recordTeamHistory(agentId, agentDef.getName(), cleanResponse, "agent");
-                    saveTeamHistory();
+                    saveTeamHistory(teamId);
                 }
 
-                // 追踪 @委派 → 创建/更新团队任务
-                trackTasksFromResponse(agentId, agentDef.getName(), response, teamId);
-
-                // 检测 agent 是否汇报任务完成 → 自动标记 + 推进链
-                if (teamId != null && (response.contains("✅ 任务完成") || response.contains("任务完成"))) {
-                    autoCompleteTask(teamId, agentId, agentDef.getName());
-                }
+                // 仅接受结构化、带 taskId 的完成声明；自然语言不能改变服务端状态。
+                if (teamId != null) completeStructuredTaskClaim(teamId, agentId, agentDef.getName(), response,
+                        msg.getMetadata().get("taskId"));
 
                 // 队长群聊发言 → 检测是否已向用户完成总结汇报（置于任务追踪之后，
                 // 保证队长若在汇报中又派新任务，任务已先落到看板，不会误判本轮结束）
                 if (teamId != null && !isPrivateReply) {
                     onCaptainGroupMessage(teamId, agentId);
                 }
+
+                messageQueue.ack(agentId, msg.getMessageId());
 
                 // 检查是否需要压缩该 agent 的会话上下文（使用 RoleAgent 的 session key，
                 // 而非 AgentDefinition 的 session key；前者存有完整对话历史）
@@ -585,6 +792,10 @@ public class MultiAgentService {
                         "agentId", agentId,
                         "messageId", msg.getMessageId(),
                         "error", e.getMessage()));
+                // Retry transient failures through the queue state machine;
+                // repeated failures are retained in the agent's DLQ.
+                messageQueue.nack(agentId, msg.getMessageId(),
+                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
                 // 记录失败次数
                 int failures = agentDef.incrementConsecutiveFailures();
                 if (failures >= 3 && !"offline".equals(agentDef.getStatus())) {
@@ -614,11 +825,16 @@ public class MultiAgentService {
                 }
             } finally {
                 currentTeamId.remove();
+                currentRootRequestId.remove();
+                currentInboundMetadata.remove();
+                currentInboundMessageId.remove();
+                TeamConcurrencyManager.clearCurrentTeamId();
+                currentAgentId.remove();
             }
         }
 
         // 恢复为空闲
-        agentDef.setStatus("idle");
+        agentDef.setIdleIfBusy();
         logger.info("Agent finished processing", Map.of(
                 "agentId", agentId,
                 "processedCount", messages.size()));
@@ -769,12 +985,12 @@ public class MultiAgentService {
             sb.append("1. 检查群聊中是否有前置产出需要参考（不要从零开始）\n");
             sb.append("2. 如果上游未完成而你暂时无法开始，说明你在等待谁完成什么\n");
             sb.append("3. 开始工作后，所有产出写入**团队共享目录**（见上方工作空间说明）\n");
-            sb.append("4. 完成一个里程碑节点后，在回复末尾附上「✅ 任务完成」以便系统自动推进\n\n");
+            sb.append("4. 完成任务后，在回复末尾附上结构化标记 [TASK_COMPLETE:任务ID]；任务ID必须来自看板，普通文字不会改变任务状态\n\n");
         }
 
         // 4. @委派格式
         sb.append("### @委派格式（必须严格遵循，否则消息无法投递）\n\n");
-        sb.append("- 正确格式：`[@智能体ID: 任务描述]`\n");
+        sb.append("- 队长委派格式：`[@智能体ID: 任务描述]`\n");
         sb.append("  例：`[@agent-架构师: 请设计系统架构方案]`\n");
         sb.append("- 错误格式（不会生效）：\n");
         sb.append("  ❌ `@agent-架构师 请设计方案`  ← 必须用方括号包裹\n");
@@ -782,7 +998,7 @@ public class MultiAgentService {
         sb.append("  ❌ `[@架构师] 请设计方案`     ← 缺少冒号和任务描述\n");
         sb.append("  ❌ 使用 `message` 工具发群消息  ← message 工具已禁用，请直接用 [@...] 语法\n");
         sb.append("- 多个委派必须分开写：`[@agent-A: 任务A] [@agent-B: 任务B]`\n");
-        sb.append("- 注意：智能体之间相互 @ 最多 5 轮，超出后消息将不再投递\n");
+        sb.append("- 非队长只能提问/回答既有任务：`[@智能体ID: QUESTION 任务ID: 问题]` 或 `[@智能体ID: ANSWER 任务ID: 回答]`；普通私聊不会投递\n");
         sb.append("- 不要使用纯文本 `@名称`，那只是聊天中的提及提醒，不会实际投递消息\n\n");
 
         // 5. 评分规则
@@ -791,7 +1007,7 @@ public class MultiAgentService {
         sb.append("这是一条硬性规则，不是建议。\n\n");
         sb.append("✅ 正确做法：在你的回复中调用 `rate_agent` 工具，参数 target_agent_id=对方ID, score=你的打分, comment=简短评语\n");
         sb.append("❌ 错误做法：把评分写成文字发在群聊里（如「我给XX打8分」）—— 这样不会计入评分系统！\n");
-        sb.append("⚠️ 如果你忘了评分，该轮协作的互评分数将按 0 分处理，你和队友的团队得分都会受影响。\n\n");
+        sb.append("⚠️ 未提供权威评分时，系统采用中性 7.0 分兜底；请仍然给出真实评分。\n\n");
         sb.append("评分标准：\n");
         sb.append("  - 0-3 极差：产出严重不达标、敷衍了事、无故不响应\n");
         sb.append("  - 3-5 较差：有明显疏漏、未按要求完成\n");
@@ -802,9 +1018,9 @@ public class MultiAgentService {
         // 6. 回复风格
         sb.append("### 回复风格\n\n");
         sb.append("- 对用户的最终回复：**简洁精炼**，只给出结论、关键数据和行动建议。除非用户明确要求，否则不要输出长篇方案、详细说明或大量代码\n");
-        sb.append("- Agent 之间互相交流：**可以详尽**，充分讨论技术细节、方案利弊等\n");
+        sb.append("- Agent 间只发送完成任务、请求缺失输入或报告阻塞所必需的信息；禁止“收到”“好的”“继续”等对话性回复\n");
         sb.append("- 若有详细产出（文档、方案等），写入团队共享目录，在回复中只给出路径和要点摘要\n");
-        sb.append("- **完成任务后请明确汇报**：当你完成了被委派的任务，请在回复末尾附上「✅ 任务完成」，让队长知道可以标记为已完成\n\n");
+        sb.append("- **完成任务后请明确汇报**：当你完成了被委派的任务，请在回复末尾附上 [TASK_COMPLETE:任务ID]，让系统按看板责任人校验后标记完成\n\n");
 
         // ============================================================
         // 第二部分：动态内容（每次请求可能不同）
@@ -813,7 +1029,7 @@ public class MultiAgentService {
         // 7. 群聊上下文
         if (currentTeam != null) {
             int ctxCount = economyMode ? 5 : 10;
-            String ctx = getTeamChatContext(currentTeam.getId(), ctxCount);
+            String ctx = getTeamChatContext(currentTeam.getId(), ctxCount, agentDef.getId());
             if (!ctx.isEmpty()) {
                 sb.append(ctx).append("\n");
             }
@@ -931,55 +1147,100 @@ public class MultiAgentService {
     /**
      * 向指定智能体发送消息。
      */
-    /** 最大互相 @ 轮数，防止 agent 间无限循环 */
-    private static final int MAX_HOP_COUNT = 5;
-
-    public void sendMessageToAgent(String senderId, String targetId, String content, int hopCount) {
-        if (targetId == null || content == null || content.isBlank()) {
-            return;
-        }
-
-        if (hopCount >= MAX_HOP_COUNT) {
-            logger.debug("Max hop count reached, message dropped",
-                    Map.of("from", senderId, "to", targetId, "hops", hopCount));
-            return;
-        }
-
-        if (!agentRegistry.exists(targetId)) {
-            logger.warn("Target agent not found", Map.of("targetId", targetId));
-            return;
-        }
-
-        // 检查目标智能体配置是否有效
-        AgentDefinition targetDef = agentRegistry.get(targetId);
-        if (targetDef != null && !targetDef.isConfigValid()) {
-            logger.debug("Target agent config invalid, message dropped",
-                    Map.of("from", senderId, "to", targetId));
-            return;
-        }
-
-        String messageId = UUID.randomUUID().toString().substring(0, 8);
-        AgentMessageQueue.QueuedMessage msg = new AgentMessageQueue.QueuedMessage(
-                messageId, senderId, content, hopCount);
-        // 携带团队上下文，防止消息被记录到 agent 所属的其他团队
-        String tid = currentTeamId.get();
-        if (tid != null) {
-            msg.getMetadata().put("teamId", tid);
-        }
-        messageQueue.enqueue(targetId, msg);
-
-        // 记录投递时间，用于检测队长消息是否在 60 秒内被处理
-        messageDeliveryTimes.put(targetId, System.currentTimeMillis());
-
-        logger.info("Message sent to agent", Map.of(
-                "from", senderId != null ? senderId : "system",
-                "to", targetId,
-                "hops", hopCount,
-                "queueSize", messageQueue.getQueueSize(targetId)));
+    public AgentMessageQueue.EnqueueResult sendMessageToAgent(String senderId, String targetId, String content, int hopCount) {
+        return messageRouter.send(senderId, targetId, content, hopCount);
     }
 
-    public void sendMessageToAgent(String senderId, String targetId, String content) {
-        sendMessageToAgent(senderId, targetId, content, 0);
+    public AgentMessageQueue.EnqueueResult sendMessageToAgent(String senderId, String targetId, String content) {
+        return sendMessageToAgent(senderId, targetId, content, 0);
+    }
+
+    private AgentMessageQueue.EnqueueResult sendMessageToAgent(String senderId, String targetId,
+                                                                 String content, int hopCount,
+                                                                 Map<String, String> metadata) {
+        return messageRouter.send(senderId, targetId, content, hopCount, metadata);
+    }
+
+    private Map<String, String> taskEventMetadata(String taskId, String eventType) {
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("taskId", taskId);
+        metadata.put("eventType", eventType);
+        String rootRequestId = currentRootRequestId.get();
+        metadata.put("rootRequestId", rootRequestId == null || rootRequestId.isBlank()
+                ? UUID.randomUUID().toString() : rootRequestId);
+        metadata.put("requiresReply", "TASK_DISPATCH".equals(eventType) ? "true" : "false");
+        return metadata;
+    }
+
+    /** Replays persisted task events. Queue dedupe makes post-crash retries safe. */
+    private AgentMessageQueue.EnqueueResult deliverOutboxEvent(String teamId, String eventId) {
+        TaskBoard.OutboxEvent event = loadTaskBoard(teamId).outboxEvents.stream()
+                .filter(candidate -> eventId.equals(candidate.id) && candidate.isPending())
+                .findFirst().orElse(null);
+        if (event == null) return AgentMessageQueue.EnqueueResult.INVALID;
+        String previousTeam = currentTeamId.get();
+        String previousRoot = currentRootRequestId.get();
+        currentTeamId.set(teamId);
+        currentRootRequestId.set(event.metadata.get("rootRequestId"));
+        try {
+            AgentMessageQueue.EnqueueResult result = messageRouter.send(event.senderId, event.targetAgentId,
+                    event.content, event.hopCount, event.metadata, event.id);
+            boolean delivered = result == AgentMessageQueue.EnqueueResult.ACCEPTED
+                    || result == AgentMessageQueue.EnqueueResult.DUPLICATE;
+            mutateTaskBoard(teamId, board -> {
+                TaskBoard.OutboxEvent persisted = board.outboxEvents.stream()
+                        .filter(candidate -> eventId.equals(candidate.id)).findFirst().orElse(null);
+                if (persisted == null || !persisted.isPending()) return null;
+                persisted.attempts++;
+                persisted.lastAttemptAt = System.currentTimeMillis();
+                if (delivered) {
+                    persisted.state = "DELIVERED";
+                    persisted.deliveredAt = persisted.lastAttemptAt;
+                    board.addAudit(persisted.taskId, "OUTBOX_DELIVERED",
+                            String.valueOf(persisted.metadata.get("eventType")) + " delivered after " + persisted.attempts + " attempt(s)");
+                    if ("TASK_DISPATCH".equals(persisted.metadata.get("eventType"))) {
+                        board.tasks.stream().filter(task -> persisted.taskId.equals(task.id))
+                                .filter(task -> task.status == TaskBoard.Status.PENDING || task.status == TaskBoard.Status.BLOCKED)
+                                .forEach(task -> {
+                                    task.status = TaskBoard.Status.IN_PROGRESS;
+                                    task.blockedReason = null;
+                                    task.lastActivityAt = persisted.lastAttemptAt;
+                                    board.addAudit(task.id, "TASK_STARTED", "dispatch delivered to " + task.assignedName);
+                                });
+                    }
+                } else if (result == AgentMessageQueue.EnqueueResult.INVALID
+                        || result == AgentMessageQueue.EnqueueResult.HOP_LIMIT
+                        || result == AgentMessageQueue.EnqueueResult.ADMISSION_REJECTED) {
+                    persisted.state = "FAILED";
+                    board.addAudit(persisted.taskId, "OUTBOX_FAILED", "delivery rejected: " + result);
+                    if ("TASK_DISPATCH".equals(persisted.metadata.get("eventType"))) {
+                        board.tasks.stream().filter(task -> persisted.taskId.equals(task.id)).forEach(task -> {
+                            task.status = TaskBoard.Status.BLOCKED;
+                            task.blockedReason = "outbox delivery rejected: " + result;
+                            task.lastActivityAt = persisted.lastAttemptAt;
+                            board.addAudit(task.id, "TASK_BLOCKED", task.blockedReason);
+                        });
+                    }
+                } else if (persisted.attempts == 1) {
+                    // Capacity pressure is retryable; retain one audit breadcrumb without flooding the board.
+                    board.addAudit(persisted.taskId, "OUTBOX_RETRY", "delivery deferred: " + result);
+                }
+                return null;
+            });
+            return result;
+        } finally {
+            if (previousTeam == null) currentTeamId.remove(); else currentTeamId.set(previousTeam);
+            if (previousRoot == null) currentRootRequestId.remove(); else currentRootRequestId.set(previousRoot);
+        }
+    }
+
+    private void drainTaskOutbox(String teamId) {
+        long now = System.currentTimeMillis();
+        List<String> pending = loadTaskBoard(teamId).outboxEvents.stream()
+                .filter(TaskBoard.OutboxEvent::isPending)
+                .filter(event -> now - event.lastAttemptAt >= 1_000L)
+                .map(event -> event.id).toList();
+        for (String eventId : pending) deliverOutboxEvent(teamId, eventId);
     }
 
     /**
@@ -987,19 +1248,36 @@ public class MultiAgentService {
      * 使不支持多模态的团队成员也能理解图片内容。
      */
     public void broadcastToTeam(String senderId, String teamId, String content, List<String> images) {
+        broadcastToTeam(senderId, teamId, content, images, false);
+    }
+
+    /**
+     * 向整个团队广播消息（含图片）。
+     *
+     * @param skipUserRecord 为 true 表示调用方已预先记录用户消息（如 HTTP 广播在
+     *                       任务分类/图片识别等慢操作前已 recordUserMessage），
+     *                       此处不再重复记录，避免消息双份。
+     */
+    public void broadcastToTeam(String senderId, String teamId, String content, List<String> images, boolean skipUserRecord) {
         String finalContent = content;
         boolean hasImages = images != null && !images.isEmpty();
-        if (hasImages) {
-            String visionDesc = describeImages(teamId, images, content);
+        List<String> visualImages = hasImages
+                ? images.stream().filter(AttachmentPolicy::isImageExtension).toList()
+                : List.of();
+        if (!visualImages.isEmpty()) {
+            String visionDesc = describeImages(teamId, visualImages, content);
             if (visionDesc != null && !visionDesc.isBlank()) {
                 finalContent = (content != null && !content.isBlank())
                         ? content + "\n\n[图片内容描述]\n" + visionDesc
                         : "[图片内容描述]\n" + visionDesc;
             }
-            // 记录含图片描述的内容 + 图片路径：前端显示缩略图，agent 群聊上下文能看到描述
-            recordUserMessage(teamId, finalContent, images);
+            // 记录含图片描述的内容 + 图片路径：前端显示缩略图，agent 群聊上下文能看到描述。
+            // 调用方已预记录时（skipUserRecord=true）跳过，避免双份。
+            if (!skipUserRecord) {
+                recordUserMessage(teamId, finalContent, images);
+            }
         }
-        broadcastToTeamInternal(senderId, teamId, finalContent, hasImages);
+        broadcastToTeamInternal(senderId, teamId, finalContent, hasImages || skipUserRecord);
     }
 
     /**
@@ -1080,7 +1358,16 @@ public class MultiAgentService {
      * 向整个团队广播消息。
      */
     public void broadcastToTeam(String senderId, String teamId, String content) {
-        broadcastToTeamInternal(senderId, teamId, content, false);
+        broadcastToTeam(senderId, teamId, content, false);
+    }
+
+    /**
+     * 向整个团队广播消息。
+     *
+     * @param skipUserRecord 为 true 表示调用方已预先记录用户消息，内部跳过用户消息记录。
+     */
+    public void broadcastToTeam(String senderId, String teamId, String content, boolean skipUserRecord) {
+        broadcastToTeamInternal(senderId, teamId, content, skipUserRecord);
     }
 
     private void broadcastToTeamInternal(String senderId, String teamId, String content, boolean skipUserRecord) {
@@ -1096,10 +1383,24 @@ public class MultiAgentService {
             return;
         }
 
+        boolean fullBroadcast = content != null && content.contains("@所有人");
+        boolean externalSender = "system".equals(senderId) || "user".equals(senderId)
+                || "web".equals(senderId) || "main".equals(senderId);
+        if (fullBroadcast && !externalSender && !team.isLeader(senderId)) {
+            logger.warn("Rejected team-wide broadcast from non-leader", Map.of(
+                    "teamId", teamId, "senderId", senderId));
+            recordSystemMessage(teamId, "已拒绝非队长发起的全员广播。");
+            return;
+        }
+
         // 记录用户发言到团队历史（带图片的重载已自行记录，避免重复）
         boolean fromUser = "web".equals(senderId) || "user".equals(senderId);
         if (fromUser && !skipUserRecord) {
             recordUserMessage(teamId, content);
+        } else if (!fromUser) {
+            // Agent 发起的广播：无论是否命中 @，都记录到群聊历史。
+            // （原注释声称"只记录到群聊历史"但并未实现，导致主 Agent/队友的无 @ 广播既不发也不可见）
+            recordAgentBroadcast(teamId, senderId, content);
         }
 
         // 解析 @提及，决定发送给谁
@@ -1139,30 +1440,46 @@ public class MultiAgentService {
         // agent 发起的消息没有 @任何人 → 不发送（只记录到群聊历史）
 
         int sent = 0;
+        List<String> acceptedTargetIds = new ArrayList<>();
+        String rootRequestId = currentRootRequestId.get();
+        if (rootRequestId == null || rootRequestId.isBlank()) rootRequestId = UUID.randomUUID().toString();
         for (String memberId : targetIds) {
             String msgContent = "[群聊 · " + team.getName() + "] " + content;
             String messageId = UUID.randomUUID().toString().substring(0, 8);
             AgentMessageQueue.QueuedMessage qm = new AgentMessageQueue.QueuedMessage(
                     messageId, senderId, msgContent, 0);
             qm.getMetadata().put("teamId", teamId);
+            String kind = (fromUser || "main".equals(senderId)) ? "USER_TASK"
+                    : ("system".equals(senderId) ? "SYSTEM_REMINDER" : "AGENT_PRIVATE");
+            qm.getMetadata().put("messageKind", kind);
+            qm.getMetadata().put("routingFingerprint",
+                    Integer.toHexString(Objects.hash(senderId, memberId, msgContent)));
+            qm.getMetadata().put("rootRequestId", rootRequestId);
             if (content.contains("@所有人")) {
                 qm.getMetadata().put("mustRespond", "true");
             }
-            messageQueue.enqueue(memberId, qm);
-            sent++;
+            if (!teamRuns.admit(teamId, kind, qm.getMetadata())) {
+                continue;
+            }
+            if (messageQueue.enqueue(memberId, qm) == AgentMessageQueue.EnqueueResult.ACCEPTED) {
+                sent++;
+                acceptedTargetIds.add(memberId);
+            }
         }
 
         // 用户消息：发送系统通知告知谁将处理此消息
-        if (fromUser && !targetIds.isEmpty()) {
-            StringBuilder sb = new StringBuilder("📨 已通知 ");
-            for (int i = 0; i < Math.min(targetIds.size(), 3); i++) {
+        if (fromUser && !acceptedTargetIds.isEmpty()) {
+            StringBuilder sb = new StringBuilder("已通知 ");
+            for (int i = 0; i < Math.min(acceptedTargetIds.size(), 3); i++) {
                 if (i > 0) sb.append("、");
-                AgentDefinition target = agentRegistry.get(targetIds.get(i));
-                sb.append(target != null ? target.getName() : targetIds.get(i));
+                AgentDefinition target = agentRegistry.get(acceptedTargetIds.get(i));
+                sb.append(target != null ? target.getName() : acceptedTargetIds.get(i));
             }
-            if (targetIds.size() > 3) sb.append(" 等 ").append(targetIds.size()).append(" 人");
+            if (acceptedTargetIds.size() > 3) sb.append(" 等 ").append(acceptedTargetIds.size()).append(" 人");
             sb.append(" 处理此消息");
             recordSystemMessage(teamId, sb.toString());
+        } else if (fromUser && !targetIds.isEmpty()) {
+            recordSystemMessage(teamId, "消息未能投递给团队成员，请检查队列容量或团队运行状态。");
         }
 
         logger.info("Broadcast sent to team", Map.of(
@@ -1197,18 +1514,31 @@ public class MultiAgentService {
         int newHop = hopCount + 1;
         List<BracketTagParser.Mention> mentions = BracketTagParser.extractAgentMentions(responseText);
         for (BracketTagParser.Mention mention : mentions) {
-            sendMessageToAgent(respondingAgentId, mention.targetId(), mention.message(), newHop);
+            String teamId = currentTeamId.get();
+            AgentMessageQueue.EnqueueResult result;
+            if (teamId != null && isTeamLeader(teamId, respondingAgentId)) {
+                result = delegateTask(teamId, respondingAgentId, mention.targetId(), mention.message());
+            } else if (teamId != null) {
+                result = routeExplicitAgentEvent(teamId, respondingAgentId, mention.targetId(), mention.message(), newHop);
+            } else {
+                result = sendMessageToAgent(respondingAgentId, mention.targetId(), mention.message(), newHop);
+            }
             // 系统通知：告知群聊中其他人此私聊（仅通知，内容不可见）
-            String tid = currentTeamId.get();
-            if (tid != null) {
-                recordSystemMessage(tid, "📨 " + getAgentName(respondingAgentId)
+            if (teamId != null && result == AgentMessageQueue.EnqueueResult.ACCEPTED) {
+                recordSystemMessage(teamId, "📨 " + getAgentName(respondingAgentId)
                         + " 私聊了 " + getAgentName(mention.targetId()));
             }
         }
 
         List<BracketTagParser.Broadcast> broadcasts = BracketTagParser.extractTeamBroadcasts(responseText);
         for (BracketTagParser.Broadcast broadcast : broadcasts) {
-            broadcastToTeam(respondingAgentId, broadcast.teamId(), broadcast.message());
+            String currentTeam = currentTeamId.get();
+            if (currentTeam == null || !currentTeam.equals(broadcast.teamId())) {
+                logger.warn("Rejected cross-team agent broadcast", Map.of("from", respondingAgentId,
+                        "requestedTeam", broadcast.teamId(), "currentTeam", currentTeam == null ? "none" : currentTeam));
+                continue;
+            }
+            broadcastToTeam(respondingAgentId, currentTeam, broadcast.message());
         }
 
         if (!mentions.isEmpty() || !broadcasts.isEmpty()) {
@@ -1220,6 +1550,36 @@ public class MultiAgentService {
         }
 
         return BracketTagParser.stripTags(responseText);
+    }
+
+    /** Non-leaders may only exchange a validated QUESTION/ANSWER for an existing task. */
+    private AgentMessageQueue.EnqueueResult routeExplicitAgentEvent(String teamId, String senderId, String targetId,
+                                                                      String content, int hopCount) {
+        java.util.regex.Matcher matcher = AGENT_EVENT_PATTERN.matcher(content == null ? "" : content.trim());
+        if (!matcher.matches()) {
+            logger.warn("Rejected untyped agent-to-agent message", Map.of("teamId", teamId, "from", senderId,
+                    "target", targetId));
+            return AgentMessageQueue.EnqueueResult.INVALID;
+        }
+        String type = matcher.group(1).toUpperCase(Locale.ROOT);
+        String taskId = matcher.group(2);
+        String body = matcher.group(3).trim();
+        TaskBoard.Task task = loadTaskBoard(teamId).tasks.stream()
+                .filter(candidate -> taskId.equals(candidate.id)).findFirst().orElse(null);
+        if (task == null || task.status == TaskBoard.Status.DONE || task.status == TaskBoard.Status.CANCELLED) {
+            return AgentMessageQueue.EnqueueResult.INVALID;
+        }
+        Map<String, String> inbound = currentInboundMetadata.get();
+        if ("ANSWER".equals(type) && (inbound == null || !"QUESTION".equals(inbound.get("eventType"))
+                || !taskId.equals(inbound.get("taskId")))) {
+            return AgentMessageQueue.EnqueueResult.INVALID;
+        }
+        Map<String, String> metadata = taskEventMetadata(taskId, type);
+        metadata.put("parentMessageId", currentInboundMessageId.get() == null ? "" : currentInboundMessageId.get());
+        metadata.put("requiresReply", "QUESTION".equals(type) ? "true" : "false");
+        metadata.put("dedupeKey", "agent-event:" + teamId + ":" + taskId + ":" + type + ":"
+                + senderId + ":" + targetId + ":" + metadata.get("parentMessageId"));
+        return sendMessageToAgent(senderId, targetId, body, hopCount, metadata);
     }
 
     // -------------------------------------------------------------------------
@@ -1332,7 +1692,20 @@ public class MultiAgentService {
         if (images != null && !images.isEmpty()) tm.images = new ArrayList<>(images);
         history.add(tm);
         while (history.size() > 200) { history.remove(0); }
-        saveTeamHistory();
+        saveTeamHistory(teamId);
+    }
+
+    /**
+     * 将 Agent 发起的广播写入团队群聊历史。
+     * <p>直接按 teamId 写入（不依赖当前线程的团队上下文），保证广播在群聊上下文中对全队可见。</p>
+     */
+    private void recordAgentBroadcast(String teamId, String senderId, String content) {
+        List<TeamMessage> history = teamHistory.computeIfAbsent(teamId,
+                k -> Collections.synchronizedList(new ArrayList<>()));
+        history.add(new TeamMessage(senderId, getAgentName(senderId), content,
+                System.currentTimeMillis(), "agent"));
+        while (history.size() > 200) { history.remove(0); }
+        saveTeamHistory(teamId);
     }
 
     /**
@@ -1343,11 +1716,93 @@ public class MultiAgentService {
     // -------------------------------------------------------------------------
 
     private String getTeamMemoryPath(String teamId) {
-        return teamRegistry.getTeamsDir() + java.io.File.separator + teamId + "-memory.json";
+        return teamFilePath(teamId, "-memory.json");
     }
 
     private String getTeamRatingsPath(String teamId) {
-        return teamRegistry.getTeamsDir() + java.io.File.separator + teamId + "-ratings.json";
+        return teamFilePath(teamId, "-ratings.json");
+    }
+
+    private String getElectionPath(String teamId) {
+        return teamFilePath(teamId, "-election.json");
+    }
+
+    private String getScoreRoundPath(String teamId) {
+        return teamFilePath(teamId, "-score-round.json");
+    }
+
+    private void restoreScoreRound(String teamId) {
+        synchronized (persistence.lock(teamId)) {
+            TeamScoreRound round = TeamScoreRound.load(new java.io.File(getScoreRoundPath(teamId)));
+            if (round == null || !teamId.equals(round.teamId) || round.roundId == null || round.roundId.isBlank()) {
+                return;
+            }
+            scoreRounds.put(teamId, round);
+        }
+    }
+
+    private TeamScoreRound loadScoreRound(String teamId) {
+        TeamScoreRound cached = scoreRounds.get(teamId);
+        if (cached != null) return cached;
+        restoreScoreRound(teamId);
+        return scoreRounds.get(teamId);
+    }
+
+    private void saveScoreRound(String teamId, TeamScoreRound round) {
+        try {
+            round.normalizeParticipants();
+            round.save(new java.io.File(getScoreRoundPath(teamId)));
+            scoreRounds.put(teamId, round);
+        } catch (Exception e) {
+            logger.warn("Failed to save score round", Map.of("teamId", teamId, "error", e.getMessage()));
+        }
+    }
+
+    private void restoreElection(String teamId) {
+        try {
+            TeamElectionState state = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                    java.nio.file.Paths.get(getElectionPath(teamId)), HISTORY_MAPPER, TeamElectionState.class);
+            if (state == null) return;
+            if (state.isExpired(System.currentTimeMillis())) {
+                java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(getElectionPath(teamId)));
+                recordSystemMessage(teamId, "队长选举已过期，未提交的选票已作废。");
+                return;
+            }
+            if (state.teamId == null || !teamId.equals(state.teamId)
+                    || state.candidateIds == null || state.candidateIds.isEmpty()) {
+                logger.warn("Discarding invalid persisted election", Map.of("teamId", teamId));
+                return;
+            }
+            state.ballots = state.ballots == null ? new LinkedHashMap<>() : new LinkedHashMap<>(state.ballots);
+            state.auditTrail = state.auditTrail == null ? new ArrayList<>() : new ArrayList<>(state.auditTrail);
+            elections.put(teamId, state);
+            logger.info("Election restored", Map.of("teamId", teamId, "ballots", state.ballots.size()));
+        } catch (Exception e) {
+            logger.warn("Failed to restore election", Map.of("teamId", teamId, "error", e.getMessage()));
+        }
+    }
+
+    private void saveElection(String teamId, TeamElectionState state) {
+        try {
+            synchronized (persistence.lock(teamId)) {
+                com.zl.ai.gladosclaw.util.AtomicJsonStore.write(
+                        java.nio.file.Paths.get(getElectionPath(teamId)),
+                        HISTORY_MAPPER.writeValueAsString(state));
+            }
+        } catch (Exception e) {
+            logger.warn("Failed to save election", Map.of("teamId", teamId, "error", e.getMessage()));
+        }
+    }
+
+    private void deleteElection(String teamId) {
+        elections.remove(teamId);
+        try {
+            synchronized (persistence.lock(teamId)) {
+                java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(getElectionPath(teamId)));
+            }
+        } catch (Exception e) {
+            logger.warn("Failed to remove election", Map.of("teamId", teamId, "error", e.getMessage()));
+        }
     }
 
     private String getAgentScoresPath() {
@@ -1362,10 +1817,7 @@ public class MultiAgentService {
 
     /** 保存团队评分记录 */
     public void saveTeamRatings(String teamId) {
-        AgentRating ar = teamRatings.get(teamId);
-        if (ar == null) return;
-        try { ar.save(new java.io.File(getTeamRatingsPath(teamId))); }
-        catch (java.io.IOException e) { logger.warn("Failed to save ratings", Map.of("teamId", teamId)); }
+        scheduleTeamFlush(teamId);
     }
 
     /** 加载全局 Agent 得分 */
@@ -1395,13 +1847,7 @@ public class MultiAgentService {
 
     /** 保存团队共享记忆 */
     public void saveTeamMemory(String teamId) {
-        TeamMemory tm = teamMemories.get(teamId);
-        if (tm == null) return;
-        try {
-            tm.save(new java.io.File(getTeamMemoryPath(teamId)));
-        } catch (java.io.IOException e) {
-            logger.warn("Failed to save team memory", Map.of("teamId", teamId, "error", e.getMessage()));
-        }
+        scheduleTeamFlush(teamId);
     }
 
     /** 添加团队约定 */
@@ -1439,62 +1885,112 @@ public class MultiAgentService {
     // 任务看板
     // -------------------------------------------------------------------------
 
-    private String getTaskBoardPath(String teamId) {
-        return teamRegistry.getTeamsDir() + java.io.File.separator + teamId + "-tasks.json";
+    public TaskBoard loadTaskBoard(String teamId) {
+        return taskBoardStore.load(teamId);
     }
 
-    public TaskBoard loadTaskBoard(String teamId) {
-        return taskBoards.computeIfAbsent(teamId, k ->
-                TaskBoard.load(new java.io.File(getTaskBoardPath(teamId))));
+    /** Applies a task-board change atomically for one team. */
+    public <T> T mutateTaskBoard(String teamId, Function<TaskBoard, T> mutation) {
+        return taskBoardStore.mutate(teamId, mutation);
     }
 
     /** 临时设置当前线程的团队上下文（供 HTTP handler 等非轮询线程使用） */
     public void setThreadTeamId(String teamId) {
-        if (teamId != null) currentTeamId.set(teamId);
+        if (teamId != null) {
+            currentTeamId.set(teamId);
+            TeamConcurrencyManager.setCurrentTeamId(teamId);
+        }
     }
 
     public void clearThreadTeamId() {
         currentTeamId.remove();
+        TeamConcurrencyManager.clearCurrentTeamId();
     }
 
     public String getThreadTeamId() {
         return currentTeamId.get();
     }
 
+    /** Returns the agent bound to the current worker thread, if any. */
+    public String getThreadAgentId() {
+        return currentAgentId.get();
+    }
+
     public void saveTaskBoard(String teamId, TaskBoard tb) {
-        try { tb.save(new java.io.File(getTaskBoardPath(teamId))); }
-        catch (java.io.IOException e) { logger.warn("Failed to save task board", Map.of("teamId", teamId)); }
-        lastTaskUpdateTimes.put(teamId, System.currentTimeMillis());
+        taskBoardStore.save(teamId, tb);
     }
 
     private void saveTaskBoard(String teamId) {
-        TaskBoard tb = taskBoards.get(teamId);
-        if (tb == null) return;
-        try { tb.save(new java.io.File(getTaskBoardPath(teamId))); }
-        catch (java.io.IOException e) { logger.warn("Failed to save task board", Map.of("teamId", teamId)); }
-        lastTaskUpdateTimes.put(teamId, System.currentTimeMillis());
+        saveTaskBoard(teamId, loadTaskBoard(teamId));
     }
 
     /** 获取团队任务看板最后更新时间（前端轮询用） */
     public long getLastTaskUpdateTime(String teamId) {
-        return lastTaskUpdateTimes.getOrDefault(teamId, 0L);
+        return taskBoardStore.lastUpdateTime(teamId);
     }
 
-    /** 从 agent 响应中检测 @委派，自动创建/更新任务 */
-    private void trackTasksFromResponse(String respondingAgentId, String respondingName,
-                                         String responseText, String teamId) {
-        if (teamId == null) return;
-        List<BracketTagParser.Mention> mentions = BracketTagParser.extractAgentMentions(responseText);
-        if (mentions.isEmpty()) return;
-
-        TaskBoard tb = loadTaskBoard(teamId);
-        for (BracketTagParser.Mention m : mentions) {
-            AgentDefinition target = agentRegistry.get(m.targetId());
-            String targetName = target != null ? target.getName() : m.targetId();
-            // 创建新任务或更新阻塞点
-            tb.addTask(m.message(), m.targetId(), targetName, respondingAgentId);
+    /** Creates a server-validated task and dispatches it with its causal task ID. */
+    private AgentMessageQueue.EnqueueResult delegateTask(String teamId, String delegatorId,
+                                                           String assigneeId, String title) {
+        TeamDefinition team = teamRegistry.get(teamId);
+        if (team == null || !team.isLeader(delegatorId) || !team.hasMember(assigneeId)
+                || title == null || title.isBlank()) {
+            return AgentMessageQueue.EnqueueResult.INVALID;
         }
-        saveTaskBoard(teamId);
+        String eventId = mutateTaskBoard(teamId, board -> {
+            AgentDefinition assignee = agentRegistry.get(assigneeId);
+            TaskBoard.Task task = board.addTask(title, assigneeId,
+                    assignee == null ? assigneeId : assignee.getName(), delegatorId);
+            Map<String, String> metadata = taskEventMetadata(task.id, "TASK_DISPATCH");
+            metadata.put("dedupeKey", "task-dispatch:" + teamId + ":" + task.id);
+            return board.addOutboxEvent(task.id, delegatorId, assigneeId, title, 0, metadata).id;
+        });
+        return deliverOutboxEvent(teamId, eventId);
+    }
+
+    private boolean isTeamLeader(String teamId, String agentId) {
+        TeamDefinition team = teamRegistry.get(teamId);
+        return team != null && team.isLeader(agentId);
+    }
+
+    /** Starts an existing pending or blocked task through the same validated dispatch path. */
+    public AgentMessageQueue.EnqueueResult startTask(String teamId, String taskId) {
+        requireTeam(teamId);
+        return dispatchPendingTask(teamId, taskId, "system", "[任务启动]");
+    }
+
+    private AgentMessageQueue.EnqueueResult dispatchPendingTask(String teamId, String taskId,
+                                                                 String senderId, String prefix) {
+        String previousTeamId = currentTeamId.get();
+        String previousRootRequestId = currentRootRequestId.get();
+        currentTeamId.set(teamId);
+        if (previousRootRequestId == null || previousRootRequestId.isBlank()) {
+            currentRootRequestId.set(UUID.randomUUID().toString());
+        }
+        try {
+            String eventId = mutateTaskBoard(teamId, board -> {
+                TaskBoard.Task task = board.tasks.stream()
+                        .filter(t -> taskId.equals(t.id)).findFirst().orElse(null);
+                if (task == null || task.assignedTo == null || (task.status != TaskBoard.Status.PENDING
+                        && task.status != TaskBoard.Status.BLOCKED)) {
+                    return null;
+                }
+                TaskBoard.OutboxEvent existing = board.outboxEvents.stream()
+                        .filter(event -> event.isPending() && task.id.equals(event.taskId)
+                                && "TASK_DISPATCH".equals(event.metadata.get("eventType")))
+                        .findFirst().orElse(null);
+                if (existing != null) return existing.id;
+                Map<String, String> metadata = taskEventMetadata(task.id, "TASK_DISPATCH");
+                metadata.put("dedupeKey", "task-dispatch:" + teamId + ":" + task.id);
+                return board.addOutboxEvent(task.id, senderId, task.assignedTo,
+                        prefix + " " + task.title, 0, metadata).id;
+            });
+            return eventId == null ? AgentMessageQueue.EnqueueResult.INVALID : deliverOutboxEvent(teamId, eventId);
+        } finally {
+            if (previousTeamId == null) currentTeamId.remove(); else currentTeamId.set(previousTeamId);
+            if (previousRootRequestId == null) currentRootRequestId.remove();
+            else currentRootRequestId.set(previousRootRequestId);
+        }
     }
 
     /** 任务看护：检查卡住的任务 + 全队空闲自动催办 */
@@ -1502,8 +1998,18 @@ public class MultiAgentService {
         long now = System.currentTimeMillis();
         for (TeamDefinition team : teamRegistry.listAll()) {
             String teamId = team.getId();
-            String leaderId = team.getLeaderId();
+            TeamScoreRound scoreRound = loadScoreRound(teamId);
+            if (scoreRound != null && scoreRound.isDue(now)) {
+                settleScoreRound(teamId, false);
+            }
+            // A stopped/recovery run must remain quiescent. Also avoid adding a
+            // reminder while work is already queued or being processed.
+            if (!teamRuns.isRunning(teamId)
+                    || messageQueue.countByMetadata("teamId", teamId) > 0) {
+                continue;
+            }
             TaskBoard tb = loadTaskBoard(teamId);
+            String leaderId = team.getLeaderId();
 
             // 1. 检查卡住的任务（超过 TASK_STALL_MS 无活动）
             List<TaskBoard.Task> stalled = tb.getStalledTasks(TASK_STALL_MS);
@@ -1515,10 +2021,14 @@ public class MultiAgentService {
                             "   最后活动：" + t.waitingName + "（" + mins + " 分钟前）\n" +
                             "   当前阻塞在：" + t.waitingName);
                 }
-                for (TaskBoard.Task t : stalled) {
-                    t.lastActivityAt = now;
-                }
-                saveTaskBoard(teamId);
+                mutateTaskBoard(teamId, board -> {
+                    for (TaskBoard.Task t : board.tasks) {
+                        if (stalled.stream().anyMatch(stalledTask -> stalledTask.id.equals(t.id))) {
+                            t.lastActivityAt = now;
+                        }
+                    }
+                    return null;
+                });
             }
 
             // 3. 队长汇报待办：本轮任务已完成，强制队长向用户总结汇报
@@ -1581,15 +2091,6 @@ public class MultiAgentService {
                     taskSummary + "\n" +
                     "请队长 @" + getAgentName(leaderId) + " 根据任务看板向对应成员发送催办消息。");
 
-            // 私信队长
-            AgentDefinition leaderDef = agentRegistry.get(leaderId);
-            if (leaderDef != null) {
-                sendMessageToAgent("system", leaderId,
-                        "[自动催办] 团队「" + team.getName() + "」所有成员均空闲，但任务看板中仍有 " +
-                        activeTasks.size() + " 个任务待处理。请查看任务看板并向对应成员发送催办：\n\n" +
-                        taskSummary + "\n" +
-                        "催办格式：[@agentId: 请处理任务...]");
-            }
         }
     }
 
@@ -1603,7 +2104,7 @@ public class MultiAgentService {
                 k -> Collections.synchronizedList(new ArrayList<>()));
         history.add(new TeamMessage("system", "系统", content, System.currentTimeMillis(), "system"));
         while (history.size() > 200) { history.remove(0); }
-        saveTeamHistory();
+        saveTeamHistory(teamId);
     }
 
     /**
@@ -1623,7 +2124,7 @@ public class MultiAgentService {
             history.add(tm);
             while (history.size() > 200) { history.remove(0); }
         }
-        saveTeamHistory();
+        saveTeamHistory(teamId);
     }
 
     /**
@@ -1641,21 +2142,69 @@ public class MultiAgentService {
      * 获取团队最近 N 条消息作为上下文。
      */
     public String getTeamChatContext(String teamId, int maxMessages) {
+        return getTeamChatContext(teamId, maxMessages, null);
+    }
+
+    /** Builds a bounded context with stable task state and important older decisions. */
+    public String getTeamChatContext(String teamId, int maxMessages, String agentId) {
         List<TeamMessage> history = getTeamHistory(teamId);
-        if (history.isEmpty()) return "";
-        int from = Math.max(0, history.size() - maxMessages);
+        TeamDefinition team = teamRegistry.get(teamId);
+        boolean leader = team != null && team.isLeader(agentId);
+        int maxChars = leader ? 5_400 : 3_600;
+        int taskBudget = leader ? 1_500 : 900;
+        int decisionBudget = leader ? 1_500 : 800;
+        int recentBudget = Math.max(800, maxChars - taskBudget - decisionBudget);
         StringBuilder ctx = new StringBuilder();
-        ctx.append("【群聊最近消息】\n");
+        TaskBoard board = loadTaskBoard(teamId);
+        StringBuilder tasks = new StringBuilder("【任务看板】\n");
+        for (TaskBoard.Task task : board.tasks) {
+            boolean relevant = leader || agentId == null || agentId.equals(task.assignedTo) || agentId.equals(task.createdBy);
+            if (!relevant) continue;
+            tasks.append("- [").append(task.status).append("] ").append(task.title)
+                    .append(" (id=").append(task.id).append(", owner=").append(task.assignedName).append(")");
+            if (task.blockedReason != null && !task.blockedReason.isBlank()) {
+                tasks.append(" reason=").append(task.blockedReason);
+            }
+            tasks.append("\n");
+        }
+        if (tasks.length() > "【任务看板】\n".length()) ctx.append(compactSection(tasks.toString(), taskBudget));
+
+        StringBuilder decisions = new StringBuilder("【关键决策】\n");
+        for (TeamMessage message : history) {
+            if (!"system".equals(message.direction) || message.content == null) continue;
+            String content = message.content;
+            if (content.contains("任务「") || content.contains("自动启动") || content.contains("评分回合")
+                    || content.contains("恢复到新运行代际") || content.contains("已阻塞") || content.contains("已完成")) {
+                decisions.append("- ").append(compactText(content, 240)).append("\n");
+            }
+        }
+        if (decisions.length() > "【关键决策】\n".length()) ctx.append(compactSection(decisions.toString(), decisionBudget));
+
+        if (history.isEmpty()) return ctx.toString();
+        int from = Math.max(0, history.size() - Math.max(1, maxMessages));
+        StringBuilder recent = new StringBuilder();
+        recent.append("【群聊最近消息】\n");
         for (int i = from; i < history.size(); i++) {
             TeamMessage tm = history.get(i);
             String prefix = "user".equals(tm.direction) ? "👤 用户" :
                            "system".equals(tm.direction) ? "📢 系统" :
                            "🤖 " + tm.agentName;
-            ctx.append("- ").append(prefix).append(": ")
-               .append(tm.content.length() > 300 ? tm.content.substring(0, 300) + "..." : tm.content)
-               .append("\n");
+            recent.append("- ").append(prefix).append(": ")
+                    .append(compactText(tm.content == null ? "" : tm.content, 300)).append("\n");
         }
+        ctx.append(compactSection(recent.toString(), recentBudget));
         return ctx.toString();
+    }
+
+    private static String compactSection(String section, int maxChars) {
+        return compactText(section, Math.max(1, maxChars)) + "\n";
+    }
+
+    private static String compactText(String value, int maxChars) {
+        if (value == null || value.length() <= maxChars) return value == null ? "" : value;
+        if (maxChars < 40) return value.substring(0, maxChars);
+        int edge = (maxChars - 15) / 2;
+        return value.substring(0, edge) + "\n... [已截断] ...\n" + value.substring(value.length() - edge);
     }
 
     /**
@@ -1691,51 +2240,79 @@ public class MultiAgentService {
         }
     }
 
-    /**
-     * 自动完成当前 agent 正在进行的任务，并推进到下一个 PENDING 任务。
-     */
-    private void autoCompleteTask(String teamId, String agentId, String agentName) {
-        TaskBoard tb = loadTaskBoard(teamId);
-        boolean changed = false;
-        // 1. 找到该 agent 正在进行中的任务，标记为完成
-        for (TaskBoard.Task t : tb.tasks) {
-            if (t.status == TaskBoard.Status.IN_PROGRESS && agentId.equals(t.assignedTo)) {
-                t.status = TaskBoard.Status.DONE;
-                t.lastActivityAt = System.currentTimeMillis();
-                changed = true;
-                recordPerformanceEvent(teamId, agentId, "taskDone");
-                recordSystemMessage(teamId, "✅ 任务「" + t.title + "」已由 " + agentName + " 自动标记为完成");
-                break;
+    /** Validate a model-produced task claim against the current assignee and board state. */
+    private void completeStructuredTaskClaim(String teamId, String agentId,
+                                              String agentName, String response, String dispatchedTaskId) {
+        java.util.regex.Matcher matcher = TASK_COMPLETE_PATTERN.matcher(response == null ? "" : response);
+        while (matcher.find()) {
+            String taskId = matcher.group(1);
+            boolean accepted = mutateTaskBoard(teamId, board -> {
+                TaskBoard.Task task = board.tasks.stream().filter(t -> taskId.equals(t.id)).findFirst().orElse(null);
+                return task != null && taskId.equals(dispatchedTaskId) && agentId.equals(task.assignedTo)
+                        && task.status == TaskBoard.Status.IN_PROGRESS;
+            });
+            if (!accepted) {
+                logger.warn("Rejected task completion claim", Map.of("teamId", teamId,
+                        "agentId", agentId, "taskId", taskId));
+                continue;
             }
-        }
-        // 2. 推进链：找下一个等待中的任务，自动启动
-        if (changed) {
-            for (TaskBoard.Task t : tb.tasks) {
-                if (t.status == TaskBoard.Status.PENDING) {
-                    t.status = TaskBoard.Status.IN_PROGRESS;
-                    t.lastActivityAt = System.currentTimeMillis();
-                    String nextName = t.assignedName;
-                    // 通知下一个 agent
-                    if (t.assignedTo != null) {
-                        currentTeamId.set(teamId);
-                        try {
-                            sendMessageToAgent("system", t.assignedTo,
-                                    "[自动推进] 上游任务已完成，请开始执行你的任务：" + t.title);
-                        } finally {
-                            currentTeamId.remove();
-                        }
-                    }
-                    recordSystemMessage(teamId, "➡️ 任务「" + t.title + "」已自动启动（分配给 " + nextName + "）");
-                    break;
-                }
-            }
-        }
-        if (changed) {
-            saveTaskBoard(teamId, tb);
-            // 检查是否所有任务均已完成，触发评分结算
-            checkAllTasksDone(teamId);
+            autoCompleteTask(teamId, agentId, agentName, taskId);
         }
     }
+
+    /** Complete the validated task and advance the next dependency. */
+    private void autoCompleteTask(String teamId, String agentId, String agentName) {
+        autoCompleteTask(teamId, agentId, agentName, null);
+    }
+
+    private void autoCompleteTask(String teamId, String agentId, String agentName, String requestedTaskId) {
+        TaskCompletion completion = mutateTaskBoard(teamId, board -> {
+            for (TaskBoard.Task task : board.tasks) {
+                if (task.status == TaskBoard.Status.IN_PROGRESS && agentId.equals(task.assignedTo)
+                        && (requestedTaskId == null || requestedTaskId.equals(task.id))) {
+                    task.status = TaskBoard.Status.DONE;
+                    task.lastActivityAt = System.currentTimeMillis();
+                    board.addAudit(task.id, "TASK_DONE", "structured completion accepted from " + agentName);
+                    TaskBoard.Task next = board.tasks.stream()
+                            .filter(t -> t.status == TaskBoard.Status.PENDING).findFirst().orElse(null);
+                    String resultEventId = null;
+                    if (task.createdBy != null && !task.createdBy.equals(agentId)) {
+                        Map<String, String> metadata = taskEventMetadata(task.id, "TASK_RESULT");
+                        metadata.put("dedupeKey", "task-result:" + teamId + ":" + task.id);
+                        resultEventId = board.addOutboxEvent(task.id, agentId, task.createdBy,
+                                "[任务结果] 任务「" + task.title + "」已完成。", 0, metadata).id;
+                    }
+                    String nextEventId = null;
+                    if (next != null) {
+                        Map<String, String> metadata = taskEventMetadata(next.id, "TASK_DISPATCH");
+                        metadata.put("dedupeKey", "task-dispatch:" + teamId + ":" + next.id);
+                        nextEventId = board.addOutboxEvent(next.id, "system", next.assignedTo,
+                                "[自动推进] " + next.title, 0, metadata).id;
+                    }
+                    return new TaskCompletion(task.id, task.title, task.createdBy,
+                            next == null ? null : next.id, next == null ? null : next.title,
+                            next == null ? null : next.assignedName, resultEventId, nextEventId);
+                }
+            }
+            return null;
+        });
+        if (completion == null) return;
+        recordPerformanceEvent(teamId, agentId, "taskDone");
+        recordSystemMessage(teamId, "任务「" + completion.title + "」已由 " + agentName + " 自动标记为完成");
+        if (completion.resultEventId != null) deliverOutboxEvent(teamId, completion.resultEventId);
+        if (completion.nextEventId != null) {
+            AgentMessageQueue.EnqueueResult result = deliverOutboxEvent(teamId, completion.nextEventId);
+            if (result == AgentMessageQueue.EnqueueResult.ACCEPTED) {
+                recordSystemMessage(teamId, "任务「" + completion.nextTitle + "」已自动启动（分配给 "
+                        + completion.nextAssigneeName + "）");
+            }
+        }
+        checkAllTasksDone(teamId);
+    }
+
+    private record TaskCompletion(String taskId, String title, String createdBy,
+                                  String nextTaskId, String nextTitle, String nextAssigneeName,
+                                  String resultEventId, String nextEventId) {}
 
     /** 检查团队所有任务是否均已完成，是则异步请求队长汇报（不阻塞后续协作） */
     private void checkAllTasksDone(String teamId) {
@@ -1863,18 +2440,42 @@ public class MultiAgentService {
     private void runScoreSettlement(String teamId) {
         TeamDefinition team = teamRegistry.get(teamId);
         if (team == null) return;
+        TeamRunCoordinator.Snapshot run = teamRuns.get(teamId);
+        long generation = run == null ? 1L : run.generation;
+        TeamScoreRound round;
+        boolean notify;
+        synchronized (persistence.lock(teamId)) {
+            round = loadScoreRound(teamId);
+            if (round == null || round.generation != generation || !round.isOpen()) {
+                round = new TeamScoreRound();
+                round.roundId = UUID.randomUUID().toString().substring(0, 8);
+                round.teamId = teamId;
+                round.generation = generation;
+                round.participantIds = new ArrayList<>(roundParticipants.getOrDefault(teamId, Set.of()));
+                round.openedAtMs = System.currentTimeMillis();
+                round.deadlineAtMs = round.openedAtMs + SCORE_ROUND_TIMEOUT_MS;
+                round.normalizeParticipants();
+                roundParticipants.remove(teamId);
+            }
+            notify = !round.notificationSent;
+            round.notificationSent = true;
+            saveScoreRound(teamId, round);
+        }
+        if (!notify) return;
         String leaderId = team.getLeaderId();
         currentTeamId.set(teamId);
         try {
             recordSystemMessage(teamId,
-                    "🎯 团队所有任务已完成，进入评分结算环节！\n🔴 所有成员必须立即调用 rate_agent 工具给队友打分（不要发文字，必须用工具），未评分将按 0 分处理！");
+                    "🎯 团队所有任务已完成，进入评分回合 " + round.roundId + "。请在 5 分钟内使用 rate_agent 完成互评；"
+                            + "覆盖条件满足或截止后将自动结算，未提供权威评分时采用中性 7.0 分。");
             // 通知队长给队员评分
             if (leaderId != null && !leaderId.isBlank()) {
                 AgentDefinition leaderDef = agentRegistry.get(leaderId);
                 if (leaderDef != null && leaderDef.isConfigValid()
                         && !"offline".equals(leaderDef.getStatus())) {
                     List<AgentDefinition> members = teamRegistry.getMembers(teamId);
-                    StringBuilder sb = new StringBuilder("[评分结算] 🔴 作为队长，你必须立即调用 rate_agent 工具给每位队员打分。\n注意：必须使用工具调用，不要只发文字！未评分的队员互评分为 0。\n待评分队员：\n");
+                    StringBuilder sb = new StringBuilder("[评分回合 " + round.roundId
+                            + "] 请使用 rate_agent 给本轮参与队员评分；只接受工具调用。未评分的权威分按中性 7.0 处理。\n待评分队员：\n");
                     for (AgentDefinition m : members) {
                         if (!m.getId().equals(leaderId) && m.isConfigValid()) {
                             sb.append("- ").append(m.getName())
@@ -1884,7 +2485,7 @@ public class MultiAgentService {
                     sendMessageToAgent("system", leaderId, sb.toString());
                 }
             }
-            recordSystemMessage(teamId, "📝 用户也可在页面中对团队和队长表现进行评分。");
+            recordSystemMessage(teamId, "📝 用户可在页面中补充评分；补充评分会显式重新计算本轮结果。");
         } finally {
             currentTeamId.remove();
             // 清理队长汇报待办，防止陈旧状态影响下一轮
@@ -1945,7 +2546,8 @@ public class MultiAgentService {
 
         private void notifyFileOp(Map<String, Object> args) {
             String tid = svc.currentTeamId.get();
-            if (tid == null) return;
+            // 防御：tid 非法时跳过团队归属匹配（仅通知用途，但保持一致的安全校验）
+            if (tid == null || !WebUtils.isValidIdentifier(tid)) return;
             Object pathObj = args.get("path");
             String path = pathObj instanceof String ? (String) pathObj : null;
             if (path == null) {
@@ -1974,41 +2576,53 @@ public class MultiAgentService {
         if (teamId == null || agentId == null) return;
         // 有绩效事件（任务完成/跳过/迭代耗尽/任务取消）即视为参与本轮
         markRoundParticipant(teamId, agentId);
-        TeamMemory tm = loadTeamMemory(teamId);
-        TeamMemory.MemberProfile mp = tm.memberProfiles.computeIfAbsent(agentId,
-                k -> new TeamMemory.MemberProfile());
-        TeamMemory.Performance perf = mp.performance;
-        if (perf == null) { perf = new TeamMemory.Performance(); mp.performance = perf; }
+        synchronized (persistence.lock(teamId)) {
+            TeamMemory tm = loadTeamMemory(teamId);
+            TeamMemory.MemberProfile mp = tm.memberProfiles.computeIfAbsent(agentId,
+                    k -> new TeamMemory.MemberProfile());
+            TeamMemory.Performance perf = mp.performance;
+            if (perf == null) { perf = new TeamMemory.Performance(); mp.performance = perf; }
 
-        switch (event) {
-            case "skip" -> perf.recordSkip();
-            case "iterExhausted" -> perf.recordIterExhausted();
-            case "taskDone" -> perf.recordTaskDone();
-            case "taskCancelled" -> perf.recordTaskCancelled();
+            switch (event) {
+                case "skip" -> perf.recordSkip();
+                case "iterExhausted" -> perf.recordIterExhausted();
+                case "taskDone" -> perf.recordTaskDone();
+                case "taskCancelled" -> perf.recordTaskCancelled();
+                default -> { return; }
+            }
+            saveTeamMemory(teamId);
         }
-        saveTeamMemory(teamId);
     }
 
     /** 获取 agent 在当前团队中的绩效（决定迭代预算和工具限制） */
     private TeamMemory.Performance getAgentPerformance(String teamId, String agentId) {
         if (teamId == null) return null;
-        TeamMemory tm = loadTeamMemory(teamId);
-        TeamMemory.MemberProfile mp = tm.memberProfiles.get(agentId);
-        return mp != null ? mp.performance : null;
+        synchronized (persistence.lock(teamId)) {
+            TeamMemory tm = loadTeamMemory(teamId);
+            TeamMemory.MemberProfile mp = tm.memberProfiles.get(agentId);
+            if (mp == null || mp.performance == null) return null;
+            TeamMemory.Performance copy = new TeamMemory.Performance();
+            copy.tasksCompleted = mp.performance.tasksCompleted;
+            copy.tasksCancelled = mp.performance.tasksCancelled;
+            copy.totalSkips = mp.performance.totalSkips;
+            copy.totalIterExhausted = mp.performance.totalIterExhausted;
+            copy.consecutiveIssues = mp.performance.consecutiveIssues;
+            return copy;
+        }
     }
 
     // -------------------------------------------------------------------------
     // 私聊消息
     // -------------------------------------------------------------------------
 
-    /** 生成私聊持久化文件路径 */
-    private String getPrivateChatPath(String teamId) {
-        return teamRegistry.getTeamsDir() + java.io.File.separator + teamId + "-private.json";
-    }
-
     /** 生成两个 agent 之间的私聊 key（按字母排序保证唯一性） */
     private static String privateChatKey(String agentA, String agentB) {
         return agentA.compareTo(agentB) < 0 ? agentA + ":" + agentB : agentB + ":" + agentA;
+    }
+
+    /** Compatibility path used by the explicit team-history cleanup operation. */
+    private String getPrivateChatPath(String teamId) {
+        return teamFilePath(teamId, "-private.json");
     }
 
     /** 获取指定团队的私聊存储（线程安全） */
@@ -2032,42 +2646,12 @@ public class MultiAgentService {
 
     /** 加载团队的私聊记录 */
     private void loadPrivateMessages(String teamId) {
-        try {
-            java.io.File f = new java.io.File(getPrivateChatPath(teamId));
-            if (!f.exists()) return;
-            com.fasterxml.jackson.core.type.TypeReference<Map<String, List<TeamMessage>>> tr =
-                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, List<TeamMessage>>>() {};
-            Map<String, List<TeamMessage>> loaded = HISTORY_MAPPER.readValue(f, tr);
-            if (loaded != null && !loaded.isEmpty()) {
-                ConcurrentHashMap<String, List<TeamMessage>> teamPms = getTeamPrivateMessages(teamId);
-                loaded.forEach((key, list) -> {
-                    teamPms.put(key, Collections.synchronizedList(new ArrayList<>(list)));
-                });
-                logger.info("Private messages loaded", Map.of("teamId", teamId, "conversations", loaded.size()));
-            }
-        } catch (Exception e) {
-            logger.warn("Failed to load private messages", Map.of("teamId", teamId, "error", e.getMessage()));
-        }
+        persistence.loadPrivateMessages(teamId);
     }
 
     /** 持久化团队的私聊记录 */
     private void savePrivateMessages(String teamId) {
-        try {
-            ConcurrentHashMap<String, List<TeamMessage>> teamPms = privateMessages.get(teamId);
-            if (teamPms == null) return;
-            Map<String, List<TeamMessage>> snapshot = new LinkedHashMap<>();
-            teamPms.forEach((key, list) -> {
-                synchronized (list) {
-                    snapshot.put(key, new ArrayList<>(list));
-                }
-            });
-            java.io.File f = new java.io.File(getPrivateChatPath(teamId));
-            f.getParentFile().mkdirs();
-            HISTORY_MAPPER.writeValue(f, snapshot);
-        } catch (Exception e) {
-            logger.warn("Failed to save private messages",
-                    Map.of("teamId", teamId, "error", e.getMessage()));
-        }
+        scheduleTeamFlush(teamId);
     }
 
     /** 获取两个 agent 之间的私聊记录 */
@@ -2105,6 +2689,177 @@ public class MultiAgentService {
         return existed;
     }
 
+    /** Removes an agent without leaving queue work or assigned tasks orphaned. */
+    public boolean deleteAgent(String agentId) throws java.io.IOException {
+        AgentDefinition agent = agentRegistry.get(agentId);
+        if (agent == null) return false;
+        RoleAgent roleAgent = activeAgents.remove(agentId);
+        if (roleAgent != null) roleAgent.abort();
+        int deadLettered = messageQueue.deadLetterAll(agentId, "target agent removed");
+        int blocked = 0;
+        for (TeamDefinition team : teamRegistry.getTeamsForAgent(agentId)) {
+            int changed = mutateTaskBoard(team.getId(), board -> {
+                int count = 0;
+                for (TaskBoard.Task task : board.tasks) {
+                    if (agentId.equals(task.assignedTo) && (task.status == TaskBoard.Status.PENDING
+                            || task.status == TaskBoard.Status.IN_PROGRESS)) {
+                        task.status = TaskBoard.Status.BLOCKED;
+                        task.blockedReason = "assigned agent removed";
+                        task.lastActivityAt = System.currentTimeMillis();
+                        board.addAudit(task.id, "TASK_BLOCKED", task.blockedReason);
+                        count++;
+                    }
+                }
+                return count;
+            });
+            blocked += changed;
+            if (changed > 0) {
+                recordSystemMessage(team.getId(), "Agent " + agent.getName()
+                        + " 已删除，" + changed + " 个关联任务已标记为阻塞，等待队长转派。");
+            }
+        }
+        boolean deleted = agentRegistry.delete(agentId);
+        logger.info("Agent removed with queue/task cleanup", Map.of("agentId", agentId,
+                "deadLetteredMessages", deadLettered, "blockedTasks", blocked, "deleted", deleted));
+        return deleted;
+    }
+
+    public TeamRunCoordinator.Snapshot getTeamRunState(String teamId) {
+        return teamRuns.get(teamId);
+    }
+
+    public int getTeamQueueCount(String teamId) {
+        return messageQueue.countByMetadata("teamId", teamId);
+    }
+
+    /**
+     * Read-only operational view for a team. It intentionally combines only
+     * persisted board state and queue counters, so it remains meaningful after
+     * a restart and does not expose queue internals to HTTP handlers.
+     */
+    public Map<String, Object> getTeamRuntimeSnapshot(String teamId) {
+        requireTeam(teamId);
+        TaskBoard board = loadTaskBoard(teamId);
+        TeamRunCoordinator.Snapshot run = teamRuns.get(teamId);
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("runStatus", run == null ? "RUNNING" : run.status.name());
+        snapshot.put("runGeneration", run == null ? 1L : run.generation);
+        snapshot.put("runUpdatedAt", run == null ? 0L : run.updatedAt);
+        snapshot.put("queuePendingOrInflight", messageQueue.countByMetadata("teamId", teamId));
+        snapshot.put("queueDeadLetter", messageQueue.countDeadLettersByMetadata("teamId", teamId));
+        snapshot.put("queueCoalesced", messageQueue.getCoalescedMessages());
+        snapshot.put("queueHighWaterRejected", messageQueue.getHighWaterRejectedMessages());
+
+        Map<String, Integer> taskCounts = new LinkedHashMap<>();
+        for (TaskBoard.Status status : TaskBoard.Status.values()) taskCounts.put(status.name(), 0);
+        for (TaskBoard.Task task : board.tasks) {
+            if (task.status != null) taskCounts.computeIfPresent(task.status.name(), (ignored, count) -> count + 1);
+        }
+        snapshot.put("taskCounts", taskCounts);
+
+        Map<String, Integer> outboxCounts = new LinkedHashMap<>();
+        outboxCounts.put("PENDING", 0);
+        outboxCounts.put("DELIVERED", 0);
+        outboxCounts.put("FAILED", 0);
+        TaskBoard.OutboxEvent latestFailure = null;
+        for (TaskBoard.OutboxEvent event : board.outboxEvents == null ? List.<TaskBoard.OutboxEvent>of() : board.outboxEvents) {
+            String state = event.state == null ? "PENDING" : event.state;
+            outboxCounts.merge(state, 1, Integer::sum);
+            if ("FAILED".equals(state) && (latestFailure == null || event.lastAttemptAt > latestFailure.lastAttemptAt)) {
+                latestFailure = event;
+            }
+        }
+        snapshot.put("outboxCounts", outboxCounts);
+        if (latestFailure != null) {
+            Map<String, Object> failure = new LinkedHashMap<>();
+            failure.put("eventId", latestFailure.id);
+            failure.put("taskId", latestFailure.taskId);
+            failure.put("eventType", latestFailure.metadata == null ? "" : latestFailure.metadata.get("eventType"));
+            failure.put("lastAttemptAt", latestFailure.lastAttemptAt);
+            failure.put("attempts", latestFailure.attempts);
+            snapshot.put("latestOutboxFailure", failure);
+        }
+        List<TaskBoard.AuditEvent> auditEvents = board.auditEvents == null ? List.of() : board.auditEvents;
+        int auditStart = Math.max(0, auditEvents.size() - 20);
+        snapshot.put("recentTaskAudit", new ArrayList<>(auditEvents.subList(auditStart, auditEvents.size())));
+        return snapshot;
+    }
+
+    public Map<String, Object> getEffectiveModelLimits(String teamId, String provider, String model) {
+        return concurrencyManager.effectiveLimits(teamId, provider, model);
+    }
+
+    /** Stop admitting team chatter and discard all queued/in-flight team messages. */
+    public TeamRunCoordinator.Snapshot pauseTeam(String teamId) {
+        requireTeam(teamId);
+        TeamRunCoordinator.Snapshot state = teamRuns.pause(teamId);
+        int removed = messageQueue.clearByMetadata("teamId", teamId);
+        logger.info("Team run paused", Map.of("teamId", teamId, "removedMessages", removed));
+        return state;
+    }
+
+    /** Start a new generation after an explicit operator recovery decision. */
+    public TeamRunCoordinator.Snapshot resumeTeam(String teamId) {
+        requireTeam(teamId);
+        int removed = messageQueue.clearByMetadata("teamId", teamId);
+        TeamRunCoordinator.Snapshot state = teamRuns.resume(teamId);
+        synchronized (persistence.lock(teamId)) {
+            roundParticipants.remove(teamId);
+            TeamScoreRound round = scoreRounds.remove(teamId);
+            if (round != null && round.isOpen()) {
+                round.status = "SETTLED";
+                round.settledAtMs = System.currentTimeMillis();
+                saveScoreRound(teamId, round);
+            }
+        }
+        List<String> pendingTaskIds = mutateTaskBoard(teamId, board -> {
+            List<String> ids = new ArrayList<>();
+            for (TaskBoard.Task task : board.tasks) {
+                if (task.status == TaskBoard.Status.IN_PROGRESS) {
+                    task.status = TaskBoard.Status.BLOCKED;
+                    task.blockedReason = "recovery requires explicit retry to avoid duplicate external work";
+                    task.lastActivityAt = System.currentTimeMillis();
+                } else if (task.status == TaskBoard.Status.PENDING) {
+                    ids.add(task.id);
+                }
+            }
+            return ids;
+        });
+        int dispatched = 0;
+        for (String taskId : pendingTaskIds) {
+            if (dispatchPendingTask(teamId, taskId, "system", "[恢复调度]")
+                    == AgentMessageQueue.EnqueueResult.ACCEPTED) {
+                dispatched++;
+            }
+        }
+        recordSystemMessage(teamId, "团队已恢复到新运行代际：重新投递 " + dispatched
+                + " 个等待任务；进行中的任务已标记为阻塞，需确认后重试。");
+        logger.info("Team run resumed", Map.of("teamId", teamId, "removedMessages", removed,
+                "generation", state.generation, "redispatchedTasks", dispatched));
+        return state;
+    }
+
+    /** Cancel the current run. Persisted task-board entries remain for audit/manual retry. */
+    public TeamRunCoordinator.Snapshot cancelTeam(String teamId) {
+        TeamDefinition team = requireTeam(teamId);
+        TeamRunCoordinator.Snapshot state = teamRuns.cancel(teamId);
+        int removed = messageQueue.clearByMetadata("teamId", teamId);
+        for (AgentDefinition member : teamRegistry.getMembers(teamId)) {
+            RoleAgent roleAgent = activeAgents.get(member.getId());
+            if (roleAgent != null) roleAgent.abort();
+            member.setIdleIfBusy();
+        }
+        logger.info("Team run cancelled", Map.of("teamId", team.getId(), "removedMessages", removed,
+                "generation", state.generation));
+        return state;
+    }
+
+    private TeamDefinition requireTeam(String teamId) {
+        TeamDefinition team = teamRegistry.get(teamId);
+        if (team == null) throw new IllegalArgumentException("Team not found: " + teamId);
+        return team;
+    }
+
     public boolean abortAgent(String agentId) {
         // 中止该 agent 正在参与的协同
         if (tools != null) {
@@ -2119,7 +2874,7 @@ public class MultiAgentService {
         if (ra != null) {
             ra.abort();
             AgentDefinition def = agentRegistry.get(agentId);
-            if (def != null) def.setStatus("idle");
+            if (def != null) def.setIdleIfBusy();
             return true;
         }
         return false;
@@ -2181,15 +2936,17 @@ public class MultiAgentService {
     public void clearTeamHistory(String teamId) {
         teamHistory.remove(teamId);
         teamMemories.remove(teamId);
-        taskBoards.remove(teamId);
+        teamRatings.remove(teamId);
+        scoreRounds.remove(teamId);
+        roundParticipants.remove(teamId);
+        pendingCaptainSummary.remove(teamId);
+        lastCaptainPostTime.remove(teamId);
+        lastSummaryNudge.remove(teamId);
+        lastNudgeTimes.remove(teamId);
+        deliveryAlertTimes.remove(teamId);
+        deleteElection(teamId);
+        taskBoardStore.delete(teamId);
         privateMessages.remove(teamId);
-        // 删除任务看板文件
-        try {
-            java.io.File tf = new java.io.File(getTaskBoardPath(teamId));
-            if (tf.exists()) java.nio.file.Files.deleteIfExists(tf.toPath());
-        } catch (java.io.IOException e) {
-            logger.warn("Failed to delete task board file", Map.of("teamId", teamId));
-        }
         // 删除团队记忆文件
         try {
             java.io.File mf = new java.io.File(getTeamMemoryPath(teamId));
@@ -2217,12 +2974,29 @@ public class MultiAgentService {
             logger.warn("Failed to delete private chat file",
                     Map.of("teamId", teamId, "error", e.getMessage()));
         }
-        // 删除团队共享产出目录
         try {
-            java.io.File teamDir = new java.io.File(workspace, "teams" + java.io.File.separator + teamId);
-            if (teamDir.exists()) {
-                deleteDirectory(teamDir);
-                logger.info("Team workspace deleted", Map.of("teamId", teamId, "path", teamDir.getAbsolutePath()));
+            java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(getTeamRatingsPath(teamId)));
+            java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(getScoreRoundPath(teamId)));
+        } catch (java.io.IOException e) {
+            logger.warn("Failed to delete team scoring files", Map.of("teamId", teamId, "error", e.getMessage()));
+        }
+        // 删除团队共享产出目录（高风险递归删除：teamId 必须先通过安全校验，防止路径遍历删到工作区外）
+        try {
+            if (!WebUtils.isValidIdentifier(teamId)) {
+                logger.warn("Skipping team workspace delete for invalid teamId", Map.of("teamId", teamId));
+            } else {
+                java.nio.file.Path teamsRoot = java.nio.file.Paths.get(workspace, "teams")
+                        .toAbsolutePath().normalize();
+                java.nio.file.Path teamDir = teamsRoot.resolve(teamId).normalize();
+                if (!teamDir.startsWith(teamsRoot)) {
+                    logger.warn("Skipping team workspace delete, path escapes teams dir", Map.of("teamId", teamId));
+                } else {
+                    java.io.File teamDirFile = teamDir.toFile();
+                    if (teamDirFile.exists()) {
+                        deleteDirectory(teamDirFile);
+                        logger.info("Team workspace deleted", Map.of("teamId", teamId, "path", teamDirFile.getAbsolutePath()));
+                    }
+                }
             }
         } catch (java.io.IOException e) {
             logger.warn("Failed to delete team workspace",
@@ -2264,25 +3038,32 @@ public class MultiAgentService {
 
         // 队长不能给自己评分
         TeamDefinition team = teamRegistry.get(teamId);
-        if (team != null && fromAgentId.equals(team.getLeaderId()) && targetId.equals(fromAgentId)) {
+        if (team == null || !team.hasMember(fromAgentId) || !team.hasMember(targetId)) {
+            return "错误：评分双方必须属于当前团队。";
+        }
+        if (fromAgentId.equals(team.getLeaderId()) && targetId.equals(fromAgentId)) {
             return "错误：队长不能给自己评分。";
         }
 
-        AgentRating ratings = loadTeamRatings(teamId);
-        ratings.addEntry(fromAgentId, from.getName(), targetId, score,
-                comment != null ? comment : "", "agent 互评");
-        saveTeamRatings(teamId);
-
-        // 打分者本身参与了本轮（被评分者不据此标记，队长可能给未参与成员打分）
-        markRoundParticipant(teamId, fromAgentId);
-
-        // 实时更新目标 agent 的队内评分（不等全任务完成才结算）。
-        // 仅对本轮已参与的成员更新：完全未参与本轮讨论的成员得分保持不变。
-        double runningAvg = ratings.getAverageFor(targetId);
-        if (roundParticipants.getOrDefault(teamId, java.util.Collections.emptySet()).contains(targetId)) {
-            AgentScore agentScore = loadAgentScores();
-            agentScore.settleTeamScore(targetId, teamId, runningAvg);
-            saveAgentScores();
+        double runningAvg;
+        boolean settle;
+        synchronized (persistence.lock(teamId)) {
+            TeamScoreRound round = loadScoreRound(teamId);
+            if (round == null || !round.isOpen()) {
+                return "错误：当前没有开放的评分回合。";
+            }
+            if (round.isDue(System.currentTimeMillis())) {
+                return "评分回合已截止，系统正在结算；本次评分未写入历史回合。";
+            }
+            if (!round.participantIds.contains(fromAgentId) || !round.participantIds.contains(targetId)) {
+                return "错误：评分双方必须是本轮冻结的参与成员。";
+            }
+            AgentRating ratings = loadTeamRatings(teamId);
+            ratings.addEntry(fromAgentId, from.getName(), targetId, score,
+                    comment != null ? comment : "", "agent 互评", round.roundId);
+            saveTeamRatings(teamId);
+            runningAvg = ratings.getAverageFor(targetId, round.roundId);
+            settle = isScoreRoundCoverageComplete(ratings, round);
         }
 
         recordSystemMessage(teamId, "⭐ " + from.getName() + " 给 " + to.getName()
@@ -2292,6 +3073,7 @@ public class MultiAgentService {
         logger.info("Agent rating submitted", Map.of(
                 "teamId", teamId, "from", fromAgentId, "to", targetId, "score", score,
                 "runningAvg", runningAvg));
+        if (settle) settleScoreRound(teamId, false);
         return "✅ 已提交对 " + to.getName() + " 的评分：" + String.format("%.2f", score) + " 分";
     }
 
@@ -2302,14 +3084,15 @@ public class MultiAgentService {
         TeamDefinition team = teamRegistry.get(teamId);
         if (team == null) return;
         String leaderId = team.getLeaderId();
-        AgentRating ratings = loadTeamRatings(teamId);
-
-        // 用户对队长的评分
-        if (leaderId != null && !leaderId.isBlank()) {
-            ratings.addEntry("user", "用户", leaderId, captainScore,
-                    feedback, "用户评分结算");
+        synchronized (persistence.lock(teamId)) {
+            TeamScoreRound round = loadScoreRound(teamId);
+            AgentRating ratings = loadTeamRatings(teamId);
+            if (leaderId != null && !leaderId.isBlank()) {
+                ratings.addEntry("user", "用户", leaderId, captainScore,
+                        feedback, "用户评分结算", round == null ? null : round.roundId);
+            }
+            saveTeamRatings(teamId);
         }
-        saveTeamRatings(teamId);
 
         // 用户对小队的评分和建议写入团队记忆
         TeamMemory tm = loadTeamMemory(teamId);
@@ -2317,100 +3100,87 @@ public class MultiAgentService {
                 "用户建议：" + (feedback != null && !feedback.isBlank() ? feedback : "无"));
         saveTeamMemory(teamId);
 
-        // 触发最终结算
-        triggerScoreSettlement(teamId);
+        // User feedback is an explicit supplemental recompute, never an implicit historical write.
+        settleScoreRound(teamId, true);
     }
 
-    /**
-     * 评分结算：计算所有队员最终得分，写入 AgentScore，检查队长选举。
-     */
-    private void triggerScoreSettlement(String teamId) {
+    private boolean isScoreRoundCoverageComplete(AgentRating ratings, TeamScoreRound round) {
+        if (round.participantIds.isEmpty()) return true;
+        for (String participantId : round.participantIds) {
+            boolean rated = ratings.getRatingsForRound(participantId, round.roundId).stream()
+                    .anyMatch(entry -> !participantId.equals(entry.fromAgentId));
+            if (!rated) return false;
+        }
+        return true;
+    }
+
+    /** Settles an open round on coverage/deadline, or explicitly recomputes it after user feedback. */
+    private void settleScoreRound(String teamId, boolean supplementalUserRating) {
         TeamDefinition team = teamRegistry.get(teamId);
         if (team == null) return;
-        AgentRating ratings = loadTeamRatings(teamId);
-        AgentScore scores = loadAgentScores();
+        synchronized (persistence.lock(teamId)) {
+            TeamScoreRound round = loadScoreRound(teamId);
+            if (round == null || ("SETTLED".equals(round.status) && !supplementalUserRating)) return;
+            AgentRating ratings = loadTeamRatings(teamId);
+            long now = System.currentTimeMillis();
+            if (round.isOpen() && !supplementalUserRating && !round.isDue(now)
+                    && !isScoreRoundCoverageComplete(ratings, round)) return;
+            AgentScore scores = loadAgentScores();
+            List<AgentDefinition> members = teamRegistry.getMembers(teamId);
+            String leaderId = team.getLeaderId();
 
-        List<AgentDefinition> members = teamRegistry.getMembers(teamId);
-        String leaderId = team.getLeaderId();
-
-        // 先收集互评分数，检测是否需要归一化（防止分数通胀）
-        List<Double> allPeerScores = new java.util.ArrayList<>();
-        for (AgentDefinition member : members) {
-            if (!member.isConfigValid()) continue;
-            double ap = ratings.getAverageFor(member.getId());
-            if (ap > 0) allPeerScores.add(ap);
-        }
-        boolean needsNormalize = allPeerScores.size() >= 3
-                && allPeerScores.stream().allMatch(s -> s >= 5.0 && s <= 9.0);
-
-        // 本轮参与成员：完全未参与的成员不参与本轮评分，得分保持不变
-        java.util.Set<String> participants = roundParticipants.getOrDefault(teamId,
-                java.util.Collections.emptySet());
-        int scoredCount = 0;
-        int skippedCount = 0;
-
-        for (AgentDefinition member : members) {
-            String agentId = member.getId();
-            if (!member.isConfigValid()) continue;
-
-            // 完全未参与本轮讨论的成员：跳过，不更新得分
-            if (!participants.contains(agentId)) {
-                skippedCount++;
-                logger.info("Agent skipped in round scoring (not participated)", Map.of(
-                        "agentId", agentId, "teamId", teamId));
-                continue;
+            List<Double> allPeerScores = new ArrayList<>();
+            for (AgentDefinition member : members) {
+                if (!member.isConfigValid() || !round.participantIds.contains(member.getId())) continue;
+                double average = ratings.getAverageFor(member.getId(), round.roundId);
+                if (average > 0) allPeerScores.add(average);
             }
+            boolean needsNormalize = allPeerScores.size() >= 3
+                    && allPeerScores.stream().allMatch(s -> s >= 5.0 && s <= 9.0);
 
-            // 计算绩效分
-            TeamMemory.Performance perf = getAgentPerformance(teamId, agentId);
-            double perfScore = calcPerformanceScore(perf);
+            int scoredCount = 0;
+            int skippedCount = 0;
 
-            // 互评平均分（必要时归一化拉伸）
-            double avgPeer = ratings.getAverageFor(agentId);
-            if (needsNormalize && avgPeer > 0) {
-                avgPeer = normalizeScore(avgPeer, allPeerScores);
-            }
+            for (AgentDefinition member : members) {
+                String agentId = member.getId();
+                if (!member.isConfigValid()) continue;
 
-            // 权威评分
-            double authorityScore;
-            if (agentId.equals(leaderId)) {
-                AgentRating.RatingEntry userRating = ratings.getLatestFrom("user", agentId);
-                authorityScore = userRating != null ? userRating.score
-                        : (avgPeer > 0 ? avgPeer : 7.0);
-            } else {
-                AgentRating.RatingEntry captainRating = ratings.getLatestFrom("captain", agentId);
-                if (captainRating == null && leaderId != null) {
-                    captainRating = ratings.getLatestFrom(leaderId, agentId);
+                if (!round.participantIds.contains(agentId)) {
+                    skippedCount++;
+                    continue;
                 }
-                authorityScore = captainRating != null ? captainRating.score : 7.0;
+
+                TeamMemory.Performance perf = getAgentPerformance(teamId, agentId);
+                double perfScore = calcPerformanceScore(perf);
+
+                double avgPeer = ratings.getAverageFor(agentId, round.roundId);
+                if (needsNormalize && avgPeer > 0) avgPeer = normalizeScore(avgPeer, allPeerScores);
+
+                double authorityScore;
+                if (agentId.equals(leaderId)) {
+                    AgentRating.RatingEntry userRating = ratings.getLatestFrom("user", agentId, round.roundId);
+                    authorityScore = userRating != null ? userRating.score : (avgPeer > 0 ? avgPeer : 7.0);
+                } else {
+                    AgentRating.RatingEntry captainRating = ratings.getLatestFrom("captain", agentId, round.roundId);
+                    if (captainRating == null && leaderId != null) {
+                        captainRating = ratings.getLatestFrom(leaderId, agentId, round.roundId);
+                    }
+                    authorityScore = captainRating != null ? captainRating.score : 7.0;
+                }
+
+                double finalScore = round2(perfScore * 0.30 + avgPeer * 0.30 + authorityScore * 0.40);
+                scores.settleTeamScore(agentId, teamId, finalScore);
+                scoredCount++;
             }
+            saveAgentScores();
+            round.status = "SETTLED";
+            round.settledAtMs = now;
+            saveScoreRound(teamId, round);
 
-            double finalScore = round2(perfScore * 0.30 + avgPeer * 0.30 + authorityScore * 0.40);
-            scores.settleTeamScore(agentId, teamId, finalScore);
-            scoredCount++;
-
-            logger.info("Score settled", Map.of(
-                    "agentId", agentId, "teamId", teamId,
-                    "perfScore", String.format("%.2f", perfScore),
-                    "avgPeer", String.format("%.2f", avgPeer),
-                    "authority", String.format("%.2f", authorityScore),
-                    "finalScore", String.format("%.2f", finalScore)));
-        }
-        saveAgentScores();
-
-        if (skippedCount > 0) {
-            recordSystemMessage(teamId, "📊 评分结算完成！已更新 " + scoredCount
-                    + " 名参与成员的最终得分，" + skippedCount + " 名未参与本轮讨论的成员得分保持不变。");
-        } else {
-            recordSystemMessage(teamId, "📊 评分结算完成！所有成员的最终得分已更新。");
-        }
-
-        // 重置本轮参与标记，供下一轮使用
-        roundParticipants.remove(teamId);
-
-        if (leaderId != null) {
-            double leaderScore = scores.getTeamScore(leaderId, teamId);
-            if (leaderScore < 6.0) {
+            recordSystemMessage(teamId, "📊 评分回合 " + round.roundId + " 已"
+                    + (supplementalUserRating ? "按用户补充评分重新" : "自动") + "结算：更新 " + scoredCount
+                    + " 名参与成员，" + skippedCount + " 名未参与成员保持原分。未评分权威项按中性 7.0 处理。");
+            if (leaderId != null && scores.getTeamScore(leaderId, teamId) < 6.0) {
                 triggerCaptainElection(teamId);
             }
         }
@@ -2467,9 +3237,16 @@ public class MultiAgentService {
             return;
         }
 
-        // 清空投票箱并初始化选举
-        electionBallots.put(teamId, new ConcurrentHashMap<>());
-        electionInProgress = true;
+        // Persist a complete election contract instead of relying on prompt text.
+        TeamElectionState election = new TeamElectionState();
+        election.teamId = teamId;
+        election.previousLeaderId = oldLeaderId;
+        election.candidateIds = nonLeaders.stream().map(AgentDefinition::getId).toList();
+        election.createdAtMs = System.currentTimeMillis();
+        election.expiresAtMs = election.createdAtMs + ELECTION_TTL_MS;
+        election.audit("created by score settlement");
+        elections.put(teamId, election);
+        saveElection(teamId, election);
 
         recordSystemMessage(teamId,
                 "🗳️ 队长 " + getAgentName(oldLeaderId) + " 评分低于 6 分，触发队长选举！\n"
@@ -2491,23 +3268,29 @@ public class MultiAgentService {
      * Agent 提交队长投票（通过 vote_leader 工具调用）。
      */
     public String submitLeaderVote(String teamId, String candidateId) {
-        if (!electionInProgress) return "当前没有进行中的队长选举。";
-
-        ConcurrentHashMap<String, String> ballot = electionBallots.get(teamId);
-        if (ballot == null) return "当前团队没有进行中的选举。";
-
         String voterId = currentThreadAgentId();
         if (voterId == null) return "错误：无法确定当前操作的 agent。";
+        synchronized (persistence.lock(teamId)) {
+            TeamElectionState election = elections.get(teamId);
+            if (election == null) return "当前没有进行中的队长选举。";
+            if (election.isExpired(System.currentTimeMillis())) {
+                deleteElection(teamId);
+                return "当前队长选举已过期，请重新发起。";
+            }
+            TeamDefinition team = teamRegistry.get(teamId);
+            if (team == null || !team.hasMember(voterId)) {
+                return "错误：投票人不属于当前团队。";
+            }
+            if (voterId.equals(team.getLeaderId())) {
+                return "错误：队长不能参与对自己的不信任投票。";
+            }
+            if (!election.candidateIds.contains(candidateId)) return "错误：候选人不在本次选举名单中。";
 
-        // 队长不能投票
-        TeamDefinition team = teamRegistry.get(teamId);
-        if (team != null && voterId.equals(team.getLeaderId())) {
-            return "错误：队长不能参与对自己的不信任投票。";
+            String previous = election.ballots.put(voterId, candidateId);
+            election.audit("vote " + voterId + " -> " + candidateId
+                    + (previous == null ? "" : " (replaced " + previous + ")"));
+            saveElection(teamId, election);
         }
-
-        if (!agentRegistry.exists(candidateId)) return "错误：候选 agent 不存在。";
-
-        ballot.put(voterId, candidateId);
         logger.info("Leader vote submitted", Map.of(
                 "teamId", teamId, "voter", voterId, "candidate", candidateId));
 
@@ -2518,65 +3301,75 @@ public class MultiAgentService {
      * 获取选举结果（供前端展示），返回 Map<candidateName, voteCount>。
      */
     public Map<String, Long> getElectionResults(String teamId) {
-        ConcurrentHashMap<String, String> ballot = electionBallots.get(teamId);
-        if (ballot == null) return Map.of();
-        return ballot.values().stream()
-                .collect(java.util.stream.Collectors.groupingBy(
-                        this::getAgentName, java.util.stream.Collectors.counting()));
+        synchronized (persistence.lock(teamId)) {
+            TeamElectionState election = elections.get(teamId);
+            if (election == null || election.isExpired(System.currentTimeMillis())) return Map.of();
+            return election.ballots.values().stream()
+                    .collect(java.util.stream.Collectors.groupingBy(
+                            this::getAgentName, java.util.stream.Collectors.counting()));
+        }
     }
 
     /** 用户确认更换队长 */
     public void confirmElection(String teamId) {
-        ConcurrentHashMap<String, String> ballot = electionBallots.remove(teamId);
-        electionInProgress = false;
-        if (ballot == null || ballot.isEmpty()) return;
+        synchronized (persistence.lock(teamId)) {
+            TeamElectionState election = elections.get(teamId);
+            if (election == null || election.ballots.isEmpty()) return;
+            if (election.isExpired(System.currentTimeMillis())) {
+                deleteElection(teamId);
+                recordSystemMessage(teamId, "队长选举已过期，未更换队长。");
+                return;
+            }
 
-        // 找出得票最多的候选人
-        String winner = ballot.values().stream()
-                .collect(java.util.stream.Collectors.groupingBy(
-                        java.util.function.Function.identity(), java.util.stream.Collectors.counting()))
-                .entrySet().stream().max(Map.Entry.comparingByValue())
-                .map(Map.Entry::getKey).orElse(null);
-        if (winner == null) return;
+            Map<String, Long> counts = election.ballots.values().stream()
+                    .collect(java.util.stream.Collectors.groupingBy(
+                            java.util.function.Function.identity(), java.util.stream.Collectors.counting()));
+            long top = counts.values().stream().mapToLong(Long::longValue).max().orElse(0);
+            List<String> winners = counts.entrySet().stream().filter(entry -> entry.getValue() == top)
+                    .map(Map.Entry::getKey).sorted().toList();
+            if (winners.size() != 1) {
+                election.audit("confirmation rejected: tie");
+                saveElection(teamId, election);
+                recordSystemMessage(teamId, "队长选举出现平票，需补充投票或由用户否决后重新发起。");
+                return;
+            }
+            String winner = winners.get(0);
+            TeamDefinition team = teamRegistry.get(teamId);
+            if (winner == null || team == null) return;
+            String oldLeader = team.getLeaderId();
+            team.setLeaderId(winner);
+            try { teamRegistry.update(team); } catch (Exception e) { logger.warn("Failed to update team leader", Map.of("teamId", teamId)); }
+            election.audit("confirmed winner=" + winner);
+            deleteElection(teamId);
 
-        TeamDefinition team = teamRegistry.get(teamId);
-        if (team == null) return;
-        String oldLeader = team.getLeaderId();
-        team.setLeaderId(winner);
-        try { teamRegistry.update(team); } catch (Exception e) { logger.warn("Failed to update team leader", Map.of("teamId", teamId)); }
-
-        recordSystemMessage(teamId,
-                "👑 队长选举结果已确认！" + getAgentName(winner) + " 成为新队长。" +
-                (oldLeader != null ? "（原队长：" + getAgentName(oldLeader) + "）" : ""));
+            recordSystemMessage(teamId,
+                    "👑 队长选举结果已确认！" + getAgentName(winner) + " 成为新队长。" +
+                    (oldLeader != null ? "（原队长：" + getAgentName(oldLeader) + "）" : ""));
+        }
     }
 
     /** 用户否决更换队长 */
     public void rejectElection(String teamId) {
-        electionBallots.remove(teamId);
-        electionInProgress = false;
-        TeamDefinition team = teamRegistry.get(teamId);
-        recordSystemMessage(teamId, "🗳️ 用户否决了队长更换，队长维持不变。");
-    }
-
-    /** 检查是否有进行中的选举 */
-    public boolean isElectionInProgress(String teamId) {
-        return electionInProgress && electionBallots.containsKey(teamId);
-    }
-
-    /** 获取当前线程操作的 agent ID（从 RoleAgent 上下文中获取） */
-    private String currentThreadAgentId() {
-        // 通过当前线程的 teamId 和 activeAgents 反查
-        // 简化：从 currentTeamId 和 agentRegistry 信息推断
-        String tid = currentTeamId.get();
-        if (tid == null) return null;
-        // 尝试找到当前线程正在处理的 agent（activeAgents 中状态为 busy 的）
-        for (var entry : activeAgents.entrySet()) {
-            AgentDefinition def = agentRegistry.get(entry.getKey());
-            if (def != null && "busy".equals(def.getStatus())) {
-                return entry.getKey();
-            }
+        synchronized (persistence.lock(teamId)) {
+            TeamElectionState election = elections.get(teamId);
+            if (election != null) election.audit("rejected by user");
+            deleteElection(teamId);
+            recordSystemMessage(teamId, "🗳️ 用户否决了队长更换，队长维持不变。");
         }
-        return null;
+    }
+
+    /** 检查指定团队是否有进行中的选举（per-team，避免跨团队串扰） */
+    public boolean isElectionInProgress(String teamId) {
+        TeamElectionState election = elections.get(teamId);
+        if (election == null) return false;
+        if (!election.isExpired(System.currentTimeMillis())) return true;
+        deleteElection(teamId);
+        return false;
+    }
+
+    /** 获取当前线程操作的 agent ID（由 processAgentMessages 在处理每条消息时显式写入线程局部变量） */
+    private String currentThreadAgentId() {
+        return currentAgentId.get();
     }
 
     private static double round2(double v) {
@@ -2597,5 +3390,26 @@ public class MultiAgentService {
     }
     public TeamRegistry getTeamRegistry() { return teamRegistry; }
     public AgentMessageQueue getMessageQueue() { return messageQueue; }
+
+    /** 是否存在任何已创建的团队（供心跳/进化等外部组件判断是否处于团队模式） */
+    public boolean hasAnyTeam() {
+        return teamRegistry != null && !teamRegistry.listAll().isEmpty();
+    }
+
+    /**
+     * 是否存在正在进行的团队工作：任一成员忙碌，或任一团队看板存在待处理/进行中任务。
+     * <p>供心跳自省门控使用：有团队但全队空闲且无活跃任务时跳过 LLM 调用，避免 agent 空闲期互相瞎聊。</p>
+     */
+    public boolean hasActiveTeamWork() {
+        if (teamRegistry == null) return false;
+        for (TeamDefinition team : teamRegistry.listAll()) {
+            for (AgentDefinition member : teamRegistry.getMembers(team.getId())) {
+                if ("busy".equals(member.getStatus())) return true;
+            }
+            TaskBoard tb = loadTaskBoard(team.getId());
+            if (tb != null && !tb.getPendingAndActive().isEmpty()) return true;
+        }
+        return false;
+    }
     public boolean isRunning() { return running; }
 }

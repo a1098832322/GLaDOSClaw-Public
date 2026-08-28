@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CancellationException;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -61,6 +63,12 @@ public abstract class AbstractMCPClient implements MCPClient {
      */
     @Override
     public MCPMessage sendRequest(String method, Map<String, Object> params) throws Exception {
+        return sendRequest(method, params, null);
+    }
+
+    @Override
+    public MCPMessage sendRequest(String method, Map<String, Object> params,
+                                  CancellationToken cancellationToken) throws Exception {
         if (!connected) {
             throw new IllegalStateException("Not connected to MCP server");
         }
@@ -75,7 +83,26 @@ public abstract class AbstractMCPClient implements MCPClient {
             String json = objectMapper.writeValueAsString(request);
             doSend(json);
 
-            MCPMessage response = future.get(timeoutMs, TimeUnit.MILLISECONDS);
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            MCPMessage response;
+            while (true) {
+                if (cancellationToken != null && cancellationToken.isCancelled()) {
+                    future.cancel(true);
+                    try {
+                        sendNotification("notifications/cancelled", Map.of("requestId", requestId));
+                    } catch (Exception ignored) { }
+                    throw new CancellationException("MCP request cancelled: " + method);
+                }
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new TimeoutException();
+                try {
+                    response = future.get(Math.min(TimeUnit.NANOSECONDS.toMillis(remaining), 100),
+                            TimeUnit.MILLISECONDS);
+                    break;
+                } catch (TimeoutException ignored) {
+                    // Poll to observe cooperative cancellation without delaying the transport timeout.
+                }
+            }
 
             if (response.isError()) {
                 throw new MCPException(

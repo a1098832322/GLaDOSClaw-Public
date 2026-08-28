@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -88,6 +89,7 @@ public class AgentRegistry {
         if (agent.getId() == null || agent.getId().isBlank()) {
             throw new IllegalArgumentException("Agent ID is required");
         }
+        validateAgentId(agent.getId());
         if (cache.containsKey(agent.getId())) {
             throw new IllegalArgumentException("Agent already exists: " + agent.getId());
         }
@@ -118,6 +120,7 @@ public class AgentRegistry {
         if (agent.getId() == null || !cache.containsKey(agent.getId())) {
             throw new IllegalArgumentException("Agent not found: " + agent.getId());
         }
+        validateAgentId(agent.getId());
 
         agent.setUpdatedAt(System.currentTimeMillis());
         save(agent);
@@ -133,10 +136,27 @@ public class AgentRegistry {
      * @return 是否成功删除
      */
     public boolean delete(String agentId) throws IOException {
-        AgentDefinition agent = cache.remove(agentId);
+        validateAgentId(agentId);
+        AgentDefinition agent = cache.get(agentId);
         if (agent == null) {
             return false;
         }
+
+        // P1-MA-02：删除工作目录前校验路径必须位于 agents 根目录内，
+        // 防止被篡改的 AgentDefinition.workspacePath 导致递归删除任意目录。
+        Path agentDir = null;
+        if (agent.getWorkspacePath() != null && !agent.getWorkspacePath().isBlank()) {
+            agentDir = Paths.get(agent.getWorkspacePath()).toAbsolutePath().normalize();
+            if (!isSafeAgentDir(agentDir)) {
+                logger.warn("Refusing to delete agent with unsafe workspace path", Map.of(
+                        "id", agentId,
+                        "path", agent.getWorkspacePath()));
+                throw new IOException("Unsafe agent workspace path, refusing to delete: "
+                        + agent.getWorkspacePath());
+            }
+        }
+
+        cache.remove(agentId);
 
         // 删除 JSON 文件
         File jsonFile = getAgentFile(agentId);
@@ -144,16 +164,42 @@ public class AgentRegistry {
             Files.deleteIfExists(jsonFile.toPath());
         }
 
-        // 删除智能体工作目录
-        if (agent.getWorkspacePath() != null) {
-            Path agentDir = Paths.get(agent.getWorkspacePath());
-            if (Files.exists(agentDir)) {
-                deleteDirectory(agentDir.toFile());
-            }
+        // 删除智能体工作目录（已通过安全校验）
+        if (agentDir != null && Files.exists(agentDir)) {
+            deleteDirectory(agentDir.toFile());
         }
 
         logger.info("Agent deleted", Map.of("id", agentId, "name", agent.getName()));
         return true;
+    }
+
+    /**
+     * 校验智能体工作目录是否允许删除（P1-MA-02）。
+     *
+     * <p>必须满足：位于 {@code <workspace>/agents} 目录内；不等于 agents 根目录；
+     * 不是磁盘根目录；解析真实路径（防符号链接逃逸）后仍在 agents 根目录内。</p>
+     */
+    private boolean isSafeAgentDir(Path agentDir) {
+        Path root = agentsDir.toAbsolutePath().normalize();
+        if (agentDir.equals(root)) {
+            return false; // 不得删除 agents 根目录
+        }
+        if (agentDir.getParent() == null) {
+            return false;
+        }
+        // 磁盘根目录保护
+        if (agentDir.getRoot() != null && agentDir.equals(agentDir.getRoot())) {
+            return false;
+        }
+        try {
+            Path realRoot = Files.exists(root) ? root.toRealPath() : root;
+            Path realDir = Files.exists(agentDir) ? agentDir.toRealPath() : agentDir;
+            return realDir.startsWith(realRoot);
+        } catch (IOException e) {
+            logger.warn("Failed to resolve agent dir for safety check", Map.of(
+                    "path", agentDir.toString(), "error", e.getMessage()));
+            return false;
+        }
     }
 
     /**
@@ -211,7 +257,14 @@ public class AgentRegistry {
     // -------------------------------------------------------------------------
 
     private File getAgentFile(String agentId) {
+        validateAgentId(agentId);
         return agentsDir.resolve(agentId + ".json").toFile();
+    }
+
+    private static void validateAgentId(String agentId) {
+        if (!WebUtils.isValidIdentifier(agentId)) {
+            throw new IllegalArgumentException("Invalid agent ID");
+        }
     }
 
     private void save(AgentDefinition agent) throws IOException {
@@ -219,11 +272,19 @@ public class AgentRegistry {
             Files.createDirectories(agentsDir);
         }
         File file = getAgentFile(agent.getId());
-        OBJECT_MAPPER.writeValue(file, agent);
+        // P1-PERSIST-02：原子写入（临时文件 + fsync + 原子替换 + .bak 备份）
+        String json = OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(agent);
+        com.zl.ai.gladosclaw.util.AtomicJsonStore.write(file.toPath(), json);
     }
 
     private AgentDefinition loadFromFile(File file) throws IOException {
-        return OBJECT_MAPPER.readValue(file, AgentDefinition.class);
+        // P1-PERSIST-02：主文件损坏时回退 .bak 备份
+        AgentDefinition agent = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                file.toPath(), OBJECT_MAPPER, AgentDefinition.class);
+        if (agent == null) {
+            throw new IOException("Agent file unreadable: " + file.getName());
+        }
+        return agent;
     }
 
     /**

@@ -69,6 +69,16 @@ class ConfigTest {
         assertTrue(gateway.getPort() > 0);
     }
 
+    @Test
+    @DisplayName("UpdateConfig: 默认不启用自动检查且不固化公网地址")
+    void updateConfig_DefaultsAreSafe() {
+        UpdateConfig update = new UpdateConfig();
+
+        assertFalse(update.isAutoCheckEnabled());
+        assertFalse(UpdateConfig.DEFAULT_UPDATE_URL.contains("172.253.67.194"));
+        assertFalse(update.isAllowInsecureHttp());
+    }
+
     // ==================== AgentConfig 测试 ====================
 
     @Test
@@ -82,6 +92,8 @@ class ConfigTest {
         defaults.setMaxToolIterations(10);
         defaults.setHeartbeatEnabled(true);
         defaults.setRestrictToWorkspace(false);
+        defaults.setNodeExecutablePath("~/.nvm/versions/node/v24.19.0/bin/node");
+        defaults.setPythonExecutablePath("~/.venv/bin/python3");
         
         assertEquals("gpt-4", defaults.getModel());
         assertEquals(4096, defaults.getMaxTokens());
@@ -89,38 +101,23 @@ class ConfigTest {
         assertEquals(10, defaults.getMaxToolIterations());
         assertTrue(defaults.isHeartbeatEnabled());
         assertFalse(defaults.isRestrictToWorkspace());
+        assertEquals("~/.nvm/versions/node/v24.19.0/bin/node", defaults.getNodeExecutablePath());
+        assertEquals("~/.venv/bin/python3", defaults.getPythonExecutablePath());
     }
 
     // ==================== ChannelsConfig 测试 ====================
 
     @Test
-    @DisplayName("ChannelsConfig: 所有通道默认禁用")
-    void channelsConfig_AllChannelsDisabledByDefault() {
+    @DisplayName("ChannelsConfig: 默认没有预置通道")
+    void channelsConfig_HasNoPresetChannels() {
         ChannelsConfig channels = new ChannelsConfig();
-
-        assertFalse(channels.getDingtalk().isEnabled());
-    }
-
-    @Test
-    @DisplayName("ChannelsConfig.DingTalkConfig: Getter/Setter 正常工作")
-    void feishuConfig_GetterSetter_Works() {
-        ChannelsConfig.DingTalkConfig feishu = new ChannelsConfig.DingTalkConfig();
-        
-        feishu.setEnabled(true);
-        feishu.setClientId("app123");
-        feishu.setClientSecret("secret456");
-        feishu.setWebhook("encrypt789");
-        
-        assertTrue(feishu.isEnabled());
-        assertEquals("app123", feishu.getClientId());
-        assertEquals("secret456", feishu.getClientSecret());
-        assertEquals("encrypt789", feishu.getWebhook());
+        assertTrue(channels.getEntries().isEmpty());
     }
 
     // ==================== ProvidersConfig 测试 ====================
 
     @Test
-    @DisplayName("ProvidersConfig: 默认提供商初始化")
+    @DisplayName("ProvidersConfig: 所有提供商初始化")
     void providersConfig_AllProvidersInitialized() {
         ProvidersConfig providers = new ProvidersConfig();
 

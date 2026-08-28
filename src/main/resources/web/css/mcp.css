@@ -63,29 +63,11 @@
 }
 
 .toggle-label input[type="checkbox"]:checked + .toggle-slider {
-    background: #22c55e;
+    background: var(--success);
 }
 
 .toggle-label input[type="checkbox"]:checked + .toggle-slider::after {
     transform: translateX(20px);
-}
-
-/* dark theme */
-body.dark-theme .toggle-slider {
-    background: #555;
-}
-
-body.dark-theme .toggle-slider::after {
-    background: #ccc;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-}
-
-body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider {
-    background: #00ff41;
-}
-
-body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider::after {
-    background: #fff;
 }
 
 .btn-danger {

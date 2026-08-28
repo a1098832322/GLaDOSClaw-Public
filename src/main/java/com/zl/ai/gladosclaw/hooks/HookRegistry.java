@@ -17,7 +17,8 @@ public final class HookRegistry {
     /** 空注册表单例，当 hooks.json 不存在或加载失败时使用，保证主流程零开销。 */
     public static final HookRegistry EMPTY = new HookRegistry(new EnumMap<>(HookEvent.class));
 
-    private final Map<HookEvent, List<HookEntry>> entries;
+    private volatile Map<HookEvent, List<HookEntry>> entries;
+    private final Map<String, Map<HookEvent, List<HookEntry>>> ownedEntries = new java.util.HashMap<>();
 
     HookRegistry(Map<HookEvent, List<HookEntry>> entries) {
         Map<HookEvent, List<HookEntry>> copy = new EnumMap<>(HookEvent.class);
@@ -42,5 +43,28 @@ public final class HookRegistry {
 
     public boolean isEmpty() {
         return entries.isEmpty();
+    }
+
+    public synchronized void registerOwner(String owner, Map<HookEvent, List<HookEntry>> hooks) {
+        if (owner == null || owner.isBlank() || hooks == null || hooks.isEmpty()) return;
+        unregisterOwner(owner);
+        Map<HookEvent, List<HookEntry>> owned = new EnumMap<>(HookEvent.class);
+        hooks.forEach((event, list) -> owned.put(event, List.copyOf(list)));
+        ownedEntries.put(owner, owned);
+        rebuild();
+    }
+
+    public synchronized void unregisterOwner(String owner) {
+        if (owner != null && ownedEntries.remove(owner) != null) rebuild();
+    }
+
+    private void rebuild() {
+        Map<HookEvent, List<HookEntry>> merged = new EnumMap<>(HookEvent.class);
+        entries.forEach((event, list) -> merged.put(event, new ArrayList<>(list)));
+        ownedEntries.values().forEach(byEvent -> byEvent.forEach((event, list) ->
+                merged.computeIfAbsent(event, ignored -> new ArrayList<>()).addAll(list)));
+        Map<HookEvent, List<HookEntry>> immutable = new EnumMap<>(HookEvent.class);
+        merged.forEach((event, list) -> immutable.put(event, Collections.unmodifiableList(new ArrayList<>(list))));
+        entries = Collections.unmodifiableMap(immutable);
     }
 }

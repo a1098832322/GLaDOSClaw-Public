@@ -19,11 +19,12 @@ GLaDOSConsole.prototype.loadWorkspaceFiles = async function () {
             list.innerHTML = files.map(f => {
                 const sizeText = f.size ? this.formatFileSize(f.size) : '-';
                 const timeText = f.lastModified ? this.formatTimeAgo(f.lastModified) : '-';
+                const fileName = this.escapeHtml(f.name || '');
                 
                 return `
-                    <div class="file-card" data-file="${f.name}" onclick="app.loadFile('${f.name}')">
+                    <div class="file-card" data-file="${fileName}" ${this.actionAttributes('loadFile', [f.name || ''])}>
                         <div class="file-card-info">
-                            <div class="file-card-name">${f.name}</div>
+                            <div class="file-card-name">${fileName}</div>
                             <div class="file-card-meta">${sizeText} · ${timeText}</div>
                         </div>
                         <div class="file-card-arrow">▶</div>
@@ -31,7 +32,7 @@ GLaDOSConsole.prototype.loadWorkspaceFiles = async function () {
                 `;
             }).join('');
         } catch (error) {
-            console.error('Failed to load workspace files:', error);
+            GLaDOSLogger.error('Failed to load workspace files:', error);
         }
 
         // 绑定事件
@@ -75,7 +76,7 @@ GLaDOSConsole.prototype.loadFile = async function (name) {
             document.getElementById('editorContent').value = data.content;
             this.currentEditingFile = name;
         } catch (error) {
-            console.error('Failed to load file:', error);
+            GLaDOSLogger.error('Failed to load file:', error);
         }
 };
 
@@ -85,7 +86,7 @@ GLaDOSConsole.prototype.saveCurrentFile = async function () {
         const content = document.getElementById('editorContent').value;
         try {
             await this.authFetch(`/api/workspace/files/${encodeURIComponent(this.currentEditingFile)}`, {
-                method: 'POST',
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ content })
             });
@@ -101,7 +102,7 @@ GLaDOSConsole.prototype.saveCurrentFile = async function () {
             // 刷新文件列表以更新修改时间
             this.loadWorkspaceFiles();
         } catch (error) {
-            console.error('Failed to save file:', error);
+            GLaDOSLogger.error('Failed to save file:', error);
             this.showToast('保存失败：' + error.message, 'error');
         }
 };
@@ -127,7 +128,7 @@ GLaDOSConsole.prototype.showUploadModal = function () {
             
             try {
                 await this.authFetch(`/api/workspace/files/${encodeURIComponent(name)}`, {
-                    method: 'POST',
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content })
                 });
@@ -153,4 +154,3 @@ GLaDOSConsole.prototype.downloadCurrentFile = async function () {
         a.click();
         URL.revokeObjectURL(url);
 };
-

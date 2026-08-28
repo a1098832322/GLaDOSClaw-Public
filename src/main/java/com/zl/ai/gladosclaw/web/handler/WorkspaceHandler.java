@@ -53,27 +53,26 @@ public class WorkspaceHandler {
                     && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 handleGetWorkspaceFile(exchange, path, workspace, corsOrigin);
             } else if (path.startsWith(WebUtils.API_WORKSPACE_FILES + WebUtils.PATH_SEPARATOR)
-                    && (WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+                    && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 handleSaveWorkspaceFile(exchange, path, workspace, corsOrigin);
             } else if (WebUtils.API_WORKSPACE_CONTENT.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 // GET /api/workspace/content?path=... 读取文件内容
                 handleReadContent(exchange, workspace, corsOrigin);
-            } else if (WebUtils.API_WORKSPACE_CONTENT.equals(path) && (WebUtils.HTTP_METHOD_PUT.equals(method)
-                    || WebUtils.HTTP_METHOD_POST.equals(method))) {
-                // POST /api/workspace/content {path, content} 写入文件
+            } else if (WebUtils.API_WORKSPACE_CONTENT.equals(path) && WebUtils.HTTP_METHOD_PUT.equals(method)) {
+                // PUT /api/workspace/content {path, content} 写入文件
                 handleWriteContent(exchange, workspace, corsOrigin);
             } else if (WebUtils.API_WORKSPACE_MKDIR.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 handleMkdir(exchange, workspace, corsOrigin);
-            } else if (WebUtils.API_WORKSPACE_DELETE.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
+            } else if (WebUtils.API_WORKSPACE_DELETE.equals(path) && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
                 handleDelete(exchange, workspace, corsOrigin);
-            } else if (WebUtils.API_WORKSPACE_RENAME.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
+            } else if (WebUtils.API_WORKSPACE_RENAME.equals(path) && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 handleRename(exchange, workspace, corsOrigin);
             } else {
                 WebUtils.sendNotFound(exchange, corsOrigin);
             }
         } catch (Exception e) {
             logger.error("Workspace API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -99,10 +98,17 @@ public class WorkspaceHandler {
      * 列出指定目录下的所有文件和子目录。
      */
     private void handleListDir(HttpExchange exchange, String rawPath, String corsOrigin) throws IOException {
-        String expanded = expandTilde(rawPath);
-        Path dir = Paths.get(expanded);
+        // P1-WEB-01：目录列表必须限定在工作空间内，防止枚举外部目录
+        String target;
+        try {
+            target = resolveWithinWorkspace(rawPath, config.getWorkspacePath());
+        } catch (IOException e) {
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("路径超出工作空间范围"), corsOrigin);
+            return;
+        }
+        Path dir = Paths.get(target);
         ObjectNode result = WebUtils.MAPPER.createObjectNode();
-        result.put("path", expanded);
+        result.put("path", target);
 
         if (!Files.exists(dir)) {
             result.put("exists", false);
@@ -164,8 +170,15 @@ public class WorkspaceHandler {
             return;
         }
 
-        String expanded = expandTilde(rawPath);
-        Path dir = Paths.get(expanded);
+        // P1-WEB-01：打开目录必须限定在工作空间内，防止创建/打开任意外部目录
+        String target;
+        try {
+            target = resolveWithinWorkspace(rawPath, config.getWorkspacePath());
+        } catch (IOException e) {
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("路径超出工作空间范围"), corsOrigin);
+            return;
+        }
+        Path dir = Paths.get(target);
         if (!Files.exists(dir)) {
             Files.createDirectories(dir);
         }
@@ -173,16 +186,16 @@ public class WorkspaceHandler {
         try {
             String os = System.getProperty("os.name").toLowerCase();
             if (os.contains("win")) {
-                new ProcessBuilder("explorer.exe", expanded).start();
+                new ProcessBuilder("explorer.exe", target).start();
             } else if (os.contains("mac")) {
-                new ProcessBuilder("open", expanded).start();
+                new ProcessBuilder("open", target).start();
             } else {
-                new ProcessBuilder("xdg-open", expanded).start();
+                new ProcessBuilder("xdg-open", target).start();
             }
             WebUtils.sendJson(exchange, 200, WebUtils.successJson("已打开"), corsOrigin);
         } catch (IOException e) {
-            logger.warn("Failed to open directory", Map.of("path", expanded, "error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson("无法打开目录: " + e.getMessage()), corsOrigin);
+            logger.warn("Failed to open directory", Map.of("path", target, "error", e.getMessage()));
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -239,6 +252,11 @@ public class WorkspaceHandler {
             return;
         }
         if (Files.exists(filePath)) {
+            // P1-03：读取前先做大小检查，防止超大文件一次性读入内存
+            if (Files.size(filePath) > WebUtils.MAX_WORKSPACE_FILE_READ_SIZE) {
+                WebUtils.sendJson(exchange, 413, WebUtils.errorJson("文件过大，超过读取上限"), corsOrigin);
+                return;
+            }
             String content = Files.readString(filePath);
             ObjectNode result = WebUtils.MAPPER.createObjectNode();
             result.put("name", fileName);
@@ -294,6 +312,11 @@ public class WorkspaceHandler {
             WebUtils.sendJson(exchange, 404, WebUtils.errorJson("文件不存在"), corsOrigin);
             return;
         }
+        // P1-03：读取前先做大小检查，防止超大文件一次性读入内存
+        if (Files.size(filePath) > WebUtils.MAX_WORKSPACE_FILE_READ_SIZE) {
+            WebUtils.sendJson(exchange, 413, WebUtils.errorJson("文件过大，超过读取上限"), corsOrigin);
+            return;
+        }
         byte[] bytes = Files.readAllBytes(filePath);
         boolean isText = !containsNullByte(bytes);
         ObjectNode result = WebUtils.MAPPER.createObjectNode();
@@ -314,7 +337,7 @@ public class WorkspaceHandler {
         return false;
     }
 
-    /** POST /api/workspace/content {path, content} 写入文件（不存在则创建） */
+    /** PUT /api/workspace/content {path, content} 写入文件（不存在则创建） */
     private void handleWriteContent(HttpExchange exchange, String workspace, String corsOrigin) throws IOException {
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);
@@ -345,7 +368,7 @@ public class WorkspaceHandler {
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("目录已创建"), corsOrigin);
     }
 
-    /** POST /api/workspace/delete {path} 删除文件或目录（递归） */
+    /** DELETE /api/workspace/delete {path} 删除文件或目录（递归） */
     private void handleDelete(HttpExchange exchange, String workspace, String corsOrigin) throws IOException {
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);
@@ -372,7 +395,7 @@ public class WorkspaceHandler {
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("已删除"), corsOrigin);
     }
 
-    /** POST /api/workspace/rename {path, newName} 重命名 */
+    /** PUT /api/workspace/rename {path, newName} 重命名 */
     private void handleRename(HttpExchange exchange, String workspace, String corsOrigin) throws IOException {
         String body = WebUtils.readRequestBodyLimited(exchange);
         JsonNode json = WebUtils.MAPPER.readTree(body);

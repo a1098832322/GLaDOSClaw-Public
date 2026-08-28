@@ -2,50 +2,80 @@
 
 /* ==================== 自定义滚动条 ==================== */
 
-/* Webkit 浏览器（Chrome, Safari, Edge） */
-::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+/* Chromium / Safari: apply to the document and nested working panes. */
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
 }
 
-::-webkit-scrollbar-track {
-    background: var(--bg);
-    border-radius: 5px;
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 8px;
+    box-shadow: none;
 }
 
-::-webkit-scrollbar-thumb {
-    background: var(--border);
-    border-radius: 5px;
-    transition: background 0.2s;
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-thumb {
+    background: transparent;
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 8px;
+    min-height: 36px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-    background: var(--text-secondary);
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:hover {
+    background: transparent;
+}
+
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner,
+*::-webkit-scrollbar-corner {
+    background: transparent;
 }
 
 /* 暗色主题 - 控制台风格滚动条 */
-body.dark-theme ::-webkit-scrollbar-track {
-    background: #1a1a1a;
-    border: 1px solid #333;
-}
-
-body.dark-theme ::-webkit-scrollbar-thumb {
-    background: #333;
-    border: 2px solid #1a1a1a;
-    border-radius: 5px;
-}
-
-body.dark-theme ::-webkit-scrollbar-thumb:hover {
-    background: #00ff41;
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.5);
-}
-
 /* Firefox 滚动条 */
+html.scrollbar-active::-webkit-scrollbar-track,
+body.scrollbar-active::-webkit-scrollbar-track,
+.scrollbar-active::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+
+html.scrollbar-active::-webkit-scrollbar-thumb,
+body.scrollbar-active::-webkit-scrollbar-thumb,
+.scrollbar-active::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb-fill);
+}
+
+html.scrollbar-active::-webkit-scrollbar-thumb:hover,
+body.scrollbar-active::-webkit-scrollbar-thumb:hover,
+.scrollbar-active::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover-fill);
+}
+
+html.scrollbar-active::-webkit-scrollbar-corner,
+body.scrollbar-active::-webkit-scrollbar-corner,
+.scrollbar-active::-webkit-scrollbar-corner {
+    background: var(--scrollbar-track);
+}
+
+html,
+body,
 * {
     scrollbar-width: thin;
-    scrollbar-color: var(--border) var(--bg);
+    scrollbar-color: transparent transparent;
 }
 
-body.dark-theme * {
-    scrollbar-color: #333 #1a1a1a;
+html.scrollbar-active,
+body.scrollbar-active,
+.scrollbar-active {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }

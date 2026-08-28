@@ -66,6 +66,15 @@ public class ModelsConfig {
         @JsonProperty("supports_vision")
         private boolean supportsVision;
 
+        /** Maximum in-flight requests for this provider/model. Zero means unlimited. */
+        @JsonProperty("max_concurrency")
+        private int maxConcurrency;
+
+        /** Maximum requests started in a rolling minute. Zero means unlimited. */
+        @JsonProperty("rpm_limit")
+        private int rpmLimit;
+
+
         public ModelDefinition() {
         }
 

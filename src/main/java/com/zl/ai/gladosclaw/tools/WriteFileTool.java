@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
+import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,11 +34,13 @@ import java.util.Map;
  * - 记录日志信息
  * - 编辑现有文件内容
  */
-public class WriteFileTool implements Tool {
+public class WriteFileTool implements Tool, SecurityApprovalAware {
     
     private static final long MAX_CONTENT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
     
     private final SecurityGuard securityGuard;
+    private volatile SecurityApprovalService approvalService;
+    private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
     
     public WriteFileTool() {
         this.securityGuard = null;
@@ -110,7 +114,8 @@ public class WriteFileTool implements Tool {
 
         // 安全检查
         if (securityGuard != null) {
-            String error = securityGuard.checkFilePath(resolvedPathString);
+            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
+                    approvalSessionKey.get(), resolvedPathString, true);
             if (error != null) {
                 throw new SecurityException(error);
             }
@@ -134,4 +139,8 @@ public class WriteFileTool implements Tool {
             return "写入文件失败: " + e.getMessage();
         }
     }
+
+    @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
+    @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
 }

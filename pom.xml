@@ -6,7 +6,7 @@
 
     <groupId>com.zl.ai</groupId>
     <artifactId>glados-claw</artifactId>
-    <version>2.3.0</version>
+    <version>2.4.2</version>
     <packaging>jar</packaging>
 
     <name>GLaDOS Claw</name>
@@ -140,6 +140,22 @@
                     <exclude>**/*.xml</exclude>
                     <exclude>**/*.properties</exclude>
                 </excludes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <filtering>false</filtering>
+                <targetPath>web/docs</targetPath>
+                <includes>
+                    <include>user_guide.md</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/wiki</directory>
+                <filtering>false</filtering>
+                <targetPath>web/docs/wiki</targetPath>
+                <includes>
+                    <include>**/*.md</include>
+                </includes>
             </resource>
         </resources>
         <plugins>

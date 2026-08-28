@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,13 +16,14 @@ import java.util.Map;
  * 异步模式（async=true）：子代理在后台运行，立即返回确认信息，
  * 完成后通过 MessageBus 通知主 Agent。
  */
-public class SpawnTool implements Tool, ToolContextAware, StreamAwareTool {
+public class SpawnTool implements Tool, ToolContextAware, StreamAwareTool, ExecutionContextAware {
     
     private final SubagentManager manager;
-    private String originChannel = "cli";
-    private String originChatId = "direct";
+    private final ThreadLocal<String> originChannel = ThreadLocal.withInitial(() -> "cli");
+    private final ThreadLocal<String> originChatId = ThreadLocal.withInitial(() -> "direct");
     /** 流式回调（用于输出子代理执行过程） */
-    private volatile LLMProvider.EnhancedStreamCallback streamCallback;
+    private final ThreadLocal<LLMProvider.EnhancedStreamCallback> streamCallback = new ThreadLocal<>();
+    private final ThreadLocal<AgentExecutionContext> executionContext = new ThreadLocal<>();
     
     public SpawnTool(SubagentManager manager) {
         this.manager = manager;
@@ -73,13 +75,19 @@ public class SpawnTool implements Tool, ToolContextAware, StreamAwareTool {
      * 设置生成上下文
      */
     public void setContext(String channel, String chatId) {
-        this.originChannel = channel != null ? channel : "cli";
-        this.originChatId = chatId != null ? chatId : "direct";
+        this.originChannel.set(channel != null ? channel : "cli");
+        this.originChatId.set(chatId != null ? chatId : "direct");
     }
     
     @Override
     public void setChannelContext(String channel, String chatId) {
         setContext(channel, chatId);
+    }
+
+    @Override
+    public void clearChannelContext() {
+        originChannel.remove();
+        originChatId.remove();
     }
     
     /**
@@ -89,31 +97,39 @@ public class SpawnTool implements Tool, ToolContextAware, StreamAwareTool {
      */
     @Override
     public void setStreamCallback(LLMProvider.EnhancedStreamCallback callback) {
-        this.streamCallback = callback;
+        if (callback == null) streamCallback.remove(); else streamCallback.set(callback);
+    }
+
+    @Override
+    public void setExecutionContext(AgentExecutionContext context) {
+        if (context == null) executionContext.remove(); else executionContext.set(context);
     }
     
     @Override
     public String execute(Map<String, Object> args) throws ToolException {
-        String task = (String) args.get("task");
-        if (task == null || task.isEmpty()) {
-            return "错误: 任务参数是必需的";
+        try {
+            String task = (String) args.get("task");
+            if (task == null || task.isEmpty()) {
+                return "错误: 任务参数是必需的";
+            }
+
+            String label = (String) args.get("label");
+            if (manager == null) {
+                return "错误: 子代理管理器未配置";
+            }
+
+            boolean async = Boolean.TRUE.equals(args.get("async"));
+            AgentExecutionContext context = executionContext.get();
+            if (context == null) {
+                throw new ToolException("Subagent execution context is unavailable");
+            }
+
+            if (async) {
+                return manager.spawn(task, label, originChannel.get(), originChatId.get(), context);
+            }
+            return manager.spawnAndWaitStream(task, label, streamCallback.get(), context);
+        } finally {
+            executionContext.remove();
         }
-        
-        String label = (String) args.get("label");
-        
-        if (manager == null) {
-            return "错误: 子代理管理器未配置";
-        }
-        
-        boolean async = Boolean.TRUE.equals(args.get("async"));
-        
-        if (async) {
-            // 异步模式：后台运行，立即返回确认信息
-            return manager.spawn(task, label, originChannel, originChatId);
-        }
-        
-        // 同步模式（默认）：阻塞等待子代理完成，返回实际结果
-        // 如果有流式回调，使用流式版本输出子代理的执行过程
-        return manager.spawnAndWaitStream(task, label, streamCallback);
     }
 }

@@ -1,69 +1,119 @@
-<div id="page-evolution-review" class="page">
-    <p class="page-desc">审核 AI 生成的优化方案（Prompt 优化 + 工具修复）</p>
-
-    <div class="section">
-        <div class="section-header-with-action">
-            <h2 class="section-title">工具修复方案</h2>
-            <button class="btn btn-secondary" onclick="app.loadReflectionProposals()">🔄 刷新</button>
+<div id="page-evolution-review" class="page evolution-review-page">
+    <div class="evolution-review-intro">
+        <div class="evolution-review-title">
+            <span class="evolution-review-kicker">AI WORKFLOW / REVIEW QUEUE</span>
+            <h2>审核工作台</h2>
+            <p>集中审核工具修复和 Prompt 优化方案，确认后再应用到运行环境。</p>
         </div>
-        <div class="sessions-table-container">
-            <table class="sessions-table">
+        <button class="btn btn-secondary evolution-refresh-all" type="button" data-app-action="load-evolution-page" title="刷新全部审核数据">
+            <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
+        </button>
+    </div>
+
+    <div class="evolution-overview-grid" aria-label="进化审核概览">
+        <button class="evolution-overview-item evolution-overview-item-primary evolution-overview-link" type="button" data-app-action="scroll-evolution-section" data-app-target="evolution-proposals-section" aria-label="跳转到工具修复方案">
+            <span class="evolution-overview-marker" aria-hidden="true"></span>
+            <span class="evolution-overview-label">待审核修复方案</span>
+            <strong id="reviewPendingCount">--</strong>
+            <span class="evolution-overview-note">需要人工确认</span>
+            <span class="evolution-overview-arrow" aria-hidden="true">↘</span>
+        </button>
+        <button class="evolution-overview-item evolution-overview-link" type="button" data-app-action="scroll-evolution-section" data-app-target="evolution-health-section" aria-label="跳转到工具健康度">
+            <span class="evolution-overview-marker" aria-hidden="true"></span>
+            <span class="evolution-overview-label">健康工具</span>
+            <strong id="reviewHealthyCount">--</strong>
+            <span class="evolution-overview-note">最近调用状态正常</span>
+            <span class="evolution-overview-arrow" aria-hidden="true">↘</span>
+        </button>
+        <button class="evolution-overview-item evolution-overview-link" type="button" data-app-action="scroll-evolution-section" data-app-target="evolution-prompt-section" aria-label="跳转到 Prompt 优化方案">
+            <span class="evolution-overview-marker" aria-hidden="true"></span>
+            <span class="evolution-overview-label">Prompt 方案</span>
+            <strong id="reviewPromptCount">--</strong>
+            <span class="evolution-overview-note">等待评估或应用</span>
+            <span class="evolution-overview-arrow" aria-hidden="true">↘</span>
+        </button>
+    </div>
+
+    <section id="evolution-proposals-section" class="evolution-review-section evolution-proposals-section">
+        <div class="evolution-section-heading">
+            <div>
+                <h3>工具修复方案</h3>
+                <p>检查失败原因和修复建议，通过后可应用到对应工具。</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" type="button" data-app-action="load-reflection-proposals">
+                <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
+            </button>
+        </div>
+        <div class="evolution-table-container">
+            <table class="sessions-table evolution-table">
                 <thead><tr>
-                    <th>工具名</th><th>问题</th><th>方案</th><th>影响度</th><th>状态</th><th>操作</th>
+                    <th class="evolution-tool-column">工具名</th><th>问题</th><th>方案</th><th class="evolution-impact-column">影响度</th><th class="evolution-status-column">状态</th><th class="evolution-action-column">操作</th>
                 </tr></thead>
                 <tbody id="proposalsTableBody">
                     <tr><td colspan="6" class="empty-state">加载中...</td></tr>
                 </tbody>
             </table>
         </div>
+    </section>
+
+    <div class="evolution-secondary-grid">
+        <section id="evolution-health-section" class="evolution-review-section">
+            <div class="evolution-section-heading">
+                <div>
+                    <h3>工具健康度</h3>
+                    <p>观察近期工具调用质量。</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" type="button" data-app-action="load-tool-health">
+                    <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
+                </button>
+            </div>
+            <div class="evolution-table-container">
+                <table class="sessions-table evolution-table">
+                    <thead><tr>
+                        <th class="evolution-health-tool-column">工具名</th><th class="evolution-health-calls-column">调用次数</th><th class="evolution-health-rate-column">成功率</th><th class="evolution-health-status-column">最近状态</th>
+                    </tr></thead>
+                    <tbody id="healthTableBody">
+                        <tr><td colspan="4" class="empty-state">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="evolution-prompt-section" class="evolution-review-section">
+            <div class="evolution-section-heading">
+                <div>
+                    <h3>Prompt 优化方案</h3>
+                    <p>对比候选方案后决定是否应用。</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" type="button" data-app-action="load-prompt-variants">
+                    <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
+                </button>
+            </div>
+            <div class="evolution-prompt-summary" id="promptStatsCard">
+                正在读取 Prompt 方案
+            </div>
+            <div class="evolution-table-container">
+                <table class="sessions-table evolution-table evolution-prompt-table">
+                    <thead><tr>
+                        <th class="evolution-prompt-id-column">ID</th><th class="evolution-prompt-preview-column">Prompt 预览</th><th class="evolution-prompt-score-column">评分</th><th class="evolution-prompt-strategy-column">策略</th><th class="evolution-prompt-action-column">操作</th>
+                    </tr></thead>
+                    <tbody id="promptVariantsBody">
+                        <tr><td colspan="5" class="empty-state">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
-    <div class="section">
-        <div class="section-header-with-action">
-            <h2 class="section-title">工具健康度</h2>
-            <button class="btn btn-secondary" onclick="app.loadToolHealth()">🔄 刷新</button>
-        </div>
-        <div class="sessions-table-container">
-            <table class="sessions-table">
-                <thead><tr>
-                    <th>工具名</th><th>调用次数</th><th>成功率</th><th>最近状态</th>
-                </tr></thead>
-                <tbody id="healthTableBody">
-                    <tr><td colspan="4" class="empty-state">加载中...</td></tr>
-                </tbody>
-            </table>
+    <div class="modal" id="promptDetailModal">
+        <div class="modal-content evolution-prompt-modal">
+            <div class="modal-header">
+                <h3 id="promptDetailTitle">Prompt 详情</h3>
+                <button class="modal-close" type="button" aria-label="关闭" data-app-action="close-modal" data-app-target="promptDetailModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <pre id="promptDetailContent"></pre>
+            </div>
         </div>
     </div>
-</div>
-
-    <div class="section">
-        <div class="section-header-with-action">
-            <h2 class="section-title">Prompt 优化方案</h2>
-            <button class="btn btn-secondary" onclick="app.loadPromptVariants()">🔄 刷新</button>
-        </div>
-        <div class="config-card" id="promptStatsCard">
-            <p style="color:var(--text2);text-align:center;padding:8px;font-size:12px;">加载中...</p>
-        </div>
-        <div class="sessions-table-container">
-            <table class="sessions-table">
-                <thead><tr>
-                    <th>ID</th><th>Prompt 预览</th><th>评分</th><th>策略</th><th style="min-width:160px;">操作</th>
-                </tr></thead>
-                <tbody id="promptVariantsBody">
-                    <tr><td colspan="5" class="empty-state">加载中...</td></tr>
-                </tbody>
-            </table>
-        </div>
-<!-- Prompt 详情弹窗 -->
-<div class="modal" id="promptDetailModal">
-    <div class="modal-content" style="max-width:700px;">
-        <div class="modal-header">
-            <h3 id="promptDetailTitle">Prompt 详情</h3>
-            <button class="modal-close" onclick="document.getElementById('promptDetailModal').classList.remove('active')">&times;</button>
-        </div>
-        <div class="modal-body">
-            <pre id="promptDetailContent" style="white-space:pre-wrap;font-size:13px;background:var(--bg);padding:14px;border-radius:8px;max-height:500px;overflow:auto;"></pre>
-        </div>
-    </div>
-</div>
 </div>

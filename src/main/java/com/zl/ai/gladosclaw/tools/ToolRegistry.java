@@ -34,14 +34,21 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ToolRegistry {
     
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
-    
+
+    /** 核心工具默认 owner 标识 */
+    public static final String CORE_OWNER = "core";
+
     private final Map<String, Tool> tools;
+
+    /** 工具名称 -> 注册者（owner），用于按插件/模块批量反注册（P1-PLUGIN-01） */
+    private final Map<String, String> owners = new ConcurrentHashMap<>();
 
     /** Reflection 2.0 事件记录器（可选，注入后每次 execute 自动记录事件）。 */
     private volatile ToolCallRecorder recorder;
 
     /** Reflection 2.0 修复应用器（可选，注入后 execute 前自动校验参数）。 */
     private volatile RepairApplier repairApplier;
+    private volatile ToolSecurityPolicy securityPolicy = ToolSecurityPolicy.permissive();
     
     public ToolRegistry() {
         this.tools = new ConcurrentHashMap<>();
@@ -60,30 +67,86 @@ public class ToolRegistry {
     public void setRepairApplier(RepairApplier repairApplier) {
         this.repairApplier = repairApplier;
     }
-    
-    /**
-     * 注册一个工具
-     * 
-     * 将工具实例添加到注册表中，使其可供Agent调用。
-     * 工具名称作为唯一标识符，重复注册会覆盖之前的工具。
-     * 
-     * @param tool 要注册的工具实例
-     */
-    public void register(Tool tool) {
-        tools.put(tool.name(), tool);
-        logger.debug("Registered tool: " + tool.name());
+
+    public void setSecurityPolicy(ToolSecurityPolicy securityPolicy) {
+        this.securityPolicy = securityPolicy == null ? ToolSecurityPolicy.permissive() : securityPolicy;
     }
     
     /**
+     * 注册一个工具（owner 为 core）。
+     *
+     * 将工具实例添加到注册表中，使其可供Agent调用。
+     * 工具名称作为唯一标识符。
+     *
+     * @param tool 要注册的工具实例
+     */
+    public void register(Tool tool) {
+        register(tool, CORE_OWNER);
+    }
+
+    /**
+     * 带 owner 注册工具（P1-PLUGIN-01 / P2-PLUGIN-01）。
+     *
+     * <p>同一名称已由<strong>不同</strong> owner 注册时拒绝覆盖（返回 false），
+     * 防止插件/MCP 静默覆盖核心工具；同一 owner 重复注册视为幂等放行（支持重载）。</p>
+     *
+     * @param tool  工具实例
+     * @param owner 注册者标识（核心工具为 {@link #CORE_OWNER}，插件为 pluginId）
+     * @return 注册是否成功（false 表示名称冲突被拒绝）
+     */
+    public boolean register(Tool tool, String owner) {
+        String name = tool.name();
+        String existingOwner = owners.get(name);
+        if (existingOwner != null && !existingOwner.equals(owner)) {
+            logger.warn("Tool registration rejected: duplicate name '" + name
+                    + "' already owned by " + existingOwner);
+            return false;
+        }
+        tools.put(name, tool);
+        owners.put(name, owner != null ? owner : CORE_OWNER);
+        logger.debug("Registered tool: " + name + " (owner=" + owner + ")");
+        return true;
+    }
+
+    /**
      * 取消注册一个工具
-     * 
+     *
      * 从注册表中移除指定名称的工具。
-     * 
+     *
      * @param name 要取消注册的工具名称
      */
     public void unregister(String name) {
         tools.remove(name);
+        owners.remove(name);
         logger.debug("Unregistered tool: " + name);
+    }
+
+    /**
+     * 按 owner 批量反注册工具（P1-PLUGIN-01）。
+     *
+     * 插件禁用/卸载/重载时调用，确保已注册工具从注册表中移除，
+     * 避免出现"界面已禁用、能力仍可调用"的不一致状态。
+     *
+     * @param owner 注册者标识（如 pluginId）
+     */
+    public void unregisterAllByOwner(String owner) {
+        if (owner == null) {
+            return;
+        }
+        java.util.Iterator<String> it = owners.keySet().iterator();
+        while (it.hasNext()) {
+            String name = it.next();
+            if (owner.equals(owners.get(name))) {
+                tools.remove(name);
+                it.remove();
+                logger.debug("Unregistered tool by owner: " + name + " (owner=" + owner + ")");
+            }
+        }
+    }
+
+    /** 查询工具名称的注册者 */
+    public String ownerOf(String name) {
+        return owners.get(name);
     }
     
     /**
@@ -126,6 +189,7 @@ public class ToolRegistry {
         if (tool == null) {
             throw new IllegalArgumentException("Tool not found: " + name);
         }
+        securityPolicy.check(name, args);
 
         // Reflection 2.0：构建事件（如果 recorder 已注入）
         ToolCallRecorder currentRecorder = this.recorder;
@@ -285,6 +349,7 @@ public class ToolRegistry {
      */
     public void clear() {
         tools.clear();
+        owners.clear();
         logger.debug("All tools cleared");
     }
 

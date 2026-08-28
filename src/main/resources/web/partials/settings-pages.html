@@ -83,6 +83,8 @@
                                         <th class="col-provider">提供商</th>
                                         <th class="col-model">实际模型</th>
                                         <th class="col-context">上下文长度</th>
+                                        <th class="col-limit">最大并发</th>
+                                        <th class="col-limit">RPM</th>
                                         <th class="col-description">描述</th>
                                         <th class="col-status">状态</th>
                                         <th class="col-think">思考</th>
@@ -92,7 +94,7 @@
                                 </thead>
                                 <tbody id="modelsMgmtTableBody">
                                     <tr>
-                                        <td colspan="7" class="empty-state">正在加载...</td>
+                                        <td colspan="11" class="empty-state">正在加载...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -124,9 +126,21 @@
                     <!-- 日期筛选工具栏 -->
                     <div class="token-toolbar">
                         <div class="token-date-range">
-                            <input type="date" class="form-control token-date-input" id="tokenStartDate">
+                            <div class="token-date-picker">
+                                <input type="hidden" id="tokenStartDate">
+                                <button class="token-date-trigger" type="button" aria-haspopup="dialog" aria-expanded="false">
+                                    <span class="token-date-value"></span><span class="token-date-calendar-icon" aria-hidden="true"></span>
+                                </button>
+                                <div class="token-calendar-popover" role="dialog" aria-label="选择开始日期" hidden></div>
+                            </div>
                             <span class="token-date-sep">→</span>
-                            <input type="date" class="form-control token-date-input" id="tokenEndDate">
+                            <div class="token-date-picker token-date-picker-end">
+                                <input type="hidden" id="tokenEndDate">
+                                <button class="token-date-trigger" type="button" aria-haspopup="dialog" aria-expanded="false">
+                                    <span class="token-date-value"></span><span class="token-date-calendar-icon" aria-hidden="true"></span>
+                                </button>
+                                <div class="token-calendar-popover" role="dialog" aria-label="选择结束日期" hidden></div>
+                            </div>
                         </div>
                         <button class="btn btn-primary" id="tokenRefreshBtn">刷新</button>
                     </div>
@@ -188,218 +202,177 @@
                 <!-- Environments 页面 -->
                 <div id="page-environments" class="page">
                     <p class="page-desc">配置智能体默认参数</p>
-                    <div class="config-form" id="agentConfigForm">
-
-                        <!-- 基本参数 -->
-                        <div class="section">
-                            <h2 class="section-title">基本参数</h2>
-                            <div class="config-card">
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label>最大 Token 数</label>
-                                        <input type="number" class="form-control" id="cfgMaxTokens">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>温度参数</label>
-                                        <input type="number" class="form-control" id="cfgTemperature" step="0.1" min="0" max="2">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>最大工具迭代次数</label>
-                                        <input type="number" class="form-control" id="cfgMaxToolIterations">
-                                    </div>
-                                </div>
-                                <div class="form-row" style="grid-template-columns:repeat(3,1fr);">
-                                    <div class="form-group">
-                                        <label>LLM 读取超时（秒） <span class="help-tip" title="AI 回复的最大等待时间，默认 300 秒（5 分钟）">?</span></label>
-                                        <input type="number" class="form-control" id="cfgReadTimeoutSeconds" min="30" max="3600">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>命令执行超时（秒） <span class="help-tip" title="Shell 命令执行的超时时间，默认 60 秒">?</span></label>
-                                        <input type="number" class="form-control" id="cfgExecTimeoutSeconds" min="5" max="3600">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>Hook 脚本超时（秒） <span class="help-tip" title="Hook 脚本执行的超时时间，默认 30 秒">?</span></label>
-                                        <input type="number" class="form-control" id="cfgHookTimeoutSeconds" min="5" max="3600">
-                                    </div>
-                                </div>
-                                <div class="form-row" style="grid-template-columns:repeat(3,1fr);">
-                                    <div class="form-group">
-                                        <label>插件桥接超时（秒） <span class="help-tip" title="Node.js 插件桥接请求的超时时间，默认 30 秒">?</span></label>
-                                        <input type="number" class="form-control" id="cfgPluginBridgeTimeoutSeconds" min="5" max="3600">
-                                    </div>
-                                    <div class="form-group">
-                                    </div>
-                                </div>
+                    <div class="environment-settings-shell" id="agentConfigForm">
+                        <nav class="environment-settings-sidebar" aria-label="环境配置分类">
+                            <div class="environment-settings-search">
+                                <span class="environment-search-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" focusable="false">
+                                        <defs>
+                                            <linearGradient id="environmentSearchLens" x1="4" y1="4" x2="18" y2="18" gradientUnits="userSpaceOnUse">
+                                                <stop offset="0" stop-color="#748bc8"></stop>
+                                                <stop offset="0.58" stop-color="#9d7adb"></stop>
+                                                <stop offset="1" stop-color="#d96b99"></stop>
+                                            </linearGradient>
+                                            <linearGradient id="environmentSearchHandle" x1="15" y1="15" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+                                                <stop stop-color="#9d7adb"></stop>
+                                                <stop offset="1" stop-color="#d96b99"></stop>
+                                            </linearGradient>
+                                            <filter id="environmentSearchGlow" x="-60%" y="-60%" width="220%" height="220%">
+                                                <feGaussianBlur stdDeviation="1.15"></feGaussianBlur>
+                                            </filter>
+                                        </defs>
+                                        <circle class="environment-search-glow" cx="10.5" cy="10.5" r="6.25"></circle>
+                                        <circle class="environment-search-lens" cx="10.5" cy="10.5" r="6.25"></circle>
+                                        <path class="environment-search-glint" d="M7.4 7.8c.75-.95 1.85-1.55 3.1-1.7"></path>
+                                        <path class="environment-search-handle" d="m15.1 15.1 5.25 5.25"></path>
+                                    </svg>
+                                </span>
+                                <input id="environmentSettingsSearch" type="search" placeholder="搜索设置" aria-label="搜索环境配置" autocomplete="off">
                             </div>
-                        </div>
-
-                        <!-- 功能开关 -->
-                        <div class="section">
-                            <h2 class="section-title">功能开关</h2>
-                            <div class="config-card">
-                                <style>
-                                    .toggle-col-group { display:flex; gap:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
-                                    .toggle-col-cell { flex:1; display:flex; flex-direction:column; align-items:center; padding:16px 10px; position:relative; }
-                                    .toggle-col-cell + .toggle-col-cell { border-left:1px solid var(--border); }
-                                    .toggle-sub-item { margin-top:10px; display:none; text-align:center; }
-                                    .toggle-sub-item.show { display:block; }
-                                    .toggle-sub-item label { font-size:12px; color:var(--text-secondary); margin-bottom:4px; display:block; }
-                                    .toggle-sub-item input { width:72px; text-align:center; padding:4px 6px; border:1px solid var(--border); border-radius:4px; background:var(--bg); color:var(--text); font-size:13px; }
-                                </style>
-                                <div class="toggle-col-group">
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>心跳检测</span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgHeartbeatEnabled" onchange="app.toggleSubItem('heartbeat')">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                        <div class="toggle-sub-item" id="sub-heartbeat">
-                                            <label>周期间隔（分钟）</label>
-                                            <input type="number" id="cfgHeartbeatInterval" min="1" max="1440" value="30">
-                                        </div>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>工作空间限制</span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgRestrictToWorkspace">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>上下文压缩</span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgCompressionEnabled" onchange="app.toggleSubItem('compress')">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                        <div class="toggle-sub-item" id="sub-compress">
-                                            <label>保留消息数 <span class="help-tip" title="压缩后保留的最近消息条数，默认 40，范围 5~500">?</span></label>
-                                            <input type="number" id="cfgCompressRetainCount" min="5" max="500" value="40">
-                                        </div>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>团队省Token模式 <span class="help-tip" title="启用后采用缓存优化 Prompt 结构（静态前置+动态后置），每条消息预估节省 30-40% input token，适合高频协作场景。关闭后使用完全体 Prompt（更详细的上下文和成员状态），协作质量最高但资费较高。">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgTeamEconomyMode">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>模型思考过程</span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgThinkingEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
+                            <div class="environment-settings-brand" aria-label="GLaDOS 环境配置">
+                                <div class="environment-brand-mark" aria-hidden="true"><img class="environment-brand-logo" src="/img/glados-logo.png?v=20260820e" alt=""></div>
                             </div>
-                        </div>
-
-                        <!-- 进化与反思 -->
-                        <div class="section">
-                            <h2 class="section-title">进化与反思</h2>
-                            <div class="config-card">
-                                <div class="toggle-col-group">
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>反馈收集 <span class="help-tip" title="自动收集每次对话和工具调用的质量反馈（成功率/重试次数等），为 Prompt 优化和工具反思提供数据基础">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgFeedbackEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>Prompt 优化 <span class="help-tip" title="定期分析对话质量，用 LLM 生成更优系统提示词。不会自动替换，需在 AI进化方案审核 页面审批">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgPromptOptimizationEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>工具反思 <span class="help-tip" title="监控工具调用失败模式，用 LLM 分析并生成修复方案。不会自动应用，需在 AI进化方案审核 页面审批">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgReflectionEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                </div>
+                            <div class="environment-settings-menu" role="tablist">
+                                <div class="environment-settings-group-label">运行与执行</div>
+                                <button class="environment-settings-nav active" id="environment-tab-basic" type="button" role="tab" aria-selected="true" aria-controls="environment-panel-basic" data-settings-panel="basic" data-settings-search="token 温度 工具 迭代 超时 llm hook 插件 桥接">基本参数</button>
+                                <button class="environment-settings-nav" id="environment-tab-features" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-features" data-settings-panel="features" data-settings-search="心跳 上下文 压缩 阈值 消息 占比 省 token 思考">功能开关</button>
+                                <button class="environment-settings-nav" id="environment-tab-harness" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-harness" data-settings-panel="harness" data-settings-search="路由 架构 置信度 worker 微内核 预算">Harness 框架</button>
+                                <div class="environment-settings-group-label">集成与服务</div>
+                                <button class="environment-settings-nav" id="environment-tab-node" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-node" data-settings-panel="node" data-settings-search="运行环境 node node.js npm python python3 插件 环境 PATH 可执行文件">运行环境配置</button>
+                                <button class="environment-settings-nav" id="environment-tab-marketplace" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-marketplace" data-settings-panel="marketplace" data-settings-search="市场 clawhub 自定义 skill 插件 下载">市场选择</button>
+                                <button class="environment-settings-nav" id="environment-tab-external-services" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-external-services" data-settings-panel="external-services" data-settings-search="外部服务 更新 update update.json 自动检查 反馈 服务器 URL">外部服务配置</button>
+                                <div class="environment-settings-group-label">安全与治理</div>
+                                <button class="environment-settings-nav" id="environment-tab-security" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-security" data-settings-panel="security" data-settings-search="安全 工作空间 文件 目录 命令 黑名单 危险 规则 审批">安全配置</button>
+                                <button class="environment-settings-nav" id="environment-tab-evolution" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-evolution" data-settings-panel="evolution" data-settings-search="反馈 prompt 优化 工具反思 进化 周期">进化与反思</button>
+                                <p class="environment-settings-no-results" id="environmentSettingsNoResults" hidden>没有匹配的设置</p>
                             </div>
-                        </div>
+                        </nav>
 
-                        <!-- Harness 框架 -->
-                        <div class="section">
-                            <h2 class="section-title">Harness 框架</h2>
-                            <div class="config-card">
-                                <div class="toggle-col-group">
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>启用 Harness <span class="help-tip" title="Harness 是 AI 运行时的外部控制系统，统一任务分解与执行。提供四种架构（循环/图/微内核/多智能体）+ 智能选型器">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgHarnessEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
-                                    <div class="toggle-col-cell">
-                                        <label class="toggle-label toggle-col">
-                                            <span>自动选型路由 <span class="help-tip" title="开启后团队广播入口自动经选型器分类：非多智能体且置信度达标 → 用对应架构执行并把结果发到群聊；否则走现有团队流程">?</span></span>
-                                            <input type="checkbox" class="bool-toggle" id="cfgHarnessAutoRouteEnabled">
-                                            <span class="toggle-slider"></span>
-                                        </label>
-                                    </div>
+                        <div class="environment-settings-detail">
+                            <section class="environment-settings-panel active" id="environment-panel-basic" role="tabpanel" aria-labelledby="environment-tab-basic" data-settings-panel="basic">
+                                <div class="environment-panel-heading"><h2>基本参数</h2><p>控制单次响应、工具执行与外部调用的默认边界。</p></div>
+                                <div class="environment-field-grid environment-field-grid-three">
+                                    <div class="form-group"><label>最大 Token 数 <span class="help-tip" title="单次对话允许使用的最大 Token 数，数值越大可处理的上下文越长，但消耗也越多。">?</span></label><input type="number" class="form-control" id="cfgMaxTokens"></div>
+                                    <div class="form-group"><label>温度参数 <span class="help-tip" title="控制回复随机性，范围 0~2；越低越稳定，越高越发散。通常建议使用 0~1。">?</span></label><input type="number" class="form-control" id="cfgTemperature" step="0.1" min="0" max="2"></div>
+                                    <div class="form-group"><label>最大工具迭代次数 <span class="help-tip" title="一次请求中 Agent 连续调用工具的最大轮数；越大越能完成复杂任务，也越可能消耗更多 Token。">?</span></label><input type="number" class="form-control" id="cfgMaxToolIterations"></div>
+                                    <div class="form-group"><label>LLM 读取超时（秒） <span class="help-tip" title="AI 回复的最大等待时间，默认 300 秒（5 分钟）；超时后本次请求失败。">?</span></label><input type="number" class="form-control" id="cfgReadTimeoutSeconds" min="30" max="3600"></div>
+                                    <div class="form-group"><label>命令执行超时（秒） <span class="help-tip" title="Shell 命令允许运行的最长时间，默认 60 秒；超时后命令会被终止。">?</span></label><input type="number" class="form-control" id="cfgExecTimeoutSeconds" min="5" max="3600"></div>
+                                    <div class="form-group"><label>Hook 脚本超时（秒） <span class="help-tip" title="Hook 脚本允许运行的最长时间，默认 30 秒；超时后 Hook 会被终止。">?</span></label><input type="number" class="form-control" id="cfgHookTimeoutSeconds" min="5" max="3600"></div>
+                                    <div class="form-group"><label>插件桥接超时（秒） <span class="help-tip" title="Node.js 插件桥接请求允许等待的最长时间，默认 30 秒；超时后本次桥接调用失败。">?</span></label><input type="number" class="form-control" id="cfgPluginBridgeTimeoutSeconds" min="5" max="3600"></div>
                                 </div>
-                                <div class="form-row" style="grid-template-columns:repeat(4,1fr);margin-top:12px;">
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-node" role="tabpanel" aria-labelledby="environment-tab-node" data-settings-panel="node" hidden>
+                                <div class="environment-panel-heading"><h2>运行环境配置</h2><p>配置 Node.js 插件和 AI 技能脚本使用的运行环境。留空时会从启动 GLaDOS 的系统环境中自动探测。</p></div>
+                                <div class="environment-field-grid environment-field-grid-two">
                                     <div class="form-group">
-                                        <label>自动路由最低置信度 <span class="help-tip" title="团队广播入口自动选型时，选型器会对四种架构打分，并给出最高分架构的置信度（0~1）。只有置信度 ≥ 此值时，才用该架构（循环/图/微内核）直接执行并把结果发到群聊；否则任务交回现有团队流程（队长拆解+看板+评分）。调高 → 更保守，更多任务走团队协作；调低 → 更激进，简单任务更可能被自动路由到单架构直接执行。默认 0.6">?</span></label>
-                                        <input type="number" class="form-control" id="cfgHarnessAutoRouteThreshold" step="0.05" min="0" max="1">
+                                        <label for="cfgNodeExecutablePath">Node.js 可执行文件完整路径 <span class="help-tip" title="填写 node 可执行文件本身的完整路径；留空时使用启动程序的 PATH 环境变量。">?</span></label>
+                                        <input type="text" class="form-control" id="cfgNodeExecutablePath" placeholder="留空使用 PATH，也可填写 /opt/homebrew/bin/node">
+                                        <span class="form-hint">请输入 node 程序文件本身，例如 ~/.nvm/versions/node/v24.19.0/bin/node；不要填写 bin 目录。</span>
                                     </div>
                                     <div class="form-group">
-                                        <label>默认架构 <span class="help-tip" title="正常情况下选型器按每轮任务特征（复杂度/风险/反馈质量等）动态选型。若此处指定了固定架构（如 GRAPH），则团队所有任务都强制用该架构执行，不再动态选型。一般保持「动态选型」即可">?</span></label>
-                                        <select class="form-control" id="cfgHarnessDefaultArchitecture">
-                                            <option value="">动态选型（推荐）</option>
-                                            <option value="LOOP">LOOP 循环驱动</option>
-                                            <option value="GRAPH">GRAPH 图执行</option>
-                                            <option value="MICROKERNEL">MICROKERNEL 微内核</option>
-                                            <option value="MULTI_AGENT">MULTI_AGENT 多智能体</option>
+                                        <label for="cfgPythonExecutablePath">Python 可执行文件路径 <span class="help-tip" title="填写 python/python3 可执行文件或其 bin 目录；留空时使用 PATH。AI 执行技能脚本时优先使用此环境。">?</span></label>
+                                        <input type="text" class="form-control" id="cfgPythonExecutablePath" placeholder="留空使用 PATH，也可填写 /opt/homebrew/bin/python3">
+                                        <span class="form-hint">支持填写 python/python3 文件完整路径或包含它的 bin 目录，例如 .venv/bin；AI 执行技能脚本时会优先使用此环境。</span>
+                                    </div>
+                                </div>
+                                <div class="environment-runtime-check">
+                                    <button class="btn btn-secondary" id="checkRuntimeBtn" type="button">检测 Node.js / Python</button>
+                                    <span id="runtimeCheckResult" class="form-hint" role="status"></span>
+                                </div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-features" role="tabpanel" aria-labelledby="environment-tab-features" data-settings-panel="features" hidden>
+                                <div class="environment-panel-heading"><h2>功能开关</h2><p>设定智能体在日常会话中的默认运行方式。</p></div>
+                                <div class="environment-toggle-list">
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>心跳检测</strong><span>开启后按设定周期运行心跳任务；关闭后不再自动执行心跳检测。</span></span><input type="checkbox" class="bool-toggle" id="cfgHeartbeatEnabled" data-app-change-action="toggle-sub-item" data-app-target="heartbeat"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-dependent-row" id="sub-heartbeat"><div class="environment-setting-copy"><strong>周期间隔（分钟）</strong><span>两次心跳任务之间的间隔。数值越小检查越频繁，也会增加资源消耗。</span></div><input class="form-control" type="number" id="cfgHeartbeatInterval" min="1" max="1440" value="30"></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>上下文压缩</strong><span>开启后在满足任一自动压缩阈值时，将较早消息汇总为摘要。</span></span><input type="checkbox" class="bool-toggle" id="cfgCompressionEnabled" data-app-change-action="toggle-sub-item" data-app-target="compress"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-dependent-row" id="sub-compress"><div class="environment-setting-copy"><strong>保留消息数</strong><span>压缩后保留的最近消息条数。数值越大上下文更完整，但占用 Token 更多。</span></div><input class="form-control" type="number" id="cfgCompressRetainCount" min="5" max="500" value="40"></div>
+                                    <div class="environment-dependent-row" id="sub-compress-message-threshold"><div class="environment-setting-copy"><strong>消息数阈值</strong><span>会话历史消息数超过此值时自动压缩。与 Token 阈值满足任一即可触发。</span></div><input class="form-control" type="number" id="cfgCompressMessageThreshold" min="4" max="10000" value="50"></div>
+                                    <div class="environment-dependent-row" id="sub-compress-token-threshold"><div class="environment-setting-copy"><strong>Token 占比阈值（%）</strong><span>会话历史估算 Token 超过模型上下文窗口的此比例时自动压缩。</span></div><input class="form-control" type="number" id="cfgCompressTokenPercentage" min="1" max="95" value="60"></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>团队省 Token 模式</strong><span>开启后使用缓存优化的 Prompt 结构，适合高频协作；关闭后使用完整 Prompt，质量更高但消耗更多 Token。</span></span><input type="checkbox" class="bool-toggle" id="cfgTeamEconomyMode"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>模型思考过程</strong><span>开启后请求模型输出思考过程，是否显示取决于模型和提供商；关闭后仅保留最终回答。</span></span><input type="checkbox" class="bool-toggle" id="cfgThinkingEnabled"><span class="toggle-slider"></span></label></div>
+                                </div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-evolution" role="tabpanel" aria-labelledby="environment-tab-evolution" data-settings-panel="evolution" hidden>
+                                <div class="environment-panel-heading"><h2>进化与反思</h2><p>管理智能体自维护流程的采集、分析与执行频率。</p></div>
+                                <div class="environment-toggle-list">
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>反馈收集</strong><span>开启后收集对话和工具调用的质量反馈，供后续优化使用；关闭后不再新增反馈数据。</span></span><input type="checkbox" class="bool-toggle" id="cfgFeedbackEnabled"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>Prompt 优化</strong><span>开启后定期生成 Prompt 优化方案，仍需人工审批才会应用；关闭后不再生成新方案。</span></span><input type="checkbox" class="bool-toggle" id="cfgPromptOptimizationEnabled"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>工具反思</strong><span>开启后分析工具调用失败并生成修复方案，仍需人工审批；关闭后不再生成新方案。</span></span><input type="checkbox" class="bool-toggle" id="cfgReflectionEnabled"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row has-sub-item"><div class="environment-setting-name">进化周期 <span class="help-tip" title="进化调度器执行任务的间隔；开启任一进化功能后生效，数值越小分析越频繁。">?</span></div><div class="toggle-sub-item show"><label>间隔（小时） <span class="help-tip" title="两次进化任务之间的小时数，范围 1~168。">?</span></label><input class="form-control" type="number" id="cfgEvolutionInterval" min="1" max="168" value="6"></div></div>
+                                </div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-harness" role="tabpanel" aria-labelledby="environment-tab-harness" data-settings-panel="harness" hidden>
+                                <div class="environment-panel-heading"><h2>Harness 框架</h2><p>统一任务分解、执行架构与自动选型策略。</p></div>
+                                <div class="environment-toggle-list">
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>启用 Harness</strong><span>开启后可统一任务分解与执行；关闭后，跟随系统的团队广播不再自动选型，仍按现有团队流程处理。</span></span><input type="checkbox" class="bool-toggle" id="cfgHarnessEnabled"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>自动选型路由</strong><span>开启后，跟随系统的团队广播会先判断协同模式；关闭后直接按现有团队流程处理。</span></span><input type="checkbox" class="bool-toggle" id="cfgHarnessAutoRouteEnabled"><span class="toggle-slider"></span></label></div>
+                                </div>
+                                <div class="environment-field-grid environment-field-grid-four">
+                                    <div class="form-group"><label>自动路由最低置信度 <span class="help-tip" title="选型器可信程度的最低门槛，范围 0~1；只有达到该值才会自动采用选出的协同模式，默认 0.6。">?</span></label><input type="number" class="form-control" id="cfgHarnessAutoRouteThreshold" step="0.05" min="0" max="1"></div>
+                                    <div class="form-group"><label>协同模式 <span class="help-tip" title="正常情况下按任务特征动态选型；指定后所有团队任务都强制使用该协同模式。">?</span></label><select class="form-control" id="cfgHarnessDefaultArchitecture"><option value="">动态选型（推荐）</option><option value="LOOP">LOOP 循环驱动</option><option value="GRAPH">GRAPH 图执行</option><option value="MICROKERNEL">MICROKERNEL 微内核</option><option value="MULTI_AGENT">MULTI_AGENT 多智能体</option></select></div>
+                                    <div class="form-group"><label>微内核 Worker 池 <span class="help-tip" title="微内核模式同时执行的工作线程数量，默认 4；数值越大并行能力越强，也会占用更多资源。">?</span></label><input type="number" class="form-control" id="cfgHarnessWorkerPoolSize" min="1" max="32"></div>
+                                    <div class="form-group"><label>微内核 token 预算 <span class="help-tip" title="微内核模式本轮执行允许使用的 Token 总量；0 表示不限制，数值越小成本更可控但任务可能提前结束。">?</span></label><input type="number" class="form-control" id="cfgHarnessBudgetTokens" min="0"></div>
+                                </div>
+                                <div class="environment-architecture-guide" aria-label="协同模式说明"><div><strong>动态选型</strong><span>按任务特征自动选择</span></div><div><strong>LOOP</strong><span>单 Agent 循环处理简单任务</span></div><div><strong>GRAPH</strong><span>按固定步骤执行确定流程</span></div><div><strong>MICROKERNEL</strong><span>Worker、审批和预算可控</span></div><div><strong>MULTI_AGENT</strong><span>多个专业 Agent 分工协作</span></div></div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-security" role="tabpanel" aria-labelledby="environment-tab-security" data-settings-panel="security" hidden>
+                                <div class="environment-panel-heading"><h2>安全配置</h2><p>控制智能体可访问的文件范围和可执行的命令范围。</p></div>
+                                <div class="environment-security-heading"><div><strong>允许访问工作空间外部目录</strong><p>开启后可直接访问工作空间外路径；关闭后，外部路径访问必须进入审批流程。</p></div><label class="toggle-label"><input type="checkbox" id="cfgAllowWorkspaceOutsideAccess"><span class="toggle-slider"></span></label></div>
+                                <div class="environment-security-heading"><div><strong>沙箱后端</strong><p id="processSandboxDiagnostic">自动选择会优先使用系统级进程沙箱；强制系统沙箱在不可用时不执行；仅应用级拦截由程序检查路径和危险命令。</p></div><select class="form-control security-inline-select" id="cfgSandboxBackend"><option value="AUTO">自动选择（推荐）</option><option value="SYSTEM">强制系统沙箱</option><option value="APPLICATION">仅应用级拦截</option></select></div>
+                                <div class="environment-security-heading"><div><strong>系统沙箱不可用时</strong><p>选择“阻止 exec”会拒绝命令执行；选择“应用级拦截后继续执行”则按应用规则检查后继续。</p></div><select class="form-control security-inline-select" id="cfgApplicationFallback"><option value="BLOCK_EXEC">阻止 exec（推荐）</option><option value="APPLICATION_INTERCEPT">应用级拦截后继续执行</option></select></div>
+                                <div class="environment-security-heading"><div><strong>网络访问策略</strong><p>SSRF 防护会允许正常联网，但拦截内网和云元数据等危险目标；禁止网络访问会完全阻止联网；允许网络访问不做策略拦截。</p></div><select class="form-control security-inline-select" id="cfgNetworkPolicy"><option value="SSRF_GUARDED">SSRF 防护</option><option value="DISABLED">禁止网络访问</option><option value="ALLOW">允许网络访问</option></select></div>
+                                <div class="environment-security-heading"><div><strong>完全访问需要审批</strong><p>开启后，工作空间外路径或更高权限操作需要用户审批；关闭后不额外要求这项审批。</p></div><label class="toggle-label"><input type="checkbox" id="cfgRequireApprovalForDangerFullAccess"><span class="toggle-slider"></span></label></div>
+                                <div class="environment-security-heading"><div><strong>高危命令需要审批</strong><p>开启后，命中下方黑名单规则的高危命令（如 sudo、shutdown、rm 等）会先弹出审批卡片，批准后才执行本次命令；格式化、内核模块、fork 炸弹等极端高危向量始终硬拦截，不受此开关影响。</p></div><label class="toggle-label"><input type="checkbox" id="cfgRequireApprovalForSensitiveOperations"><span class="toggle-slider"></span></label></div>
+                                <div class="environment-security-heading"><div><strong>应用级兜底拦截</strong><p>开启后，按下方规则拦截危险命令；关闭后不再使用命令黑名单，可能允许危险操作。</p></div><label class="toggle-label"><input type="checkbox" id="cfgCommandBlacklistEnabled" checked data-app-change-action="toggle-blacklist"><span class="toggle-slider"></span></label></div>
+                                <p class="form-hint" id="blacklistHint" style="display:none;">已关闭命令黑名单，AI 可执行任意命令，包括危险操作。</p>
+                                <label id="blacklistTextareaLabel" class="environment-textarea-label">规则列表（每行一个命令关键词）</label>
+                                <p class="form-hint">每行填写一个命令关键词；例如填写 <code>rm</code> 会拦截以 <code>rm</code> 开头的命令。清空后保存会恢复系统默认安全规则。</p>
+                                <div id="blacklistTextareaContainer"><textarea class="form-control" id="cfgCommandBlacklist" rows="10" placeholder="每行输入一个命令关键词，无需正则表达式：&#10;rm -rf&#10;rm -r&#10;del /f&#10;del /q&#10;rmdir /s&#10;shutdown&#10;sudo&#10;...&#10;&#10;规则：输入 &quot;rm&quot; 将禁止所有以 rm 开头的命令，但不会误匹配 xterm 或 format。&#10;系统保留的默认规则在清空输入框保存后会回退到安全兜底策略。"></textarea></div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-marketplace" role="tabpanel" aria-labelledby="environment-tab-marketplace" data-settings-panel="marketplace" hidden>
+                                <div class="environment-panel-heading"><h2>市场选择</h2><p>选择 SKILL 的来源。使用 ClawHub 时通过 clawhub.ai 获取插件，自定义市场时显示控制台中的 Skill 市场菜单。</p></div>
+                                <div class="environment-field-grid environment-field-grid-two">
+                                    <div class="form-group">
+                                        <label for="cfgMarketSelection">市场来源 <span class="help-tip" title="clawhub：从 ClawHub 获取 Skill 和插件；自定义市场：使用你填写的市场 URL。切换后会影响 Skill 市场的数据来源。">?</span></label>
+                                        <select class="form-control" id="cfgMarketSelection">
+                                            <option value="clawhub">clawhub</option>
+                                            <option value="custom">自定义市场</option>
                                         </select>
                                     </div>
-                                    <div class="form-group">
-                                        <label>微内核 Worker 池 <span class="help-tip" title="微内核架构会把任务拆成多个工作单元，并行分发给 Worker 执行。Worker 池大小 = 同时执行的工作线程数。调大 → 并行更快，但更耗 token/API 配额（同 provider+model 会被全局信号量串行化，实际并行度有限）；调小 → 更保守省资源。默认 4">?</span></label>
-                                        <input type="number" class="form-control" id="cfgHarnessWorkerPoolSize" min="1" max="32">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>微内核 token 预算 <span class="help-tip" title="微内核架构本轮执行的 token 总量上限（所有 Worker 累计）。达到上限后停止派发新任务，结果标记为「预算耗尽」。0 = 不限制。用于对成本严格管控的生产任务">?</span></label>
-                                        <input type="number" class="form-control" id="cfgHarnessBudgetTokens" min="0">
+                                    <div class="form-group" id="customMarketplaceUrlGroup">
+                                        <label for="cfgCustomMarketplaceUrl">自定义市场 URL <span class="help-tip" title="仅在市场来源选择“自定义市场”时生效；填写提供 Skill 注册表 JSON 的完整 URL。">?</span></label>
+                                        <input type="url" class="form-control" id="cfgCustomMarketplaceUrl" placeholder="https://example.com/skills/registry.json">
                                     </div>
                                 </div>
-                            </div>
-                        </div>
+                            </section>
 
-                        <!-- 安全配置 -->
-                        <div class="section">
-                            <h2 class="section-title">安全配置</h2>
-                            <div class="config-card">
-                                <div class="form-group" style="margin-bottom:16px;">
-                                    <div style="display:flex;align-items:center;justify-content:space-between;">
-                                        <div>
-                                            <strong>命令黑名单 <span class="help-tip" title="禁止 AI 执行匹配的危险命令">?</span></strong>
-                                        </div>
-                                        <label class="toggle-label">
-                                            <input type="checkbox" id="cfgCommandBlacklistEnabled" checked
-                                                   onchange="app.toggleBlacklistEnabled()">
-                                            <span class="toggle-slider"></span>
-                                        </label>
+                            <section class="environment-settings-panel" id="environment-panel-external-services" role="tabpanel" aria-labelledby="environment-tab-external-services" data-settings-panel="external-services" hidden>
+                                <div class="environment-panel-heading"><h2>外部服务配置</h2><p>配置在线更新和问题反馈所使用的外部服务地址。</p></div>
+                                <div class="environment-field-grid environment-field-grid-two">
+                                    <div class="form-group">
+                                        <label for="cfgUpdateUrl">更新检测地址（update.json） <span class="help-tip" title="填写 update.json 的完整 URL，程序从这里读取版本和更新包信息；留空表示不配置在线更新源。">?</span></label>
+                                        <input type="url" class="form-control" id="cfgUpdateUrl" placeholder="https://example.com/updates/update.json">
+                                        <span class="form-hint">指向服务端的 update.json 文件地址。</span>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="cfgFeedbackServerUrl">反馈服务器地址 <span class="help-tip" title="填写反馈服务的基础 URL，用于提交和读取问题反馈；留空则不连接反馈服务器。">?</span></label>
+                                        <input type="url" class="form-control" id="cfgFeedbackServerUrl" placeholder="http://127.0.0.1:10087">
+                                        <span class="form-hint">用于提交和读取问题反馈。</span>
                                     </div>
                                 </div>
-                                <p class="form-hint" id="blacklistHint" style="margin-bottom:8px;color:#f59e0b;display:none;">
-                                    ⚠️ 已关闭命令黑名单——AI 可执行任意命令（包括 rm -rf、shutdown 等危险操作）
-                                </p>
-                                <label id="blacklistTextareaLabel">规则列表（每行一个命令关键词）</label>
-                                <div id="blacklistTextareaContainer">
-                                    <textarea class="form-control" id="cfgCommandBlacklist" rows="10"
-                                        placeholder="每行输入一个命令关键词，无需正则表达式：&#10;rm -rf&#10;rm -r&#10;del /f&#10;del /q&#10;rmdir /s&#10;shutdown&#10;sudo&#10;...&#10;&#10;规则：输入 &quot;rm&quot; 将禁止所有以 rm 开头的命令（rm -rf、rm file.txt 等），但不会误匹配 xterm 或 format。&#10;系统保留的默认规则在清空输入框保存后会回退到安全兜底策略。"></textarea>
+                                <div class="environment-toggle-list">
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>强制使用 HTTPS 更新源</strong><span>开启后，更新源和更新包必须使用加密的 HTTPS；关闭后允许 HTTP 更新地址。</span></span><input type="checkbox" id="cfgRequireHttpsUpdates" checked><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>启动时自动检查更新</strong><span>开启后程序启动时自动请求更新检测地址；关闭后只在手动检查时请求。</span></span><input type="checkbox" class="bool-toggle" id="cfgAutoCheckEnabled"><span class="toggle-slider"></span></label></div>
                                 </div>
-                            </div>
-                        </div>
-
-                        <div class="form-actions" style="margin-top:16px;">
-                            <button class="btn btn-primary" id="saveAgentConfigBtn">保存配置</button>
+                            </section>
                         </div>
                     </div>
+                    <div class="environment-form-actions"><button class="btn btn-primary" id="saveAgentConfigBtn" title="仅保存当前菜单中的配置">保存基本参数</button></div>
                 </div>

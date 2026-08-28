@@ -91,13 +91,13 @@ public class AgentHandler {
                 String agentId = extractId(path.replace("/message", ""), WebUtils.API_AGENTS);
                 handleMessage(exchange, agentId, corsOrigin);
 
-            // POST /api/agents/{id}/online
-            } else if (path.endsWith("/online") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+            // PUT /api/agents/{id}/online
+            } else if (path.endsWith("/online") && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 String agentId = extractId(path.replace("/online", ""), WebUtils.API_AGENTS);
                 handleSetOnline(exchange, agentId, corsOrigin);
 
-            // POST /api/agents/{id}/offline
-            } else if (path.endsWith("/offline") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+            // PUT /api/agents/{id}/offline
+            } else if (path.endsWith("/offline") && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 String agentId = extractId(path.replace("/offline", ""), WebUtils.API_AGENTS);
                 handleSetOffline(exchange, agentId, corsOrigin);
 
@@ -124,9 +124,14 @@ public class AgentHandler {
             } else {
                 WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), corsOrigin);
             }
+        } catch (IllegalArgumentException e) {
+            // 非法标识符（含路径遍历序列）：明确返回 400，而不是 500 内部错误
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage() != null ? e.getMessage() : "非法标识符"), corsOrigin);
+        } catch (WebUtils.RequestBodyTooLargeException e) {
+            WebUtils.sendPayloadTooLarge(exchange, corsOrigin);
         } catch (Exception e) {
             logger.error("Agent API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -155,7 +160,8 @@ public class AgentHandler {
     }
 
     private void handleCreate(HttpExchange exchange, String corsOrigin) throws IOException {
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        // 限定读取请求体（P1-03），避免超大 Body 导致内存放大
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String name = body.path("name").asText();
         String systemPrompt = body.path("systemPrompt").asText();
 
@@ -207,7 +213,7 @@ public class AgentHandler {
             return;
         }
 
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         if (body.has("name")) {
             String newName = body.path("name").asText();
             if (newName == null || newName.isBlank()) {
@@ -247,7 +253,11 @@ public class AgentHandler {
             WebUtils.sendJson(exchange, 404, WebUtils.errorJson("智能体不存在"), corsOrigin);
             return;
         }
-        agentRegistry.delete(agentId);
+        if (multiAgentService != null) {
+            multiAgentService.deleteAgent(agentId);
+        } else {
+            agentRegistry.delete(agentId);
+        }
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("智能体已删除"), corsOrigin);
     }
 
@@ -257,7 +267,7 @@ public class AgentHandler {
             return;
         }
 
-        JsonNode body = WebUtils.MAPPER.readTree(exchange.getRequestBody());
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String message = body.path("message").asText();
         if (message == null || message.isBlank()) {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("消息内容不能为空"), corsOrigin);
@@ -410,9 +420,23 @@ public class AgentHandler {
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
     }
 
+    /**
+     * 从路径中提取标识符，并强制安全字符集校验（防路径遍历）。
+     *
+     * @param path   HTTP 路径
+     * @param prefix 路由前缀（如 /api/agents）
+     * @return 校验通过的标识符
+     * @throws IllegalArgumentException 标识符含路径分隔符、点、冒号等非法字符时抛出（上层转为 400）
+     */
     private String extractId(String path, String prefix) {
-        String id = path.substring(prefix.length() + 1);
-        return URLDecoder.decode(id, StandardCharsets.UTF_8);
+        if (path == null || prefix == null || path.length() <= prefix.length() + 1) {
+            throw new IllegalArgumentException("无效的请求路径");
+        }
+        String id = URLDecoder.decode(path.substring(prefix.length() + 1), StandardCharsets.UTF_8);
+        if (!WebUtils.isValidIdentifier(id)) {
+            throw new IllegalArgumentException("非法标识符: " + id);
+        }
+        return id;
     }
 
     /**

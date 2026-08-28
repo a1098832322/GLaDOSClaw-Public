@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
+import com.zl.ai.gladosclaw.channels.ChannelManager;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.session.Session;
 import com.zl.ai.gladosclaw.session.SessionManager;
@@ -35,21 +36,30 @@ public class SessionsHandler {
     private final SecurityMiddleware security;
     private final String collaborationDir;
     private final com.zl.ai.gladosclaw.agent.AgentRuntime agentRuntime;
+    private final ChannelManager channelManager;
 
     public SessionsHandler(Config config, SessionManager sessionManager,
                            SecurityMiddleware security, String workspacePath) {
-        this(config, sessionManager, security, workspacePath, null);
+        this(config, sessionManager, security, workspacePath, null, null);
     }
 
     public SessionsHandler(Config config, SessionManager sessionManager,
                            SecurityMiddleware security, String workspacePath,
                            com.zl.ai.gladosclaw.agent.AgentRuntime agentRuntime) {
+        this(config, sessionManager, security, workspacePath, agentRuntime, null);
+    }
+
+    public SessionsHandler(Config config, SessionManager sessionManager,
+                           SecurityMiddleware security, String workspacePath,
+                           com.zl.ai.gladosclaw.agent.AgentRuntime agentRuntime,
+                           ChannelManager channelManager) {
         this.config = config;
         this.sessionManager = sessionManager;
         this.security = security;
         this.collaborationDir = workspacePath != null
                 ? Paths.get(workspacePath, "collaboration").toString() : null;
         this.agentRuntime = agentRuntime;
+        this.channelManager = channelManager;
     }
 
     /**
@@ -63,7 +73,32 @@ public class SessionsHandler {
         String corsOrigin = config.getGateway().getCorsOrigin();
 
         try {
-            if (WebUtils.API_SESSIONS.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
+            if ((WebUtils.API_SESSIONS + "/reset-channel").equals(path)
+                    && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String body = WebUtils.readRequestBodyLimited(exchange);
+                JsonNode json = WebUtils.MAPPER.readTree(body);
+                String channel = json.path("channel").asText("").trim();
+                if (channel.isBlank() || "web".equalsIgnoreCase(channel)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("有效的 BOT channel 是必需的"), corsOrigin);
+                    return;
+                }
+
+                int deleted = 0;
+                // 通道级重置是 BOT 专用操作：清理该 channel 的所有外部会话，
+                // 但不触碰普通 web 会话或其他内部任务会话。
+                for (String key : sessionManager.getSessionKeys()) {
+                    if (belongsToBotChannel(key, channel)) {
+                        sessionManager.deleteSession(key);
+                        deleted++;
+                    }
+                }
+                ObjectNode result = WebUtils.MAPPER.createObjectNode();
+                result.put("message", "BOT 通道已开始新会话");
+                result.put("channel", channel);
+                result.put("deletedSessions", deleted);
+                WebUtils.sendJson(exchange, 200, result, corsOrigin);
+
+            } else if (WebUtils.API_SESSIONS.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 ArrayNode sessions = WebUtils.MAPPER.createArrayNode();
                 // 收集会话信息并按更新时间倒序排列
                 var list = new java.util.ArrayList<Session>();
@@ -83,6 +118,10 @@ public class SessionsHandler {
                     var history = s.getMessages();
                     ObjectNode session = WebUtils.MAPPER.createObjectNode();
                     session.put("key", s.getKey());
+                    String sessionChannel = sessionChannel(s.getKey());
+                    session.put("channel", sessionChannel);
+                    session.put("chatId", sessionChatId(s.getKey(), sessionChannel));
+                    session.put("protected", isProtectedBotSession(s.getKey()));
                     session.put("messageCount", history.size());
                     if (s.getUpdated() != null) {
                         session.put("updated", s.getUpdated().toEpochMilli());
@@ -170,13 +209,24 @@ public class SessionsHandler {
                             }
                         }
                     }
-                    // 附带 Token 消耗信息
+                    // 附带 Token 消耗信息。
+                    // 历史消息的 tokenUsage 对应"单次 LLM 调用"的 usage：
+                    // requestPromptTokens 与 promptTokens 相等（当前 Provider 实际 usage 场景），
+                    // 此处同时输出以保持与 TOKEN_USAGE SSE 事件同构；contextSource 缺失（旧会话）时降级为 unknown。
                     if (msg.getTokenUsage() != null) {
                         ObjectNode tu = m.putObject("tokenUsage");
-                        tu.put("promptTokens", msg.getTokenUsage().getPromptTokens());
+                        int promptTokens = msg.getTokenUsage().getPromptTokens();
+                        tu.put("promptTokens", promptTokens);
                         tu.put("completionTokens", msg.getTokenUsage().getCompletionTokens());
                         tu.put("totalTokens", msg.getTokenUsage().getTotalTokens());
+                        tu.put("requestPromptTokens", promptTokens);
                         tu.put("modelContextWindow", msg.getTokenUsage().getModelContextWindow());
+                        String contextSource = msg.getTokenUsage().getContextSource();
+                        tu.put("contextSource", contextSource != null && !contextSource.isBlank()
+                                ? contextSource : com.zl.ai.gladosclaw.providers.Message.TokenUsage.SOURCE_UNKNOWN);
+                        String contextWindowSource = msg.getTokenUsage().getContextWindowSource();
+                        tu.put("contextWindowSource", contextWindowSource != null && !contextWindowSource.isBlank()
+                                ? contextWindowSource : "fallback");
                     }
                     // 附带模型思考过程内容
                     if (msg.getThinkingContent() != null && !msg.getThinkingContent().isEmpty()) {
@@ -187,27 +237,75 @@ public class SessionsHandler {
                 }
                 WebUtils.sendJson(exchange, 200, messages, corsOrigin);
 
-            } else if (path.startsWith(WebUtils.API_SESSIONS + WebUtils.PATH_SEPARATOR)
-                    && (WebUtils.HTTP_METHOD_DELETE.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
-                String key = URLDecoder.decode(
-                        path.substring(WebUtils.API_SESSIONS.length() + 1), StandardCharsets.UTF_8);
-                sessionManager.deleteSession(key);
-                WebUtils.sendJson(exchange, 200, WebUtils.successJson("会话已删除"), corsOrigin);
-
             } else if (path.endsWith("/summarize") && WebUtils.HTTP_METHOD_POST.equals(method)) {
-                // POST /api/sessions/{key}/summarize — 压缩对话历史
+                // POST /api/sessions/{key}/summarize — 压缩对话历史。
+                // 必须放在通用删除分支之前：否则 /summarize 会被下面的 DELETE 删除分支
+                // 抢先匹配，导致用户点击"压缩会话"反而把会话删掉（P0 数据丢失风险）。
                 String rawKey = path.replace(WebUtils.API_SESSIONS + "/", "")
                         .replace("/summarize", "");
                 String key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8);
                 handleSummarize(exchange, corsOrigin, key);
+
+            } else if (path.startsWith(WebUtils.API_SESSIONS + WebUtils.PATH_SEPARATOR)
+                    && !path.endsWith("/summarize")   // 双保险：删除分支显式排除 summarize
+                    && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
+                String key = URLDecoder.decode(
+                        path.substring(WebUtils.API_SESSIONS.length() + 1), StandardCharsets.UTF_8);
+                if (isProtectedBotSession(key)) {
+                    WebUtils.sendJson(exchange, 403, WebUtils.errorJson("BOT 通道会话不能删除"), corsOrigin);
+                    return;
+                }
+                sessionManager.deleteSession(key);
+                WebUtils.sendJson(exchange, 200, WebUtils.successJson("会话已删除"), corsOrigin);
 
             } else {
                 WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), corsOrigin);
             }
         } catch (Exception e) {
             logger.error("Sessions API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
+    }
+
+    private String sessionChannel(String key) {
+        if (key == null || key.isBlank()) return "";
+        int separator = key.indexOf(':');
+        return separator > 0 ? key.substring(0, separator) : key;
+    }
+
+    private String sessionChatId(String key, String channel) {
+        if (key == null || channel == null || channel.isBlank()) return "";
+        String prefix = channel + ":";
+        String chatId = key.startsWith(prefix) ? key.substring(prefix.length()) : "";
+        // QQ Bot route keys are qualified as qqbot:<account>:<kind>:<target>,
+        // while channel.send expects the final target (openid/group id).
+        if ("qqbot".equals(channel)) {
+            String[] parts = chatId.split(":");
+            if (parts.length >= 3 && !parts[parts.length - 1].isBlank()) {
+                return parts[parts.length - 1];
+            }
+        }
+        return chatId;
+    }
+
+    /** External channel sessions remain visible and immutable from the console. */
+    boolean isProtectedBotSession(String key) {
+        if (key == null || key.isBlank() || key.startsWith("web:")) return false;
+        if (key.startsWith("cron-") || key.startsWith("heartbeat:") || key.startsWith("cli:")) return false;
+        if (key.startsWith("bot:")) return true;
+        if (channelManager == null) return false;
+
+        // Internal Agent/session keys also use the channel:chatId shape.  The
+        // channel registry is the authority here; the presence of ':' alone
+        // must not turn agent:..., collab:..., or subagent:... into BOT channels.
+        String channel = sessionChannel(key);
+        return !channel.isBlank() && channelManager.getStatus().containsKey(channel);
+    }
+
+    private boolean belongsToBotChannel(String key, String channel) {
+        if (key == null || channel == null || key.startsWith("web:")) return false;
+        if (("bot:" + channel).equals(key)) return true;
+        return isProtectedBotSession(key) && channel.equals(sessionChannel(key));
     }
 
     /**
@@ -230,7 +328,7 @@ public class SessionsHandler {
             WebUtils.sendJson(exchange, 200, WebUtils.successJson("已触发压缩，完成后将在历史中显示摘要"), corsOrigin);
         } catch (Exception e) {
             logger.error("Failed to trigger summarize", Map.of("key", key, "error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson("压缩失败: " + e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 

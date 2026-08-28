@@ -11,7 +11,14 @@ import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.util.StringUtils;
 
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.zl.ai.gladosclaw.agent.AgentConstants.*;
 
@@ -66,12 +73,18 @@ public class SessionSummarizer {
     private static final String OPTION_TEMPERATURE = "temperature";    // 温度参数配置项
     
     private static final int MAX_MESSAGE_TOKEN_DIVISOR = 2;  // 单条消息最大 Token 数为上下文窗口的 1/2
+    private static final int SUMMARY_WORKER_COUNT = 2;
+    private static final int SUMMARY_QUEUE_CAPACITY = 64;
+    private static final AtomicInteger SUMMARY_THREAD_SEQUENCE = new AtomicInteger();
     
     private final SessionManager sessions;      // 会话管理器
     private final LLMProvider provider;         // LLM 提供商
     private final String model;                 // 使用的模型
     private final int contextWindow;            // 上下文窗口大小
+    private volatile int messageThreshold;
+    private volatile int tokenPercentage;
     private final Set<String> summarizing;      // 正在摘要的会话集合（防重复）
+    private final ExecutorService summaryExecutor;
     private final MemoryStore memoryStore;      // 记忆存储，用于写入结构化记忆
     private final MemoryEvolver memoryEvolver;  // 记忆进化引擎，用于从摘要中提炼记忆
     
@@ -88,13 +101,32 @@ public class SessionSummarizer {
     public SessionSummarizer(SessionManager sessions, LLMProvider provider, 
                             String model, int contextWindow, MemoryStore memoryStore,
                             MemoryEvolver memoryEvolver) {
+        this(sessions, provider, model, contextWindow, memoryStore, memoryEvolver,
+                SUMMARIZE_MESSAGE_THRESHOLD, SUMMARIZE_TOKEN_PERCENTAGE);
+    }
+
+    public SessionSummarizer(SessionManager sessions, LLMProvider provider,
+                             String model, int contextWindow, MemoryStore memoryStore,
+                             MemoryEvolver memoryEvolver, int messageThreshold,
+                             int tokenPercentage) {
         this.sessions = sessions;
         this.provider = provider;
         this.model = model;
         this.contextWindow = contextWindow;
+        configureThresholds(messageThreshold, tokenPercentage);
         this.memoryStore = memoryStore;
         this.memoryEvolver = memoryEvolver;
         this.summarizing = ConcurrentHashMap.newKeySet();
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable,
+                    "session-summarizer-" + SUMMARY_THREAD_SEQUENCE.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        this.summaryExecutor = new ThreadPoolExecutor(
+                SUMMARY_WORKER_COUNT, SUMMARY_WORKER_COUNT, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(SUMMARY_QUEUE_CAPACITY), threadFactory,
+                new ThreadPoolExecutor.AbortPolicy());
     }
     
     /**
@@ -114,19 +146,18 @@ public class SessionSummarizer {
         startAsyncSummarize(sessionKey);
     }
 
-    /**
-     * 判断是否需要压缩。定时任务/心跳使用更激进的阈值，普通用户对话保持宽松。
-     */
+    /** 判断是否需要自动压缩。 */
     private boolean shouldSummarize(List<Message> history, String sessionKey) {
-        boolean isAuto = (sessionKey != null) &&
-                (sessionKey.startsWith("cron-") || sessionKey.startsWith("heartbeat:"));
-        int msgThreshold = isAuto ? 50 : SUMMARIZE_MESSAGE_THRESHOLD;
-        int tokenPct = isAuto ? 60 : SUMMARIZE_TOKEN_PERCENTAGE;
-
         int tokenEstimate = estimateTokens(history);
-        int threshold = contextWindow * tokenPct / 100;
+        int threshold = contextWindow * tokenPercentage / 100;
 
-        return history.size() > msgThreshold || tokenEstimate > threshold;
+        return history.size() > messageThreshold || tokenEstimate > threshold;
+    }
+
+    /** Updates automatic summary thresholds without affecting manual compression. */
+    public void configureThresholds(int messageThreshold, int tokenPercentage) {
+        this.messageThreshold = Math.max(1, messageThreshold);
+        this.tokenPercentage = Math.min(100, Math.max(1, tokenPercentage));
     }
     
     /**
@@ -145,7 +176,8 @@ public class SessionSummarizer {
             return;  // 已经在摘要中，跳过
         }
         
-        Thread thread = new Thread(() -> {
+        try {
+            summaryExecutor.execute(() -> {
             try {
                 summarize(sessionKey);
             } catch (Exception e) {
@@ -156,10 +188,39 @@ public class SessionSummarizer {
             } finally {
                 summarizing.remove(sessionKey);
             }
-        });
-        thread.setDaemon(true);
-        thread.setName("summarizer-" + sessionKey);
-        thread.start();
+            });
+        } catch (RejectedExecutionException e) {
+            summarizing.remove(sessionKey);
+            logger.warn("Async summarize queue is full", Map.of("session_key", sessionKey));
+        }
+    }
+
+    /**
+     * Stops accepting new work and invokes {@code onTerminated} after queued summaries finish.
+     * A provider hot reload must not interrupt a summary that has already started.
+     */
+    public void shutdownGracefully(Runnable onTerminated) {
+        summaryExecutor.shutdown();
+        Thread waiter = new Thread(() -> {
+            try {
+                while (!summaryExecutor.awaitTermination(1, TimeUnit.DAYS)) {
+                    // Keep waiting; this executor is bounded and provider calls have timeouts.
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                summarizing.clear();
+                if (onTerminated != null) onTerminated.run();
+            }
+        }, "session-summarizer-retirement");
+        waiter.setDaemon(true);
+        waiter.start();
+    }
+
+    /** Stops pending summary work during process shutdown. */
+    public void shutdown() {
+        summaryExecutor.shutdownNow();
+        summarizing.clear();
     }
     
     /**
@@ -169,6 +230,7 @@ public class SessionSummarizer {
      */
     private void summarize(String sessionKey) {
         List<Message> history = sessions.getHistory(sessionKey);
+        long historyRevision = sessions.getRevision(sessionKey);
 
         // 手动压缩最低 4 条消息即可触发（比自动压缩阈值宽松很多）
         if (history.size() < 4) {
@@ -182,7 +244,7 @@ public class SessionSummarizer {
             if (validMessages.isEmpty()) return;
             String summary = generateSummary(validMessages, null);
             if (summary != null && !summary.isBlank()) {
-                saveSummary(sessionKey, summary, history.size(), validMessages.size());
+                saveSummary(sessionKey, summary, history.size(), validMessages.size(), historyRevision);
             }
             return;
         }
@@ -198,7 +260,7 @@ public class SessionSummarizer {
         String finalSummary = generateSummary(validMessages, existingSummary);
         
         if (StringUtils.isNotBlank(finalSummary)) {
-            saveSummary(sessionKey, finalSummary, toSummarize.size(), validMessages.size());
+            saveSummary(sessionKey, finalSummary, toSummarize.size(), validMessages.size(), historyRevision);
         }
     }
     
@@ -391,13 +453,15 @@ public class SessionSummarizer {
      * @param originalSize 原始消息数
      * @param validSize 有效消息数
      */
-    private void saveSummary(String sessionKey, String summary, 
-                            int originalSize, int validSize) {
+    private void saveSummary(String sessionKey, String summary,
+                            int originalSize, int validSize, long expectedRevision) {
         try {
-            sessions.setSummary(sessionKey, summary);
-            sessions.truncateHistory(sessionKey, RECENT_MESSAGES_TO_KEEP);
-            Session session = sessions.getOrCreate(sessionKey);
-            sessions.save(session);
+            if (!sessions.applySummaryIfUnchanged(sessionKey, expectedRevision,
+                    summary, RECENT_MESSAGES_TO_KEEP)) {
+                logger.info("Summary discarded because session changed during generation",
+                        Map.of("session_key", sessionKey, "revision", expectedRevision));
+                return;
+            }
         } catch (Exception e) {
             logger.error("Failed to persist summary", Map.of(
                     "session_key", sessionKey,
@@ -412,7 +476,8 @@ public class SessionSummarizer {
                 if (sessionKey != null && sessionKey.contains(":")) {
                     channel = sessionKey.substring(0, sessionKey.indexOf(":"));
                 }
-                memoryStore.addEntry(summary, 0.4, List.of("session", channel), "session_summary");
+                memoryStore.addEntry(summary, 0.4,
+                        List.of("session", channel, "session_key:" + sessionKey), "session_summary");
             } catch (Exception e) {
                 logger.warn("Failed to write session summary to memory", Map.of(
                         "session_key", sessionKey,

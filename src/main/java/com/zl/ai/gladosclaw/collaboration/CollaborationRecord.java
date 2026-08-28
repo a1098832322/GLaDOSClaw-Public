@@ -66,7 +66,9 @@ public class CollaborationRecord {
      */
     public enum Status {
         SUCCESS,
+        PARTIAL_SUCCESS,
         FAILURE,
+        CANCELLED,
         TIMEOUT
     }
 
@@ -109,8 +111,32 @@ public class CollaborationRecord {
         
         // 计算统计指标
         record.calculateMetrics(context);
+        record.addRoleModelBindings(config);
         
         return record;
+    }
+
+    private void addRoleModelBindings(CollaborationConfig config) {
+        Map<String, String> bindings = new LinkedHashMap<>();
+        if (config.getRoles() != null) {
+            for (AgentRole role : config.getRoles()) {
+                addRoleModelBinding(bindings, role);
+            }
+        }
+        if (config.getTasks() != null) {
+            for (TeamTask task : config.getTasks()) {
+                addRoleModelBinding(bindings, task != null ? task.getAssignee() : null);
+            }
+        }
+        if (!bindings.isEmpty()) {
+            metrics.put("roleModelBindings", bindings);
+        }
+    }
+
+    private static void addRoleModelBinding(Map<String, String> bindings, AgentRole role) {
+        if (role != null && role.getRoleName() != null && role.getModelOverrideSource() != null) {
+            bindings.put(role.getRoleName(), role.getModelOverrideSource());
+        }
     }
 
     /**

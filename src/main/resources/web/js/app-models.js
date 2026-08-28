@@ -50,8 +50,8 @@ GLaDOSConsole.prototype.loadProviders = async function () {
                         </div>
                     </div>
                     <div class="provider-card-footer">
-                        <button class="btn btn-text" onclick="app.editProvider('${this.escapeJsString(p.name)}')">✏️ 设置</button>
-                        <button class="btn btn-text btn-danger-text" onclick="app.deleteProvider('${this.escapeJsString(p.name)}')"
+                        <button class="btn btn-text" ${this.actionAttributes('editProvider', [p.name])}>✏️ 设置</button>
+                        <button class="btn btn-text btn-danger" ${this.actionAttributes('deleteProvider', [p.name])}
                             ${isLastProvider ? 'disabled title="至少需要保留一个提供商"' : ''}
                             style="${isLastProvider ? 'opacity:0.4;cursor:not-allowed;' : ''}">🗑️ 删除</button>
                     </div>
@@ -62,7 +62,7 @@ GLaDOSConsole.prototype.loadProviders = async function () {
             // 更新 Provider 下拉框
             this.updateProviderSelect(providers);
         } catch (error) {
-            console.error('Failed to load providers:', error);
+            GLaDOSLogger.error('Failed to load providers:', error);
         }
 };
 
@@ -110,7 +110,7 @@ GLaDOSConsole.prototype.loadModelManagement = async function () {
             this.bindModelPagination();
             this.bindModelFilterEvents();
         } catch (error) {
-            console.error('Failed to load model management:', error);
+            GLaDOSLogger.error('Failed to load model management:', error);
         }
 };
 
@@ -162,7 +162,7 @@ GLaDOSConsole.prototype.renderModelManagementTable = function () {
         const pageModels = filteredModels.slice(startIndex, endIndex);
         
         if (pageModels.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" class="empty-state">暂无模型配置</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="11" class="empty-state">暂无模型配置</td></tr>';
         } else {
             // 获取当前激活的模型
             const currentModel = this.currentActiveModel || '';
@@ -190,14 +190,16 @@ GLaDOSConsole.prototype.renderModelManagementTable = function () {
                         <td>${this.escapeHtml(this.capitalize(providerName))}</td>
                         <td><code>${this.escapeHtml(model.model)}</code></td>
                         <td style="text-align: right;">${model.maxContextSize ? this.formatNumber(model.maxContextSize) : '-'}</td>
+                        <td style="text-align: right;">${model.maxConcurrency > 0 ? this.formatNumber(model.maxConcurrency) : '-'}</td>
+                        <td style="text-align: right;">${model.rpmLimit > 0 ? this.formatNumber(model.rpmLimit) : '-'}</td>
                         <td class="model-description-cell" title="${this.escapeHtml(description)}">${this.escapeHtml(description)}</td>
                         <td style="text-align: center;">${statusBadge}</td>
                         <td style="text-align: center;">${thinkingBadge}</td>
                         <td style="text-align: center;">${visionBadge}</td>
                         <td>
                             <div class="model-actions">
-                                <button class="btn btn-sm btn-edit" onclick="app.editModel('${this.escapeJsString(model.name)}')">编辑</button>
-                                <button class="btn btn-sm btn-delete" onclick="app.deleteModel('${this.escapeJsString(model.name)}')">删除</button>
+                                <button class="btn btn-sm btn-edit" ${this.actionAttributes('editModel', [model.name])}>编辑</button>
+                                <button class="btn btn-sm btn-delete" ${this.actionAttributes('deleteModel', [model.name])}>删除</button>
                             </div>
                         </td>
                     </tr>
@@ -343,6 +345,14 @@ GLaDOSConsole.prototype.showAddModelModal = function () {
                 <input type="number" class="form-control" id="modalMaxContextSize" placeholder="例如: 128000">
             </div>
             <div class="form-group">
+                <label>最大并发数</label>
+                <input type="number" class="form-control" id="modalMaxConcurrency" min="0" step="1" value="0" placeholder="0 表示不限制">
+            </div>
+            <div class="form-group">
+                <label>RPM（每分钟请求数）</label>
+                <input type="number" class="form-control" id="modalRpmLimit" min="0" step="1" value="0" placeholder="0 表示不限制">
+            </div>
+            <div class="form-group">
                 <label>描述（可选）</label>
                 <input class="form-control" id="modalModelDescription" placeholder="模型描述">
             </div>
@@ -363,6 +373,8 @@ GLaDOSConsole.prototype.showAddModelModal = function () {
             const provider = document.getElementById('modalModelProvider').value;
             const model = document.getElementById('modalActualModel').value.trim();
             const maxContextSize = document.getElementById('modalMaxContextSize').value;
+            const maxConcurrency = Math.max(0, parseInt(document.getElementById('modalMaxConcurrency').value, 10) || 0);
+            const rpmLimit = Math.max(0, parseInt(document.getElementById('modalRpmLimit').value, 10) || 0);
             const description = document.getElementById('modalModelDescription').value.trim();
             const supportsThinking = document.getElementById('modalSupportsThinking').checked;
             const supportsVision = document.getElementById('modalSupportsVision').checked;
@@ -384,7 +396,9 @@ GLaDOSConsole.prototype.showAddModelModal = function () {
                 model,
                 description: description || '',
                 supportsThinking,
-                supportsVision
+                supportsVision,
+                maxConcurrency,
+                rpmLimit
             };
 
             if (maxContextSize) {
@@ -467,6 +481,14 @@ GLaDOSConsole.prototype.editModel = function (modelName) {
                 <input type="number" class="form-control" id="modalEditMaxContextSize" value="${model.maxContextSize || ''}">
             </div>
             <div class="form-group">
+                <label>最大并发数</label>
+                <input type="number" class="form-control" id="modalEditMaxConcurrency" min="0" step="1" value="${model.maxConcurrency || 0}" placeholder="0 表示不限制">
+            </div>
+            <div class="form-group">
+                <label>RPM（每分钟请求数）</label>
+                <input type="number" class="form-control" id="modalEditRpmLimit" min="0" step="1" value="${model.rpmLimit || 0}" placeholder="0 表示不限制">
+            </div>
+            <div class="form-group">
                 <label>描述</label>
                 <input class="form-control" id="modalEditDescription" value="${this.escapeHtml(model.description || '')}">
             </div>
@@ -486,6 +508,8 @@ GLaDOSConsole.prototype.editModel = function (modelName) {
             const provider = document.getElementById('modalEditProvider').value;
             const actualModel = document.getElementById('modalEditActualModel').value.trim();
             const maxContextSize = document.getElementById('modalEditMaxContextSize').value;
+            const maxConcurrency = Math.max(0, parseInt(document.getElementById('modalEditMaxConcurrency').value, 10) || 0);
+            const rpmLimit = Math.max(0, parseInt(document.getElementById('modalEditRpmLimit').value, 10) || 0);
             const description = document.getElementById('modalEditDescription').value.trim();
             const supportsThinking = document.getElementById('modalEditSupportsThinking').checked;
             const supportsVision = document.getElementById('modalEditSupportsVision').checked;
@@ -500,7 +524,9 @@ GLaDOSConsole.prototype.editModel = function (modelName) {
                 model: actualModel,
                 description: description || '',
                 supportsThinking,
-                supportsVision
+                supportsVision,
+                maxConcurrency,
+                rpmLimit
             };
 
             if (maxContextSize) {
@@ -509,7 +535,7 @@ GLaDOSConsole.prototype.editModel = function (modelName) {
 
             try {
                 const response = await this.authFetch(`/api/models/${encodeURIComponent(modelName)}`, {
-                    method: 'POST',
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
@@ -539,7 +565,7 @@ GLaDOSConsole.prototype.editModel = function (modelName) {
      * 删除模型
      */
 GLaDOSConsole.prototype.deleteModel = async function (modelName) {
-        if (!confirm(`确定要删除模型 "${modelName}" 吗？此操作不可恢复。`)) {
+        if (!await this.customConfirm(`确定要删除模型 "${modelName}" 吗？此操作不可恢复。`, '删除模型', '删除', '取消')) {
             return;
         }
         
@@ -639,7 +665,7 @@ GLaDOSConsole.prototype.editProvider = function (providerName) {
         this.showModal(`编辑 ${this.capitalize(providerName)}`, `
             <div class="form-group">
                 <label>显示名称</label>
-                <input class="form-control" id="modalDisplayName" type="text" placeholder="输入中文显示名（可选），如"阿里云 DashScope"" value="${this.escapeHtml(currentDisplayName)}">
+                <input class="form-control" id="modalDisplayName" type="text" placeholder="输入中文显示名（可选），如“我的模型服务”" value="${this.escapeHtml(currentDisplayName)}">
                 <small style="color: #888; display: block; margin-top: 4px;">仅用于前端展示，不影响内部标识</small>
             </div>
             <div class="form-group">
@@ -668,8 +694,8 @@ GLaDOSConsole.prototype.editProvider = function (providerName) {
             // displayName 总是发送
             data.displayName = displayName;
             
-            const response = await this.authFetch(`/api/providers/${providerName}`, {
-                method: 'POST',
+            const response = await this.authFetch(`/api/providers/${encodeURIComponent(providerName)}`, {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
@@ -725,7 +751,7 @@ GLaDOSConsole.prototype.showAddProviderModal = function () {
             </div>
             <div class="form-group">
                 <label>显示名称</label>
-                <input class="form-control" id="modalProviderDisplayName" type="text" placeholder="输入中文显示名（可选），如"阿里云 DashScope"">
+                <input class="form-control" id="modalProviderDisplayName" type="text" placeholder="输入中文显示名（可选），如“我的模型服务”">
                 <small style="color: #888; display: block; margin-top: 4px;">仅用于前端展示，可包含中文。留空则默认显示提供商名称</small>
             </div>
             <div class="form-group">
@@ -867,7 +893,7 @@ GLaDOSConsole.prototype.deleteProvider = function (providerName) {
             } else {
                 this.showToast('删除失败: ' + (result.error || '未知错误'), 'error');
             }
-        });
+        }, '删除', '取消');
     };
 
 GLaDOSConsole.prototype.loadCurrentModel = async function () {
@@ -892,9 +918,9 @@ GLaDOSConsole.prototype.loadCurrentModel = async function () {
             
             // 更新激活状态徽章
             if (provider && model) {
-                document.getElementById('activeModelBadge').textContent = `当前：${provider} / ${model}`;
+                document.getElementById('activeModelBadge').textContent = '当前：' + provider + ' / ' + model;
             } else if (model) {
-                document.getElementById('activeModelBadge').textContent = `当前：${model}`;
+                document.getElementById('activeModelBadge').textContent = '当前：' + model;
             } else {
                 document.getElementById('activeModelBadge').textContent = '当前：无';
             }
@@ -902,7 +928,7 @@ GLaDOSConsole.prototype.loadCurrentModel = async function () {
             // 标记当前选中的 Provider 卡片
             this.highlightSelectedProvider(provider);
         } catch (error) {
-            console.error('Failed to load model:', error);
+            GLaDOSLogger.error('Failed to load model:', error);
         }
 
         // 绑定事件
@@ -966,7 +992,7 @@ GLaDOSConsole.prototype.bindModelConfigEvents = function () {
             try {
                 const visionModel = document.getElementById('visionModelSelect').value;
                 const response = await this.authFetch('/api/config/model', {
-                    method: 'POST',
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ model, provider, visionModel })
                 });
@@ -975,11 +1001,11 @@ GLaDOSConsole.prototype.bindModelConfigEvents = function () {
                     // 保存成功后，重新加载模型配置以确保显示的是后端实际保存的值
                     await this.loadCurrentModel();
                 } else {
-                    console.error('Failed to save model:', response.status);
+                    GLaDOSLogger.error('Failed to save model:', response.status);
                     this.showToast('保存失败，请重试', 'error');
                 }
             } catch (error) {
-                console.error('Save model error:', error);
+                GLaDOSLogger.error('Save model error:', error);
                 this.showToast('保存出错：' + error.message, 'error');
             }
         };
@@ -988,7 +1014,153 @@ GLaDOSConsole.prototype.bindModelConfigEvents = function () {
         checkChanges();
 };
 
+GLaDOSConsole.prototype.bindEnvironmentSettingsNavigation = function () {
+        const form = document.getElementById('agentConfigForm');
+        if (!form || form.dataset.settingsNavigationBound === 'true') return;
+
+        const tabs = Array.from(form.querySelectorAll('.environment-settings-nav'));
+        const panels = Array.from(form.querySelectorAll('.environment-settings-panel'));
+        const searchInput = form.querySelector('#environmentSettingsSearch');
+        const noResults = form.querySelector('#environmentSettingsNoResults');
+        const saveButton = document.getElementById('saveAgentConfigBtn');
+        if (!tabs.length || !panels.length) return;
+
+        const clearSearchHighlights = () => {
+            form.querySelectorAll('mark.environment-search-match').forEach((match) => {
+                match.replaceWith(document.createTextNode(match.textContent));
+            });
+        };
+        const normalizeSearchText = (value) => String(value || '').toLocaleLowerCase().replace(/\s+/g, '');
+        const getPanelSearchText = (panel) => {
+            const content = [panel.textContent, panel.getAttribute('aria-label') || ''];
+            panel.querySelectorAll('input, textarea, select, option, .help-tip').forEach((element) => {
+                ['placeholder', 'title', 'data-tooltip', 'aria-label', 'value'].forEach((attribute) => {
+                    if (element.getAttribute(attribute)) content.push(element.getAttribute(attribute));
+                });
+            });
+            return content.join(' ');
+        };
+        const searchTerms = (keyword) => keyword.trim().split(/\s+/).filter(Boolean);
+        const updateSearchGroupVisibility = () => {
+            form.querySelectorAll('.environment-settings-group-label').forEach((group) => {
+                let hasVisibleTab = false;
+                let sibling = group.nextElementSibling;
+                while (sibling && !sibling.classList.contains('environment-settings-group-label')) {
+                    if (sibling.classList.contains('environment-settings-nav') && !sibling.hidden) hasVisibleTab = true;
+                    sibling = sibling.nextElementSibling;
+                }
+                group.hidden = !hasVisibleTab;
+            });
+        };
+        const highlightSearchMatches = (keyword) => {
+            clearSearchHighlights();
+            if (!keyword) return;
+            const activePanel = panels.find((panel) => !panel.hidden);
+            if (!activePanel) return;
+            const terms = searchTerms(keyword);
+            if (!terms.length) return;
+            const escapedTerms = terms
+                .sort((left, right) => right.length - left.length)
+                .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            const expression = new RegExp(`(${escapedTerms.join('|')})`, 'giu');
+            const textNodes = [];
+            const walker = document.createTreeWalker(activePanel, NodeFilter.SHOW_TEXT, {
+                acceptNode: (node) => {
+                    const parent = node.parentElement;
+                    if (!parent || !node.nodeValue.trim() || parent.closest('mark, script, style, textarea, option, .help-tip')) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            while (walker.nextNode()) textNodes.push(walker.currentNode);
+            textNodes.forEach((node) => {
+                const source = node.nodeValue;
+                expression.lastIndex = 0;
+                if (!expression.test(source)) return;
+                expression.lastIndex = 0;
+                const fragment = document.createDocumentFragment();
+                let lastIndex = 0;
+                source.replace(expression, (matched, index) => {
+                    if (index > lastIndex) fragment.append(document.createTextNode(source.slice(lastIndex, index)));
+                    const mark = document.createElement('mark');
+                    mark.className = 'environment-search-match';
+                    mark.textContent = matched;
+                    fragment.append(mark);
+                    lastIndex = index + matched.length;
+                    return matched;
+                });
+                if (lastIndex < source.length) fragment.append(document.createTextNode(source.slice(lastIndex)));
+                node.replaceWith(fragment);
+            });
+        };
+        const activatePanel = (panelName) => {
+            tabs.forEach((tab) => {
+                const selected = tab.dataset.settingsPanel === panelName;
+                tab.classList.toggle('active', selected);
+                tab.setAttribute('aria-selected', String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+            });
+            panels.forEach((panel) => {
+                const selected = panel.dataset.settingsPanel === panelName;
+                panel.classList.toggle('active', selected);
+                panel.hidden = !selected;
+            });
+            if (saveButton) {
+                const activeTab = tabs.find((tab) => tab.dataset.settingsPanel === panelName);
+                const label = activeTab ? activeTab.textContent.trim() : '当前页面';
+                saveButton.textContent = '保存' + label;
+                saveButton.title = '仅保存“' + label + '”中的配置';
+            }
+            highlightSearchMatches(searchInput ? searchInput.value.trim() : '');
+        };
+
+        tabs.forEach((tab, index) => {
+            tab.addEventListener('click', () => activatePanel(tab.dataset.settingsPanel));
+            tab.addEventListener('keydown', (event) => {
+                if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const visibleTabs = tabs.filter((item) => !item.hidden);
+                const visibleIndex = visibleTabs.indexOf(tab);
+                if (!visibleTabs.length || visibleIndex === -1) return;
+                let nextIndex = visibleIndex;
+                if (event.key === 'Home') nextIndex = 0;
+                else if (event.key === 'End') nextIndex = visibleTabs.length - 1;
+                else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (visibleIndex + 1) % visibleTabs.length;
+                else nextIndex = (visibleIndex - 1 + visibleTabs.length) % visibleTabs.length;
+                visibleTabs[nextIndex].focus();
+                activatePanel(visibleTabs[nextIndex].dataset.settingsPanel);
+            });
+        });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', () => {
+                const keyword = searchInput.value.trim();
+                const normalizedKeyword = normalizeSearchText(keyword);
+                const terms = searchTerms(keyword).map(normalizeSearchText);
+                const matchedTabs = tabs.filter((tab) => {
+                    const panel = panels.find((item) => item.dataset.settingsPanel === tab.dataset.settingsPanel);
+                    const searchText = normalizeSearchText(`${tab.textContent} ${tab.dataset.settingsSearch || ''} ${getPanelSearchText(panel)}`);
+                    const matched = !normalizedKeyword || searchText.includes(normalizedKeyword) || terms.every((term) => searchText.includes(term));
+                    tab.hidden = !matched;
+                    return matched;
+                });
+                updateSearchGroupVisibility();
+                if (noResults) noResults.hidden = matchedTabs.length > 0;
+                const activeTab = tabs.find((tab) => tab.classList.contains('active'));
+                if (matchedTabs.length && (!activeTab || activeTab.hidden)) {
+                    activatePanel(matchedTabs[0].dataset.settingsPanel);
+                }
+                highlightSearchMatches(keyword);
+            });
+        }
+
+        form.dataset.settingsNavigationBound = 'true';
+        activatePanel('basic');
+};
+
 GLaDOSConsole.prototype.loadAgentConfig = async function () {
+        this.bindEnvironmentSettingsNavigation();
         try {
             const response = await this.authFetch('/api/config/agent');
             const config = await response.json();
@@ -1000,14 +1172,33 @@ GLaDOSConsole.prototype.loadAgentConfig = async function () {
             document.getElementById('cfgExecTimeoutSeconds').value = config.execTimeoutSeconds || 60;
             document.getElementById('cfgHookTimeoutSeconds').value = config.hookTimeoutSeconds || 30;
             document.getElementById('cfgPluginBridgeTimeoutSeconds').value = config.pluginBridgeTimeoutSeconds || 30;
+            document.getElementById('cfgNodeExecutablePath').value = config.nodeExecutablePath || '';
+            document.getElementById('cfgPythonExecutablePath').value = config.pythonExecutablePath || '';
             document.getElementById('cfgCompressRetainCount').value = config.compressRetainCount || 40;
+            document.getElementById('cfgCompressMessageThreshold').value = config.compressMessageThreshold || 50;
+            document.getElementById('cfgCompressTokenPercentage').value = config.compressTokenPercentage || 60;
             // 进化与反思
             document.getElementById('cfgFeedbackEnabled').checked = config.feedbackEnabled === true;
             document.getElementById('cfgPromptOptimizationEnabled').checked = config.promptOptimizationEnabled === true;
             document.getElementById('cfgReflectionEnabled').checked = config.reflectionEnabled === true;
+            document.getElementById('cfgEvolutionInterval').value = config.evolutionIntervalHours || 6;
             document.getElementById('cfgHeartbeatEnabled').checked = config.heartbeatEnabled === true;
             document.getElementById('cfgHeartbeatInterval').value = config.heartbeatIntervalMinutes || 30;
-            document.getElementById('cfgRestrictToWorkspace').checked = config.restrictToWorkspace === true;
+            const security = config.security || {};
+            const sandboxBackend = document.getElementById('cfgSandboxBackend');
+            const applicationFallback = document.getElementById('cfgApplicationFallback');
+            const networkPolicy = document.getElementById('cfgNetworkPolicy');
+            const outsideAccess = document.getElementById('cfgAllowWorkspaceOutsideAccess');
+            if (outsideAccess) outsideAccess.checked = security.allowWorkspaceOutsideAccess === true;
+            if (sandboxBackend) sandboxBackend.value = security.sandboxBackend || 'AUTO';
+            if (applicationFallback) applicationFallback.value = security.applicationFallback || 'BLOCK_EXEC';
+            if (networkPolicy) networkPolicy.value = security.networkPolicy || 'SSRF_GUARDED';
+            const dangerApproval = document.getElementById('cfgRequireApprovalForDangerFullAccess');
+            if (dangerApproval) dangerApproval.checked = security.requireApprovalForDangerFullAccess !== false;
+            const sensitiveApproval = document.getElementById('cfgRequireApprovalForSensitiveOperations');
+            if (sensitiveApproval) sensitiveApproval.checked = security.requireApprovalForSensitiveOperations !== false;
+            const sandboxDiagnostic = document.getElementById('processSandboxDiagnostic');
+            if (sandboxDiagnostic) sandboxDiagnostic.textContent = config.processSandboxDiagnostic || '系统沙箱状态未知';
             document.getElementById('cfgCompressionEnabled').checked = config.compressionEnabled !== false;
             document.getElementById('cfgTeamEconomyMode').checked = config.teamEconomyMode !== false;
             document.getElementById('cfgThinkingEnabled').checked = config.thinkingEnabled === true;
@@ -1019,6 +1210,50 @@ GLaDOSConsole.prototype.loadAgentConfig = async function () {
             document.getElementById('cfgHarnessDefaultArchitecture').value = config.harnessDefaultArchitecture || '';
             document.getElementById('cfgHarnessWorkerPoolSize').value = config.harnessWorkerPoolSize || 4;
             document.getElementById('cfgHarnessBudgetTokens').value = config.harnessBudgetTokens || 0;
+            const marketSelection = config.marketSelection === 'clawhub' ? 'clawhub' : 'custom';
+            const marketSelect = document.getElementById('cfgMarketSelection');
+            const customMarketUrl = document.getElementById('cfgCustomMarketplaceUrl');
+            if (marketSelect) marketSelect.value = marketSelection;
+            if (customMarketUrl) customMarketUrl.value = config.customMarketplaceUrl || '';
+            this.updateMarketplaceModeUI(marketSelection);
+            this.applyMarketplaceMode(marketSelection);
+            if (marketSelect) {
+                marketSelect.onchange = () => this.updateMarketplaceModeUI(marketSelect.value);
+            }
+            const updateUrl = document.getElementById('cfgUpdateUrl');
+            const feedbackServerUrl = document.getElementById('cfgFeedbackServerUrl');
+            const autoCheckEnabled = document.getElementById('cfgAutoCheckEnabled');
+            if (updateUrl) updateUrl.value = config.updateUrl || '';
+            this.initialUpdateUrl = config.updateUrl || '';
+            if (feedbackServerUrl) feedbackServerUrl.value = config.feedbackServerUrl || '';
+            if (autoCheckEnabled) autoCheckEnabled.checked = config.autoCheckEnabled !== false;
+            const requireHttpsUpdates = document.getElementById('cfgRequireHttpsUpdates');
+            if (requireHttpsUpdates) requireHttpsUpdates.checked = config.allowInsecureHttp !== true;
+            const validateUpdateUrlSecurity = () => {
+                if (!updateUrl || !requireHttpsUpdates) return true;
+                const invalid = requireHttpsUpdates.checked && /^http:\/\//i.test(updateUrl.value.trim());
+                let message = updateUrl.parentElement.querySelector('[data-update-url-security-error]');
+                updateUrl.classList.toggle('input-invalid', invalid);
+                if (invalid) {
+                    if (!message) {
+                        message = document.createElement('p');
+                        message.className = 'input-error-msg';
+                        message.dataset.updateUrlSecurityError = 'true';
+                        updateUrl.insertAdjacentElement('afterend', message);
+                    }
+                    message.textContent = '已开启强制 HTTPS 更新源，请改用 https:// 地址，或关闭此选项后再使用 HTTP 地址。';
+                } else if (message) {
+                    message.remove();
+                }
+                return !invalid;
+            };
+            if (updateUrl) updateUrl.addEventListener('input', validateUpdateUrlSecurity);
+            if (requireHttpsUpdates) requireHttpsUpdates.addEventListener('change', validateUpdateUrlSecurity);
+            validateUpdateUrlSecurity();
+            this.updateConfigSecurity = {
+                allowInsecureHttp: config.allowInsecureHttp === true,
+                allowUnsignedUpdates: config.allowUnsignedUpdates === true
+            };
             // 联动子配置项显示
             this.toggleSubItem('heartbeat');
             this.toggleSubItem('compress');
@@ -1029,46 +1264,100 @@ GLaDOSConsole.prototype.loadAgentConfig = async function () {
             document.getElementById('cfgCommandBlacklistEnabled').checked = enabled;
             this.updateBlacklistUIBinding(enabled);
         } catch (error) {
-            console.error('Failed to load agent config:', error);
+            GLaDOSLogger.error('Failed to load agent config:', error);
         }
 
         document.getElementById('saveAgentConfigBtn').onclick = async () => {
             try {
-                const blacklistText = document.getElementById('cfgCommandBlacklist').value.trim();
-                const commandBlacklist = blacklistText
-                    ? blacklistText.split('\n').map(line => line.trim()).filter(line => line.length > 0)
-                    : [];
-
-                const data = {
-                    maxTokens: parseInt(document.getElementById('cfgMaxTokens').value),
-                    temperature: parseFloat(document.getElementById('cfgTemperature').value),
-                    maxToolIterations: parseInt(document.getElementById('cfgMaxToolIterations').value),
-                    readTimeoutSeconds: parseInt(document.getElementById('cfgReadTimeoutSeconds').value) || 300,
-                    execTimeoutSeconds: parseInt(document.getElementById('cfgExecTimeoutSeconds').value) || 60,
-                    hookTimeoutSeconds: parseInt(document.getElementById('cfgHookTimeoutSeconds').value) || 30,
-                    pluginBridgeTimeoutSeconds: parseInt(document.getElementById('cfgPluginBridgeTimeoutSeconds').value) || 30,
-                    compressRetainCount: parseInt(document.getElementById('cfgCompressRetainCount').value) || 40,
-                    feedbackEnabled: document.getElementById('cfgFeedbackEnabled').checked,
-                    promptOptimizationEnabled: document.getElementById('cfgPromptOptimizationEnabled').checked,
-                    reflectionEnabled: document.getElementById('cfgReflectionEnabled').checked,
-                    heartbeatEnabled: document.getElementById('cfgHeartbeatEnabled').checked,
-                    heartbeatIntervalMinutes: parseInt(document.getElementById('cfgHeartbeatInterval').value) || 30,
-                    restrictToWorkspace: document.getElementById('cfgRestrictToWorkspace').checked,
-                    compressionEnabled: document.getElementById('cfgCompressionEnabled').checked,
-                    teamEconomyMode: document.getElementById('cfgTeamEconomyMode').checked,
-                    thinkingEnabled: document.getElementById('cfgThinkingEnabled').checked,
-                    commandBlacklist: commandBlacklist,
-                    commandBlacklistEnabled: document.getElementById('cfgCommandBlacklistEnabled').checked,
-                    harnessEnabled: document.getElementById('cfgHarnessEnabled').checked,
-                    harnessAutoRouteEnabled: document.getElementById('cfgHarnessAutoRouteEnabled').checked,
-                    harnessAutoRouteConfidenceThreshold: parseFloat(document.getElementById('cfgHarnessAutoRouteThreshold').value) || 0.6,
-                    harnessDefaultArchitecture: document.getElementById('cfgHarnessDefaultArchitecture').value,
-                    harnessWorkerPoolSize: parseInt(document.getElementById('cfgHarnessWorkerPoolSize').value) || 4,
-                    harnessBudgetTokens: parseInt(document.getElementById('cfgHarnessBudgetTokens').value) || 0
-                };
+                const activePanel = document.querySelector('.environment-settings-panel.active');
+                const panelName = activePanel ? activePanel.dataset.settingsPanel : 'basic';
+                const readNumber = (id) => parseInt(document.getElementById(id).value, 10);
+                let data;
+                if (panelName === 'basic') {
+                    data = {
+                        maxTokens: readNumber('cfgMaxTokens'),
+                        temperature: parseFloat(document.getElementById('cfgTemperature').value),
+                        maxToolIterations: readNumber('cfgMaxToolIterations'),
+                        readTimeoutSeconds: readNumber('cfgReadTimeoutSeconds'),
+                        execTimeoutSeconds: readNumber('cfgExecTimeoutSeconds'),
+                        hookTimeoutSeconds: readNumber('cfgHookTimeoutSeconds'),
+                        pluginBridgeTimeoutSeconds: readNumber('cfgPluginBridgeTimeoutSeconds')
+                    };
+                } else if (panelName === 'node') {
+                    data = {
+                        nodeExecutablePath: document.getElementById('cfgNodeExecutablePath').value.trim(),
+                        pythonExecutablePath: document.getElementById('cfgPythonExecutablePath').value.trim()
+                    };
+                } else if (panelName === 'features') {
+                    data = {
+                        heartbeatEnabled: document.getElementById('cfgHeartbeatEnabled').checked,
+                        heartbeatIntervalMinutes: readNumber('cfgHeartbeatInterval'),
+                        compressionEnabled: document.getElementById('cfgCompressionEnabled').checked,
+                        compressRetainCount: readNumber('cfgCompressRetainCount'),
+                        compressMessageThreshold: readNumber('cfgCompressMessageThreshold'),
+                        compressTokenPercentage: readNumber('cfgCompressTokenPercentage'),
+                        teamEconomyMode: document.getElementById('cfgTeamEconomyMode').checked,
+                        thinkingEnabled: document.getElementById('cfgThinkingEnabled').checked
+                    };
+                } else if (panelName === 'evolution') {
+                    data = {
+                        feedbackEnabled: document.getElementById('cfgFeedbackEnabled').checked,
+                        promptOptimizationEnabled: document.getElementById('cfgPromptOptimizationEnabled').checked,
+                        reflectionEnabled: document.getElementById('cfgReflectionEnabled').checked,
+                        evolutionIntervalHours: readNumber('cfgEvolutionInterval')
+                    };
+                } else if (panelName === 'harness') {
+                    data = {
+                        harnessEnabled: document.getElementById('cfgHarnessEnabled').checked,
+                        harnessAutoRouteEnabled: document.getElementById('cfgHarnessAutoRouteEnabled').checked,
+                        harnessAutoRouteConfidenceThreshold: parseFloat(document.getElementById('cfgHarnessAutoRouteThreshold').value) || 0.6,
+                        harnessDefaultArchitecture: document.getElementById('cfgHarnessDefaultArchitecture').value,
+                        harnessWorkerPoolSize: readNumber('cfgHarnessWorkerPoolSize'),
+                        harnessBudgetTokens: readNumber('cfgHarnessBudgetTokens')
+                    };
+                } else if (panelName === 'security') {
+                    const blacklistText = document.getElementById('cfgCommandBlacklist').value.trim();
+                    const commandBlacklist = blacklistText
+                        ? blacklistText.split('\n').map(line => line.trim()).filter(Boolean) : [];
+                    data = {
+                        security: {
+                            allowWorkspaceOutsideAccess: document.getElementById('cfgAllowWorkspaceOutsideAccess').checked,
+                            sandboxBackend: document.getElementById('cfgSandboxBackend').value,
+                            applicationFallback: document.getElementById('cfgApplicationFallback').value,
+                            networkPolicy: document.getElementById('cfgNetworkPolicy').value,
+                            requireApprovalForDangerFullAccess: document.getElementById('cfgRequireApprovalForDangerFullAccess').checked,
+                            requireApprovalForSensitiveOperations: document.getElementById('cfgRequireApprovalForSensitiveOperations').checked,
+                            applicationGuard: {
+                                commandBlacklist,
+                                commandBlacklistEnabled: document.getElementById('cfgCommandBlacklistEnabled').checked
+                            }
+                        }
+                    };
+                } else if (panelName === 'marketplace') {
+                    data = {
+                        marketSelection: document.getElementById('cfgMarketSelection').value,
+                        customMarketplaceUrl: document.getElementById('cfgCustomMarketplaceUrl').value.trim()
+                    };
+                } else {
+                    const updateUrl = document.getElementById('cfgUpdateUrl');
+                    const updateUrlValue = updateUrl.value.trim();
+                    const requireHttpsUpdates = document.getElementById('cfgRequireHttpsUpdates');
+                    if (requireHttpsUpdates.checked && /^http:\/\//i.test(updateUrlValue)) {
+                        updateUrl.classList.add('input-invalid');
+                        updateUrl.focus();
+                        this.showToast('已开启强制 HTTPS 更新源，请改用 HTTPS 地址或关闭该选项', 'warning');
+                        return;
+                    }
+                    data = {
+                        updateUrl: updateUrlValue,
+                        autoCheckEnabled: document.getElementById('cfgAutoCheckEnabled').checked,
+                        allowInsecureHttp: !requireHttpsUpdates.checked,
+                        feedbackServerUrl: document.getElementById('cfgFeedbackServerUrl').value.trim()
+                    };
+                }
                 
                 const response = await this.authFetch('/api/config/agent', {
-                    method: 'POST',
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
@@ -1078,12 +1367,68 @@ GLaDOSConsole.prototype.loadAgentConfig = async function () {
                 }
                 
                 const result = await response.json();
-                this.showToast(result.message || '配置保存成功！', 'success');
+                if (panelName === 'external-services') this.initialUpdateUrl = data.updateUrl;
+                if (panelName === 'marketplace') this.applyMarketplaceMode(data.marketSelection);
+                this.showToast(result.message || '当前页面配置已保存', 'success');
+                if (panelName === 'node') document.getElementById('checkRuntimeBtn')?.click();
             } catch (error) {
-                console.error('Failed to save agent config:', error);
+                GLaDOSLogger.error('Failed to save agent config:', error);
                 this.showToast('保存失败：' + error.message, 'error');
             }
         };
+
+        const checkRuntimeBtn = document.getElementById('checkRuntimeBtn');
+        if (checkRuntimeBtn) {
+            checkRuntimeBtn.onclick = async () => {
+                const resultEl = document.getElementById('runtimeCheckResult');
+                checkRuntimeBtn.disabled = true;
+                if (resultEl) resultEl.textContent = '正在检测…';
+                try {
+                    const response = await this.authFetch('/api/config/runtime-check', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            nodeExecutablePath: document.getElementById('cfgNodeExecutablePath').value.trim(),
+                            pythonExecutablePath: document.getElementById('cfgPythonExecutablePath').value.trim()
+                        })
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || '检测失败');
+                    const format = (name, item) => item.available
+                        ? `${name}：可用（${item.version || '版本未知'}）`
+                        : `${name}：不可用（${item.message || '未知原因'}）`;
+                    const message = format('Node.js', data.node) + '；' + format('Python', data.python);
+                    if (resultEl) {
+                        resultEl.textContent = message;
+                        resultEl.className = data.node.available && data.python.available
+                            ? 'form-hint runtime-check-success' : 'form-hint runtime-check-warning';
+                    }
+                } catch (error) {
+                    if (resultEl) {
+                        resultEl.textContent = '检测失败：' + error.message;
+                        resultEl.className = 'form-hint runtime-check-warning';
+                    }
+                } finally {
+                    checkRuntimeBtn.disabled = false;
+                }
+            };
+        }
+};
+
+GLaDOSConsole.prototype.updateMarketplaceModeUI = function (source) {
+    const group = document.getElementById('customMarketplaceUrlGroup');
+    const input = document.getElementById('cfgCustomMarketplaceUrl');
+    const isCustom = source === 'custom';
+    if (group) group.hidden = !isCustom;
+    if (input) input.disabled = !isCustom;
+};
+
+GLaDOSConsole.prototype.applyMarketplaceMode = function (source) {
+    const item = document.querySelector('.nav-item[data-page="skill-marketplace"]');
+    if (!item) return;
+    // Both providers use the same Skill page. The selected source controls
+    // its backend provider; ClawHub must not hide the page.
+    item.hidden = false;
 };
 
 // ---- 命令黑名单开关 ----
@@ -1116,17 +1461,18 @@ GLaDOSConsole.prototype.toggleBlacklistEnabled = function () {
 
 /** 开关联动：显示/隐藏开关下方的子配置项 */
 GLaDOSConsole.prototype.toggleSubItem = function (name) {
-    var el = document.getElementById('sub-' + name);
     var toggleId = name === 'heartbeat' ? 'cfgHeartbeatEnabled'
                  : name === 'economy' ? 'cfgTeamEconomyMode'
                  : 'cfgCompressionEnabled';
     var toggle = document.getElementById(toggleId);
-    if (el && toggle) {
-        if (toggle.checked) {
-            el.classList.add('show');
-        } else {
-            el.classList.remove('show');
-        }
+    var elements = name === 'compress'
+        ? document.querySelectorAll('[id^="sub-compress"]')
+        : [document.getElementById('sub-' + name)];
+    if (toggle) {
+        elements.forEach(function (el) {
+            if (!el) return;
+            el.classList.toggle('show', toggle.checked);
+        });
     }
 };
 

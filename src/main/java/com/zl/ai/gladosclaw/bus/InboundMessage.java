@@ -98,6 +98,13 @@ public class InboundMessage {
         this.sessionKeyOverride = sessionKey;
     }
 
+    /**
+     * 判断是否通过 {@link #setSessionKey} 显式指定了会话键（区别于按 channel:chatId 自动推导）。
+     */
+    public boolean hasExplicitSessionKey() {
+        return sessionKeyOverride != null && !sessionKeyOverride.isBlank();
+    }
+
     private String sessionKeyOverride;
 
     public String getCommand() {

@@ -29,6 +29,7 @@ public class MultiAgentHarness implements Harness {
     private final HarnessConfig config;
     private volatile String executionId;
     private volatile String teamId;
+    private volatile long submittedAt;
 
     public MultiAgentHarness(HarnessComponents components, HarnessConfig config) {
         this.components = components;
@@ -46,6 +47,7 @@ public class MultiAgentHarness implements Harness {
             return HarnessResult.failed(executionId, "缺少 teamId 参数");
         }
         this.executionId = "multi-" + teamId + "-" + System.currentTimeMillis();
+        this.submittedAt = System.currentTimeMillis();
 
         // 异步提交：广播任务到团队，立即返回
         svc.setThreadTeamId(teamId);
@@ -76,10 +78,23 @@ public class MultiAgentHarness implements Harness {
         MultiAgentService svc = components.multiAgentService();
         if (svc == null || teamId == null) return HarnessStatus.IDLE;
         TaskBoard tb = svc.loadTaskBoard(teamId);
-        boolean hasActive = tb.getPendingAndActive().stream().findAny().isPresent();
-        boolean hasAnyTask = !tb.tasks.isEmpty();
-        if (!hasActive && hasAnyTask) {
-            return HarnessStatus.COMPLETED; // 无进行中任务且看板非空 → 本轮完成
+        java.util.List<TaskBoard.Task> submittedTasks = tb.tasks.stream()
+                .filter(task -> task.createdAt >= submittedAt)
+                .toList();
+        if (submittedTasks.isEmpty()) return HarnessStatus.RUNNING;
+        if (submittedTasks.stream().anyMatch(task ->
+                task.status == TaskBoard.Status.PENDING || task.status == TaskBoard.Status.IN_PROGRESS)) {
+            return HarnessStatus.RUNNING;
+        }
+        if (submittedTasks.stream().anyMatch(task -> task.status == TaskBoard.Status.BLOCKED)) {
+            return HarnessStatus.BLOCKED;
+        }
+        if (submittedTasks.stream().allMatch(task -> task.status == TaskBoard.Status.CANCELLED)) {
+            return HarnessStatus.ABORTED;
+        }
+        if (submittedTasks.stream().allMatch(task ->
+                task.status == TaskBoard.Status.DONE || task.status == TaskBoard.Status.CANCELLED)) {
+            return HarnessStatus.COMPLETED;
         }
         return HarnessStatus.RUNNING;
     }

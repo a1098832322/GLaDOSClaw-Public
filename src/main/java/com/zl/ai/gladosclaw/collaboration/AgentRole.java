@@ -29,6 +29,9 @@ public class AgentRole {
     /** 可选：指定该角色使用的模型（为空则使用默认模型） */
     private String model;
 
+    /** Auditable source of the effective model binding, assigned during execution. */
+    private String modelOverrideSource;
+
     /** 可选：角色描述 */
     private String description;
 
@@ -136,6 +139,14 @@ public class AgentRole {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public String getModelOverrideSource() {
+        return modelOverrideSource;
+    }
+
+    public void setModelOverrideSource(String modelOverrideSource) {
+        this.modelOverrideSource = modelOverrideSource;
     }
 
     public String getDescription() {

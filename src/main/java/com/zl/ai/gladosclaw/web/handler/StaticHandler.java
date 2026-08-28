@@ -66,6 +66,8 @@ public class StaticHandler {
         byte[] content = is.readAllBytes();
         String contentType = WebUtils.getContentType(path);
         exchange.getResponseHeaders().set(WebUtils.HEADER_CONTENT_TYPE, contentType);
+        // 统一安全响应头（nosniff / CSP / X-Frame-Options / Referrer-Policy）
+        WebUtils.applySecurityHeaders(exchange);
         exchange.sendResponseHeaders(200, content.length);
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(content);

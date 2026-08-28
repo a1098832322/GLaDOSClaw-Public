@@ -130,35 +130,15 @@
     overflow-wrap: break-word;
 }
 
-body.dark-theme .message-content code {
-    background: rgba(0, 255, 65, 0.15);
-    color: #00ff41;
-    border: 1px solid rgba(0, 255, 65, 0.3);
-}
-
 .message.user .message-content {
     background: var(--chat-user-bg);
     color: white;
     border-bottom-right-radius: 4px;
 }
 
-body.dark-theme .message.user .message-content {
-    background: transparent;
-    color: #00ff41;
-    border: 1px solid #00ff41;
-    font-family: 'Courier New', 'Consolas', monospace;
-}
-
 .message.assistant .message-content {
     background: var(--chat-assistant-bg);
     border-bottom-left-radius: 4px;
-}
-
-body.dark-theme .message.assistant .message-content {
-    background: transparent;
-    color: #e0e7ff;
-    border-left: 2px solid #00ff41;
-    padding-left: 20px;
 }
 
 /* Token 消耗信息（显示在消息气泡下方） */
@@ -210,9 +190,15 @@ body.dark-theme .message.assistant .message-content {
 .message.queued-message .message-content {
     border-style: dashed;
 }
+.queued-message-header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
 .queued-badge {
     display: inline-block;
-    margin-top: 6px;
     padding: 3px 10px;
     font-size: 12px;
     color: var(--text-secondary);
@@ -220,38 +206,48 @@ body.dark-theme .message.assistant .message-content {
     border: 1px solid var(--border);
     border-radius: 12px;
 }
-
-body.dark-theme .message-token-info {
+.queued-cancel-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--card);
     color: var(--text-secondary);
-    opacity: 0.8;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+}
+.queued-cancel-btn:hover {
+    color: var(--error);
+    border-color: var(--error);
+}
+.queued-file-attachments {
+    margin-bottom: 8px;
 }
 
-/* 上下文占用率颜色标记 */
-.message-token-info .ctx-green {
-    color: #22c55e;
+/* 上下文占用率颜色标记：
+   <60% 中性不标色 / 60-79.99% 黄 / 80-89.99% 橙 / >=90% 红 */
+.message-token-info .ctx-yellow {
+    color: var(--warning);
     font-weight: 600;
 }
 
-.message-token-info .ctx-yellow {
-    color: #f59e0b;
+.message-token-info .ctx-orange {
+    color: #f97316;
     font-weight: 600;
 }
 
 .message-token-info .ctx-red {
-    color: #ef4444;
+    color: var(--error);
     font-weight: 600;
 }
 
-body.dark-theme .message-token-info .ctx-green {
-    color: #00ff41;
-}
-
-body.dark-theme .message-token-info .ctx-yellow {
-    color: #fbbf24;
-}
-
-body.dark-theme .message-token-info .ctx-red {
-    color: #ff4444;
+/* 用量与上下文上限来源提示，弱化避免喧宾夺主。 */
+.message-token-info .ctx-source {
+    opacity: 0.8;
+    font-size: 10px;
+    cursor: help;
 }
 
 /* Mermaid 源码折叠区 */
@@ -277,24 +273,11 @@ body.dark-theme .message-token-info .ctx-red {
     color: var(--text);
 }
 
-body.dark-theme .mermaid-source pre {
-    background: #1a1a1a;
-    border-color: #333;
-    color: #ccc;
-}
-
-body.dark-theme .mermaid-source summary {
-    color: #999;
-}
-
 /* Token 输入/输出三角图标暗色主题 */
-body.dark-theme .token-input-arrow { color: #00ff41; }
-body.dark-theme .token-output-arrow { color: #ff4444; }
-body.dark-theme .token-output-arrow { color: #ff4444; }
 
 /* Token 输入/输出三角图标 */
-.token-input-arrow { color: #22c55e; font-size: 11px; }
-.token-output-arrow { color: #ef4444; font-size: 11px; }
+.token-input-arrow { color: var(--success); font-size: 11px; }
+.token-output-arrow { color: var(--error); font-size: 11px; }
 
 /* 内联图片点击放大后隐藏复制按钮 */
 .message.assistant:has(.inline-file-image) .message-copy-btn { display: none; }

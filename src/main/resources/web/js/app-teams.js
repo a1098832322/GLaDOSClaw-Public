@@ -52,16 +52,17 @@ GLaDOSConsole.prototype.refreshTeamList = async function () {
 
         list.innerHTML = data.teams.map(function (t) {
             var sel = self._selectedTeamId === t.id ? ' selected' : '';
+            var safeTeamId = self.escapeJsString(t.id || '');
             var pendingBadge = (t._pendingCount > 0)
                 ? '<span class="team-item-badge pending">' + t._pendingCount + '</span>'
                 : '';
-            return '<div class="team-list-item' + sel + '" data-team-id="' + self.escapeHtml(t.id) + '" onclick="app.selectTeam(\'' + t.id + '\')">' +
+            return '<div class="team-list-item' + sel + '" data-team-id="' + self.escapeHtml(t.id) + '" onclick="app.selectTeam(\'' + safeTeamId + '\')">' +
                 '<div class="team-item-name">' + self.escapeHtml(t.name) + pendingBadge + '</div>' +
                 '<div class="team-item-meta">' + (t.memberCount || 0) + ' 名成员' +
                 (t.leaderId ? ' · 队长: ' + self.escapeHtml(t.leaderId) : '') + '</div>' +
                 '<div class="team-item-actions">' +
-                '<button class="btn-icon" title="编辑" onclick="event.stopPropagation();app.showTeamFormModal(\'' + t.id + '\')">✏️</button>' +
-                '<button class="btn-icon" title="解散" onclick="event.stopPropagation();app.deleteTeam(\'' + t.id + '\')">🗑️</button>' +
+                '<button class="btn-icon" title="编辑" onclick="event.stopPropagation();app.showTeamFormModal(\'' + safeTeamId + '\')">✏️</button>' +
+                '<button class="btn-icon" title="解散" onclick="event.stopPropagation();app.deleteTeam(\'' + safeTeamId + '\')">🗑️</button>' +
                 '</div>' +
                 '</div>';
         }).join('');
@@ -76,7 +77,7 @@ GLaDOSConsole.prototype.refreshTeamList = async function () {
         }
         actions.innerHTML = '';
     } catch (e) {
-        console.error('Failed to load teams:', e);
+        GLaDOSLogger.error('Failed to load teams:', e);
     }
 };
 
@@ -142,6 +143,19 @@ GLaDOSConsole.prototype.selectTeam = async function (teamId, silent) {
             if (sep) sep.style.display = 'inline-block';
             compressBtn.onclick = function () { self.compressTeam(teamId); };
         }
+
+        ['teamPauseBtn', 'teamResumeBtn', 'teamCancelRunBtn'].forEach(function (id) {
+            var btn = document.getElementById(id);
+            if (btn) btn.style.display = 'inline-block';
+        });
+        var runActions = document.getElementById('teamRunActions');
+        if (runActions) runActions.style.display = 'flex';
+        var pauseBtn = document.getElementById('teamPauseBtn');
+        var resumeBtn = document.getElementById('teamResumeBtn');
+        var cancelRunBtn = document.getElementById('teamCancelRunBtn');
+        if (pauseBtn) pauseBtn.onclick = function () { self.teamRunAction(teamId, 'pause'); };
+        if (resumeBtn) resumeBtn.onclick = function () { self.teamRunAction(teamId, 'resume'); };
+        if (cancelRunBtn) cancelRunBtn.onclick = function () { self.teamRunAction(teamId, 'cancel'); };
 
         // 用户评分按钮（对团队整体和队长表现打分）
         var rateBtn = document.getElementById('teamRateBtn');
@@ -263,7 +277,7 @@ GLaDOSConsole.prototype.selectTeam = async function (teamId, silent) {
             input.focus();
         }
     } catch (e) {
-        console.error('Failed to select team:', e);
+        GLaDOSLogger.error('Failed to select team:', e);
     }
 };
 
@@ -291,6 +305,7 @@ GLaDOSConsole.prototype.refreshTeamChat = async function (teamId) {
             status.textContent = '● 实时 · ' + new Date().toLocaleTimeString('zh-CN');
             status.style.color = 'var(--success)';
         }
+        self.updateTeamRunControls(data);
 
         // 更新左侧未读数
         var totalPending = 0;
@@ -365,7 +380,8 @@ GLaDOSConsole.prototype.refreshTeamChat = async function (teamId) {
             var imagesHtml = '';
             if (h.images && h.images.length > 0) {
                 imagesHtml = '<div class="team-msg-images">' + h.images.map(function (p) {
-                    var src = '/api/files/' + p;
+                    var src = self.getFileUrl(p);
+                    if (!src) return '';
                     return '<img src="' + src + '" loading="lazy" ' +
                         'onclick="app.showImageOverlay(\'' + src + '\')" title="点击查看大图">';
                 }).join('') + '</div>';
@@ -391,13 +407,43 @@ GLaDOSConsole.prototype.refreshTeamChat = async function (teamId) {
             self.showUnreadBadge(history.length - prevCount);
         }
     } catch (e) {
-        console.error('Failed to refresh team chat:', e);
+        GLaDOSLogger.error('Failed to refresh team chat:', e);
     }
 };
 
 /**
  * 发送群聊消息（广播给团队所有成员）。
  */
+GLaDOSConsole.prototype.updateTeamRunControls = function (data) {
+    var state = String(data.runStatus || 'RUNNING').toUpperCase();
+    var busyCount = (data.members || []).filter(function (m) { return m.status === 'busy'; }).length;
+    var queueCount = Number(data.queueCount || 0);
+    var activeTaskCount = Number(data.activeTaskCount || 0);
+    var labels = {
+        RUNNING: '● 运行中',
+        PAUSED: 'Ⅱ 已暂停',
+        CANCELLED: '■ 已取消',
+        RECOVERY_REQUIRED: '⚠ 待恢复'
+    };
+    var status = document.getElementById('teamChatStatus');
+    if (status) {
+        var detail = state === 'RUNNING'
+            ? (' · 任务 ' + activeTaskCount + ' · ' + busyCount + ' 个 Agent 处理中 · 队列 ' + queueCount)
+            : (' · 任务 ' + activeTaskCount + ' · 队列 ' + queueCount);
+        status.textContent = (labels[state] || state) + detail;
+        status.style.color = state === 'RUNNING' ? 'var(--success)'
+            : (state === 'RECOVERY_REQUIRED' ? 'var(--warning)' : 'var(--text-secondary)');
+        status.title = '运行代际：' + (data.runGeneration || 1);
+    }
+
+    var pause = document.getElementById('teamPauseBtn');
+    var resume = document.getElementById('teamResumeBtn');
+    var cancel = document.getElementById('teamCancelRunBtn');
+    if (pause) pause.disabled = state !== 'RUNNING';
+    if (resume) resume.disabled = state === 'RUNNING';
+    if (cancel) cancel.disabled = state === 'CANCELLED';
+};
+
 GLaDOSConsole.prototype.sendTeamChat = async function (teamId) {
     var input = document.getElementById('teamChatInput');
     if (!input) return;
@@ -410,6 +456,33 @@ GLaDOSConsole.prototype.sendTeamChat = async function (teamId) {
     // 乐观清空输入框：点击发送立即清空，避免等待后端（如团队模式自动调整）时输入框卡住
     input.value = '';
     input.style.height = 'auto';
+
+    // 乐观渲染：立即把用户消息显示到群聊窗口，做到"跟手"。
+    // 后端随后 refreshTeamChat 会整段重绘，本消息由服务端同一条记录（handleBroadcast
+    // 预记录）无缝取代，不会重复。
+    var msgs = document.getElementById('teamChatMessages');
+    if (msgs && (content || pendingFiles.length > 0)) {
+        var rendered = (typeof marked !== 'undefined') ? marked.parse(content) : self.escapeHtml(content);
+        var now = new Date().toLocaleTimeString('zh-CN');
+        var optimisticImages = '';
+        if (pendingFiles.length > 0) {
+            optimisticImages = '<div class="team-msg-images">' + pendingFiles.map(function (f) {
+                if (f.type && f.type.startsWith('image/')) {
+                    return '<img src="' + f.data + '">';
+                }
+                return '<span>📄 ' + self.escapeHtml(f.name) + '</span>';
+            }).join('') + '</div>';
+        }
+        // 空状态提示需要先移除，否则消息会排在"暂无消息"下方
+        if (msgs.querySelector('.empty-state')) msgs.innerHTML = '';
+        msgs.innerHTML += '<div class="team-msg outgoing">' +
+            '<div class="msg-sender">💬 我</div>' +
+            '<div class="msg-content markdown-body">' + rendered + '</div>' +
+            optimisticImages +
+            '<div class="msg-time">' + now + '</div></div>';
+        msgs.scrollTop = msgs.scrollHeight;
+        self.hideUnreadBadge();
+    }
 
     try {
         // 上传待发送文件
@@ -445,7 +518,7 @@ GLaDOSConsole.prototype.sendTeamChat = async function (teamId) {
             this.showToast('发送失败', 'error');
         }
     } catch (e) {
-        console.error('Failed to send team chat:', e);
+        GLaDOSLogger.error('Failed to send team chat:', e);
         this.showToast('发送失败：' + e.message, 'error');
     }
 };
@@ -457,13 +530,17 @@ GLaDOSConsole.prototype.handleTeamFileSelect = async function (files) {
     var self = this;
     this._teamPendingFiles = this._teamPendingFiles || [];
     for (const file of files) {
+        if (!this.isSupportedAttachment(file)) {
+            this.showToast('不支持的附件类型：' + file.name, 'warning');
+            continue;
+        }
         if (file.size > 10 * 1024 * 1024) {
             this.showToast('文件 ' + file.name + ' 超过 10MB 限制', 'warning');
             continue;
         }
         try {
             let base64;
-            if (file.type.startsWith('image/')) {
+            if (file.type && file.type.startsWith('image/')) {
                 base64 = await this.compressImage(file);
             } else {
                 base64 = await this.readFileAsBase64(file);
@@ -474,7 +551,7 @@ GLaDOSConsole.prototype.handleTeamFileSelect = async function (files) {
                 type: file.type || this.getFileTypeFromName(file.name)
             });
         } catch (err) {
-            console.error('Failed to read file:', err);
+            GLaDOSLogger.error('Failed to read file:', err);
         }
     }
     this.renderTeamFilePreview();
@@ -563,7 +640,7 @@ GLaDOSConsole.prototype.renderTeamMembers = function (members, team) {
             ? '<span class="member-badge">' + m.queueSize + '</span>' : '';
 
         var stopBtn = isBusy
-            ? '<button class="btn-icon member-stop-btn" title="中止执行" onclick="event.stopPropagation();app.stopAgent(\'' + self.escapeHtml(m.id) + '\')" style="margin-left:auto;color:#ef4444;font-size:14px;">⏹️</button>'
+            ? '<button class="btn-icon member-stop-btn" title="中止执行" onclick="event.stopPropagation();app.stopAgent(\'' + self.escapeJsString(m.id) + '\')" style="margin-left:auto;color:#ef4444;font-size:14px;">⏹️</button>'
             : '';
 
         var invalidBadge = !isConfigValid
@@ -575,7 +652,7 @@ GLaDOSConsole.prototype.renderTeamMembers = function (members, team) {
             (parseFloat(teamScore) >= 8 ? '#22c55e' : (parseFloat(teamScore) >= 6 ? '#f59e0b' : '#ef4444'));
 
         return '<div class="team-member-item' + (!isConfigValid ? ' member-invalid' : '') + (isOffline ? ' member-offline' : '') + '" ' +
-            'onclick="app.viewAgentDetail(\'' + self.escapeHtml(m.id) + '\')" ' +
+            'onclick="app.viewAgentDetail(\'' + self.escapeJsString(m.id) + '\')" ' +
             'oncontextmenu="app.showMemberContextMenu(event,\'' + self.escapeJsString(m.id) + '\',\'' + self.escapeJsString(m.name) + '\',' + isOffline + ',' + isConfigValid + ')" ' +
             'title="左键查看详情 | 右键菜单">' +
             '<span class="member-status-dot ' + statusClass + '" title="' + statusTitle + '"></span>' +
@@ -645,7 +722,7 @@ GLaDOSConsole.prototype.setAgentOnlineStatus = async function (agentId, agentNam
     var self = this;
     var action = isOffline ? 'online' : 'offline';
     try {
-        var resp = await this.authFetch('/api/agents/' + encodeURIComponent(agentId) + '/' + action, { method: 'POST' });
+        var resp = await this.authFetch('/api/agents/' + encodeURIComponent(agentId) + '/' + action, { method: 'PUT' });
         if (resp.ok) {
             self.showToast(agentName + (isOffline ? ' 已上线' : ' 已离线'), 'success');
         } else {
@@ -693,10 +770,10 @@ function initStarRating(ratingId, fillId, scoreId, hiddenId, initial) {
  */
 GLaDOSConsole.prototype.showUserRatingModal = function (teamId) {
     var self = this;
-    var body = '<div style="line-height:1.8;">' +
+    var body = '<div class="team-rating-modal">' +
         '<p style="margin-bottom:14px;">请对本次团队任务完成情况评分，点击星星即可：</p>' +
 
-        '<div style="margin-bottom:18px;">' +
+        '<div class="rating-section">' +
         '<label style="font-weight:600;">团队整体评分</label>' +
         '<div style="margin:6px 0 0;display:flex;align-items:center;gap:12px;">' +
         '<div class="star-rating" id="teamStarRating"><span class="star-bg">★★★★★</span>' +
@@ -707,7 +784,7 @@ GLaDOSConsole.prototype.showUserRatingModal = function (teamId) {
         '<div class="star-hint"><span>很差</span><span>较差</span><span>一般</span><span>良好</span><span>优秀</span></div>' +
         '</div>' +
 
-        '<div style="margin-bottom:18px;">' +
+        '<div class="rating-section">' +
         '<label style="font-weight:600;">队长表现评分</label>' +
         '<div style="margin:6px 0 0;display:flex;align-items:center;gap:12px;">' +
         '<div class="star-rating" id="capStarRating"><span class="star-bg">★★★★★</span>' +
@@ -719,7 +796,7 @@ GLaDOSConsole.prototype.showUserRatingModal = function (teamId) {
         '</div>' +
 
         '<div><label style="font-weight:600;">意见或建议（可选）</label><br>' +
-        '<textarea id="userFeedback" rows="3" style="width:100%;" placeholder="对团队的意见或建议..."></textarea></div>' +
+        '<textarea id="userFeedback" rows="3" placeholder="对团队的意见或建议..."></textarea></div>' +
         '</div>';
     this.customDialog({
         title: '📊 用户评分',
@@ -801,6 +878,12 @@ GLaDOSConsole.prototype.showChatPlaceholder = function () {
     if (wb) wb.style.display = 'none';
     var cb = document.getElementById('teamCompressBtn');
     if (cb) cb.style.display = 'none';
+    ['teamPauseBtn', 'teamResumeBtn', 'teamCancelRunBtn'].forEach(function (id) {
+        var btn = document.getElementById(id);
+        if (btn) btn.style.display = 'none';
+    });
+    var runActions = document.getElementById('teamRunActions');
+    if (runActions) runActions.style.display = 'none';
     var sep = document.getElementById('teamToolSep');
     if (sep) sep.style.display = 'none';
     var mb = document.getElementById('teamMembersBtn');
@@ -814,6 +897,20 @@ GLaDOSConsole.prototype.showChatPlaceholder = function () {
     var rb = document.getElementById('teamRateBtn');
     if (rb) rb.style.display = 'none';
     if (this._teamChatTimer) { clearInterval(this._teamChatTimer); this._teamChatTimer = null; }
+};
+
+GLaDOSConsole.prototype.teamRunAction = async function (teamId, action) {
+    if (action === 'cancel' && !window.confirm('确定取消当前团队运行并清理排队消息吗？')) return;
+    try {
+        var resp = await this.authFetch('/api/teams/' + encodeURIComponent(teamId) + '/run/' + action,
+            { method: 'POST' });
+        var data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || '团队运行操作失败');
+        this.showToast('团队运行状态：' + data.status, 'success');
+        await this.refreshTeamChat(teamId);
+    } catch (e) {
+        this.showToast(e.message || '团队运行操作失败', 'error');
+    }
 };
 
 // ============================================================
@@ -864,12 +961,39 @@ GLaDOSConsole.prototype.showTeamFormModal = async function (teamId) {
             self.escapeHtml(a.name) + warnLabel + '</option>';
     }).join('');
 
+    var savedMicrokernelWorkers = team ? Math.max(0, Number(team.microkernelWorkerPoolSize) || 0) : 0;
+    var savedMicrokernelBudget = team ? Math.max(0, Number(team.microkernelBudgetTokens) || 0) : 0;
+
+    var updateMicrokernelSettingsVisibility = function () {
+        var mode = document.getElementById('teamFormHarnessMode');
+        var panel = document.getElementById('teamFormMicrokernelSettings');
+        if (panel) panel.style.display = mode && mode.value === 'MICROKERNEL' ? '' : 'none';
+    };
+
     var body = '<div class="team-form">' +
         '<div class="team-form-row"><div><label>名称 <span class="optional">*必填</span></label>' +
         '<input type="text" id="teamFormName" value="' + self.escapeHtml(team ? team.name : '') + '" placeholder="例如：开发团队"></div>' +
         '<div><label>队长 <span class="optional">*必填</span></label><select id="teamFormLeader">' + ldOpts + '</select></div></div>' +
         '<div class="team-form-row full"><div><label>描述</label>' +
         '<input type="text" id="teamFormDesc" value="' + self.escapeHtml(team ? (team.description || '') : '') + '" placeholder="一句话描述"></div></div>' +
+        '<div class="team-form-row full"><div><label>协同模式</label>' +
+        '<select id="teamFormHarnessMode">' +
+        '<option value="FOLLOW_SYSTEM"' + (!team || !team.harnessMode || team.harnessMode === 'FOLLOW_SYSTEM' ? ' selected' : '') + '>跟随系统（环境配置）</option>' +
+        '<option value="LOOP">循环驱动</option><option value="GRAPH">图执行</option>' +
+        '<option value="MICROKERNEL">微内核</option><option value="MULTI_AGENT">多 Agent</option></select></div></div>' +
+        '<div class="team-harness-mode-guide" aria-label="协同模式说明">' +
+        '<div><strong>跟随系统</strong><span>使用环境配置中的动态选型或固定模式</span></div>' +
+        '<div><strong>循环驱动</strong><span>单 Agent 循环处理简单任务</span></div>' +
+        '<div><strong>图执行</strong><span>按固定步骤执行确定流程</span></div>' +
+        '<div><strong>微内核</strong><span>Worker、审批和预算可控</span></div>' +
+        '<div><strong>多 Agent</strong><span>多个专业 Agent 分工协作</span></div>' +
+        '</div>' +
+        '<div class="team-form-row full team-microkernel-settings" id="teamFormMicrokernelSettings"><div>' +
+        '<label>微内核执行参数 <span class="optional">0 表示跟随环境配置</span></label>' +
+        '<div class="team-form-row team-microkernel-fields">' +
+        '<div><label>Worker 数量</label><input type="number" id="teamFormMicrokernelWorkers" min="0" step="1" value="' + savedMicrokernelWorkers + '" placeholder="0：跟随系统"></div>' +
+        '<div><label>Token 限制</label><input type="number" id="teamFormMicrokernelBudget" min="0" step="1" value="' + savedMicrokernelBudget + '" placeholder="0：跟随系统"></div>' +
+        '</div></div></div>' +
         '<div class="team-form-row full"><div><label>团队成员</label><div class="member-checkbox-list" id="teamFormMembers">' + memberCbs + '</div></div></div>' +
         '</div>';
 
@@ -884,7 +1008,10 @@ GLaDOSConsole.prototype.showTeamFormModal = async function (teamId) {
                 name: document.getElementById('teamFormName').value.trim(),
                 description: document.getElementById('teamFormDesc').value.trim(),
                 leaderId: document.getElementById('teamFormLeader').value.trim(),
-                memberIds: sel
+                memberIds: sel,
+                harnessMode: document.getElementById('teamFormHarnessMode').value,
+                microkernelWorkerPoolSize: Math.max(0, parseInt(document.getElementById('teamFormMicrokernelWorkers').value, 10) || 0),
+                microkernelBudgetTokens: Math.max(0, parseInt(document.getElementById('teamFormMicrokernelBudget').value, 10) || 0)
             };
             if (!fd.name) { self.showToast('名称不能为空', 'error'); return; }
             if (!fd.leaderId) { self.showToast('请选择队长', 'error'); return; }
@@ -903,6 +1030,10 @@ GLaDOSConsole.prototype.showTeamFormModal = async function (teamId) {
             } catch (e) { self.showToast('保存失败：' + e.message, 'error'); }
         }
     });
+    setTimeout(function () {
+        updateMicrokernelSettingsVisibility();
+        document.getElementById('teamFormHarnessMode').addEventListener('change', updateMicrokernelSettingsVisibility);
+    }, 0);
 };
 
 GLaDOSConsole.prototype.deleteTeam = async function (teamId) {
@@ -1255,7 +1386,7 @@ GLaDOSConsole.prototype.wsEditContent = function (path, data) {
         var content = document.getElementById('wsEditorContent').value;
         try {
             var r = await self.authFetch('/api/workspace/content', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path: path, content: content })
             });
             if (r.ok) self.showToast('已保存', 'success');
@@ -1324,7 +1455,7 @@ GLaDOSConsole.prototype.wsCreateFile = function () {
     self.wsPromptName('新建文件', '文件名（如 README.md）', function (name) {
         var path = self.joinWsPath(self._wsPath, name);
         self.authFetch('/api/workspace/content', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ path: path, content: '' })
         }).then(function (r) {
             if (r.ok) {
@@ -1342,7 +1473,7 @@ GLaDOSConsole.prototype.wsRename = function (parent, name) {
     self.wsPromptName('重命名', name, function (newName) {
         if (newName === name) return;
         self.authFetch('/api/workspace/rename', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ path: path, newName: newName })
         }).then(function (r) {
             if (r.ok) { self.showToast('已重命名', 'success'); self.wsRenderExplorer(self._wsPath); }
@@ -1364,7 +1495,7 @@ GLaDOSConsole.prototype.wsDelete = function (parent, name, isDir) {
         confirmText: '确认删除', cancelText: '取消', confirmClass: 'btn-danger',
         onConfirm: function () {
             self.authFetch('/api/workspace/delete', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                method: 'DELETE', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ path: path })
             }).then(function (r) {
                 if (r.ok) { self.showToast('已删除', 'success'); self.wsRenderExplorer(self._wsPath); }
@@ -1455,8 +1586,10 @@ GLaDOSConsole.prototype.loadTaskBoard = async function (teamId) {
                 }
                 var cardCls = t.status === 'IN_PROGRESS' ? 'task-card-active' : t.status === 'PENDING' ? 'task-card-pending' : t.status === 'BLOCKED' ? 'task-card-blocked' : t.status === 'CANCELLED' ? 'task-card-cancelled' : 'task-card-done';
                 var borderColor = t.status === 'IN_PROGRESS' ? 'var(--primary)' : t.status === 'PENDING' ? 'var(--warning)' : t.status === 'BLOCKED' ? '#ef4444' : t.status === 'CANCELLED' ? '#9ca3af' : 'var(--text-secondary)';
+                var safeTaskId = self.escapeJsString(t.id || '');
+                var safeTeamId = self.escapeJsString(teamId || '');
                 h += '<div class="' + cardCls + '" style="padding:6px 8px;margin-bottom:4px;border-radius:4px;font-size:12px;border-left:3px solid ' + borderColor +
-                    ';cursor:pointer;" onclick="app.showTaskActions(\'' + teamId + '\',\'' + t.id + '\',\'' + self.escapeJsString(t.status) + '\',\'' + self.escapeJsString(t.title) + '\')">' +
+                    ';cursor:pointer;" onclick="app.showTaskActions(\'' + safeTeamId + '\',\'' + safeTaskId + '\',\'' + self.escapeJsString(t.status) + '\',\'' + self.escapeJsString(t.title) + '\')">' +
                     '<div style="font-weight:500;">' + self.escapeHtml(t.title.substring(0, 40)) + '</div>' +
                     '<div style="color:var(--text-secondary);margin-top:2px;">' +
                     (t.status === 'IN_PROGRESS' ? '🔄 ' : t.status === 'PENDING' ? '⏳ ' : t.status === 'BLOCKED' ? '🚫 ' : t.status === 'CANCELLED' ? '❌ ' : '✅ ') +
@@ -1512,7 +1645,7 @@ GLaDOSConsole.prototype.showTaskActions = function (teamId, taskId, status, titl
     var html = '<div style="font-weight:500;margin-bottom:12px;">' + this.escapeHtml(title) + '</div>';
     buttons.forEach(function (b) {
         html += '<button class="btn btn-sm ' + b.cls + '" style="margin:4px;width:100%;" ' +
-            'onclick="app.doTaskAction(\'' + self.escapeJsString(teamId) + '\',\'' + taskId + '\',\'' + b.action + '\')">' + b.text + '</button>';
+            'onclick="app.doTaskAction(\'' + self.escapeJsString(teamId) + '\',\'' + self.escapeJsString(taskId) + '\',\'' + self.escapeJsString(b.action) + '\')">' + b.text + '</button>';
     });
     this.showModal('任务操作', html, null);
 };
@@ -1523,7 +1656,7 @@ GLaDOSConsole.prototype.showTaskActions = function (teamId, taskId, status, titl
 GLaDOSConsole.prototype.doTaskAction = async function (teamId, taskId, action) {
     this.hideModal();
     try {
-        var resp = await this.authFetch('/api/teams/' + encodeURIComponent(teamId) + '/tasks/' + taskId, {
+        var resp = await this.authFetch('/api/teams/' + encodeURIComponent(teamId) + '/tasks/' + encodeURIComponent(taskId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: action })

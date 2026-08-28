@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.collaboration.strategy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
@@ -21,8 +23,8 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("collaboration");
 
-    /** 投票选项提取正则（共识模式使用） */
-    private static final Pattern VOTE_PATTERN = Pattern.compile("\\[投票[:：]?\\s*([^\\]]+)\\]");
+    /** Server-validated vote schema; prose conventions do not control flow. */
+    private static final ObjectMapper VOTE_MAPPER = new ObjectMapper();
 
     /** 路由指令提取正则：[NEXT:角色名]（动态路由使用） */
     private static final Pattern NEXT_PATTERN = Pattern.compile("\\[NEXT[:：]\\s*([^\\]]+)\\]");
@@ -191,8 +193,8 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
         } else {
             prompt.append("基于之前的讨论，请补充你的观点或调整你的立场。\n");
         }
-        prompt.append("\n讨论结束后，请在回复末尾用 [投票:你的选择] 格式表明最终选择。\n");
-        prompt.append("例如：[投票:方案A] 或 [投票:同意] 或 [投票:反对]");
+        prompt.append("\n讨论结束后，只能返回一个 JSON 投票对象，不要添加 Markdown 或其它文本：\n");
+        prompt.append("{\"vote\":\"你的选择\"}");
         return prompt.toString();
     }
 
@@ -272,11 +274,12 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
     // -------------------------------------------------------------------------
 
     private Map<String, List<String>> collectVotes(List<RoleAgent> agents, SharedContext context) {
-        Map<String, List<String>> votes = new HashMap<>();
+        Map<String, List<String>> votes = new TreeMap<>();
+        Set<String> seenVoters = new HashSet<>();
         List<AgentMessage> recentMessages = context.getRecentMessages(agents.size());
         for (AgentMessage msg : recentMessages) {
             String vote = extractVote(msg.getContent());
-            if (vote != null) {
+            if (vote != null && seenVoters.add(msg.getAgentRole())) {
                 votes.computeIfAbsent(vote, k -> new ArrayList<>()).add(msg.getAgentRole());
             }
         }
@@ -285,8 +288,15 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
 
     private String extractVote(String content) {
         if (content == null) return null;
-        Matcher matcher = VOTE_PATTERN.matcher(content);
-        return matcher.find() ? matcher.group(1).trim() : null;
+        try {
+            JsonNode node = VOTE_MAPPER.readTree(content.trim());
+            if (node == null || !node.isObject() || node.size() != 1
+                    || !node.has("vote") || !node.get("vote").isTextual()) return null;
+            String vote = node.get("vote").asText().trim();
+            return vote.isEmpty() || vote.length() > 200 ? null : vote;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private boolean checkConsensus(Map<String, List<String>> votes, int totalVoters, double threshold) {
@@ -296,7 +306,8 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
 
     private String getMajorityOption(Map<String, List<String>> votes) {
         return votes.entrySet().stream()
-                .max(Comparator.comparingInt(e -> e.getValue().size()))
+                .max(Comparator.<Map.Entry<String, List<String>>>comparingInt(e -> e.getValue().size())
+                        .thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
                 .map(Map.Entry::getKey)
                 .orElse("无");
     }

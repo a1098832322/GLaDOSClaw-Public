@@ -124,13 +124,3 @@
         opacity: 0;
     }
 }
-
-/* Dark Theme Toast */
-body.dark-theme .toast {
-    box-shadow: 0 4px 12px rgba(0, 255, 65, 0.2);
-}
-
-body.dark-theme .toast-close:hover {
-    background: rgba(0, 255, 65, 0.1);
-    color: var(--primary);
-}

@@ -30,12 +30,6 @@
     color: var(--text);
 }
 
-body.dark-theme .form-control {
-    background: #0a0a0a;
-    border: 1px solid #333;
-    color: #e0e7ff;
-}
-
 .form-control:focus {
     outline: none;
     border-color: var(--primary);
@@ -47,19 +41,9 @@ select.form-control {
     padding: 0 10px;
 }
 
-body.dark-theme .form-control:focus {
-    border-color: #00ff41;
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.2);
-}
-
 .form-control:disabled {
     background: var(--bg);
     cursor: not-allowed;
-}
-
-body.dark-theme .form-control:disabled {
-    background: #1a1a1a;
-    color: #666;
 }
 
 .form-row {
@@ -84,44 +68,8 @@ select {
     border: 1px solid var(--border);
 }
 
-body.dark-theme input[type="text"],
-body.dark-theme input[type="password"],
-body.dark-theme input[type="number"],
-body.dark-theme input[type="email"],
-body.dark-theme input[type="date"],
-body.dark-theme input[type="search"],
-body.dark-theme textarea,
-body.dark-theme select {
-    background: #0a0a0a;
-    border-color: #333;
-    color: #e0e7ff;
-}
-
-body.dark-theme input[type="text"]:focus,
-body.dark-theme input[type="password"]:focus,
-body.dark-theme input[type="number"]:focus,
-body.dark-theme input[type="email"]:focus,
-body.dark-theme input[type="date"]:focus,
-body.dark-theme input[type="search"]:focus,
-body.dark-theme textarea:focus,
-body.dark-theme select:focus {
-    border-color: #00ff41;
-    box-shadow: 0 0 8px rgba(0, 255, 65, 0.2);
-    outline: none;
-}
-
 /* Select 下拉选项暗色样式 */
-body.dark-theme select option {
-    background: #1a1a1a;
-    color: #e0e7ff;
-}
-
 /* Checkbox 和 Radio 暗色样式 */
-body.dark-theme input[type="checkbox"],
-body.dark-theme input[type="radio"] {
-    accent-color: #00ff41;
-}
-
 /* 帮助提示问号图标 */
 .help-tip {
     display: inline-flex;
@@ -138,6 +86,47 @@ body.dark-theme input[type="radio"] {
     vertical-align: middle;
     margin-left: 4px;
     position: relative;
+    isolation: isolate;
+}
+
+.help-tip::after {
+    content: attr(data-tooltip);
+    position: fixed;
+    z-index: 20;
+    left: var(--help-tip-left, 16px);
+    top: var(--help-tip-top, 16px);
+    bottom: auto;
+    width: max-content;
+    max-width: min(300px, calc(100vw - 32px));
+    padding: 8px 10px;
+    border: 1px solid rgba(37, 53, 80, 0.16);
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 8px 22px rgba(35, 51, 78, 0.16);
+    color: #2c3850;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-align: left;
+    white-space: normal;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-100%);
+    visibility: hidden;
+    transition: opacity .16s ease, transform .16s ease, visibility .16s step-end;
+}
+
+.help-tip:hover::after,
+.help-tip:focus-visible::after {
+    opacity: 1;
+    transform: translateY(-100%);
+    visibility: visible;
+    transition: opacity .16s ease, transform .16s ease;
+}
+
+.help-tip[data-tooltip-placement="bottom"]:hover::after,
+.help-tip[data-tooltip-placement="bottom"]:focus-visible::after {
+    transform: none;
 }
 
 .help-tip:hover {
@@ -145,14 +134,16 @@ body.dark-theme input[type="radio"] {
     color: #fff;
 }
 
-body.dark-theme .help-tip {
-    background: #444;
-    color: #999;
+.help-tip:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--primary) 52%, transparent);
+    outline-offset: 2px;
 }
 
-body.dark-theme .help-tip:hover {
-    background: #00ff41;
-    color: #1a1a1a;
+body.dark-theme .help-tip::after {
+    border-color: rgba(103, 232, 249, 0.28);
+    background: #17102f;
+    box-shadow: 0 10px 26px rgba(3, 1, 12, 0.38);
+    color: #f5f3ff;
 }
 
 /* 输入框校验失败状态（失焦即时校验） */

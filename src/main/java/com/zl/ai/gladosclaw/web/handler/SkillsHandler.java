@@ -65,6 +65,10 @@ public class SkillsHandler {
                     && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String name = URLDecoder.decode(
                         path.substring(WebUtils.API_SKILLS.length() + 1), StandardCharsets.UTF_8);
+                if (!WebUtils.isValidIdentifier(name)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Invalid skill name"), corsOrigin);
+                    return;
+                }
                 String content = skillsLoader.loadSkill(name);
                 if (content != null) {
                     ObjectNode result = WebUtils.MAPPER.createObjectNode();
@@ -76,10 +80,14 @@ public class SkillsHandler {
                 }
 
             } else if (path.startsWith(WebUtils.API_SKILLS + WebUtils.PATH_SEPARATOR)
-                    && (WebUtils.HTTP_METHOD_DELETE.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+                    && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
 
                 String name = URLDecoder.decode(
                         path.substring(WebUtils.API_SKILLS.length() + 1), StandardCharsets.UTF_8);
+                if (!WebUtils.isValidIdentifier(name)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Invalid skill name"), corsOrigin);
+                    return;
+                }
 
                 if (skillsLoader.deleteWorkspaceSkill(name)) {
                     ObjectNode result = WebUtils.MAPPER.createObjectNode();
@@ -90,10 +98,14 @@ public class SkillsHandler {
                 }
 
             } else if (path.startsWith(WebUtils.API_SKILLS + WebUtils.PATH_SEPARATOR)
-                    && (WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+                    && WebUtils.HTTP_METHOD_PUT.equals(method)) {
 
                 String name = URLDecoder.decode(
                         path.substring(WebUtils.API_SKILLS.length() + 1), StandardCharsets.UTF_8);
+                if (!WebUtils.isValidIdentifier(name)) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Invalid skill name"), corsOrigin);
+                    return;
+                }
                 String body = WebUtils.readRequestBody(exchange);
                 JsonNode bodyJson = WebUtils.MAPPER.readTree(body);
                 String content = bodyJson.has("content") ? bodyJson.get("content").asText() : null;
@@ -113,7 +125,7 @@ public class SkillsHandler {
             }
         } catch (Exception e) {
             logger.error("Skills API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 }

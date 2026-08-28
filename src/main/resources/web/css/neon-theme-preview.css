@@ -1,0 +1,1328 @@
+/* Theme finish: this file is loaded last so dark-mode accents win over legacy rules. */
+:root {
+    --logo-shell-fill: #b97946;
+    --logo-shell-shadow: rgba(91, 58, 28, 0.62);
+    --logo-shell-highlight: rgba(255, 220, 160, 0.34);
+    --logo-outline: rgba(91, 58, 28, 0.34);
+    --logo-accent: #38bdf8;
+    --logo-portal-orange: #f59e0b;
+    --logo-crease: rgba(91, 58, 28, 0.58);
+    --logo-potato-spot: rgba(91, 58, 28, 0.68);
+    --logo-eye-shadow: #1f2937;
+    --logo-eye-plate: #d7d5c9;
+    --logo-eye-outline: #64748b;
+    --logo-eye-slot: #030712;
+    --logo-eye-tab: #111827;
+    --logo-lens: #fbbf24;
+    --logo-lens-ring: #f97316;
+    --logo-lens-glow: rgba(251, 191, 36, 0.88);
+    --logo-lens-highlight: #fff7ed;
+}
+
+body.dark-theme {
+    --primary: #22d3ee;
+    --primary-hover: #67e8f9;
+    --primary-light: rgba(34, 211, 238, 0.14);
+    --bg: #090614;
+    --bg-dark: #120c27;
+    --card: rgba(19, 12, 42, 0.88);
+    --text: #f5f3ff;
+    --text-secondary: #c4b5d4;
+    --border: rgba(167, 139, 250, 0.34);
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --error: #fb7185;
+    --disabled: #6b647d;
+    --chat-user-bg: #0891b2;
+    --chat-assistant-bg: rgba(42, 25, 78, 0.88);
+    --code-bg: rgba(167, 139, 250, 0.14);
+    --theme-surface: rgba(18, 10, 43, 0.86);
+    --theme-surface-strong: rgba(12, 8, 30, 0.9);
+    --theme-surface-input: rgba(7, 5, 21, 0.86);
+    --theme-surface-hover: rgba(34, 211, 238, 0.12);
+    --theme-border: rgba(167, 139, 250, 0.34);
+    --theme-shadow: 0 20px 54px rgba(3, 1, 12, 0.42);
+    --logo-shell-fill: #92552f;
+    --logo-shell-shadow: rgba(48, 27, 15, 0.84);
+    --logo-shell-highlight: rgba(218, 143, 75, 0.28);
+    --logo-outline: rgba(205, 133, 72, 0.42);
+    --logo-accent: #22d3ee;
+    --logo-portal-orange: #f59e0b;
+    --logo-crease: rgba(48, 27, 15, 0.78);
+    --logo-potato-spot: rgba(48, 27, 15, 0.86);
+    --logo-eye-shadow: #1f2937;
+    --logo-eye-plate: #d7d5c9;
+    --logo-eye-outline: #64748b;
+    --logo-eye-slot: #030712;
+    --logo-eye-tab: #111827;
+    --logo-lens: #fbbf24;
+    --logo-lens-ring: #f97316;
+    --logo-lens-glow: rgba(251, 191, 36, 0.88);
+    --logo-lens-highlight: #fff7ed;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body.dark-theme .logo-mark {
+    filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.22)) drop-shadow(0 6px 12px rgba(3, 1, 12, 0.32));
+}
+
+body:not(.dark-theme) .logo-mark {
+    background-image: url('/img/glados-mark-light.png');
+}
+
+body:not(.dark-theme) .login-logo {
+    background-image: url('/img/glados-logo-light.png');
+    filter: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.16));
+}
+
+body.dark-theme .login-logo {
+    background-image: url('/img/glados-logo.png');
+}
+
+body:not(.dark-theme) .brand-logo {
+    content: url('/img/glados-logo-light.png?v=20260820e');
+}
+
+body:not(.dark-theme) .login-brand-logo {
+    content: url('/img/glados-logo-light.png?v=20260820e');
+    filter: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.16));
+}
+
+body.dark-theme .brand-logo {
+    content: url('/img/glados-logo.png?v=20260820e');
+}
+
+body.dark-theme .login-brand-logo {
+    content: url('/img/glados-logo.png?v=20260820e');
+}
+
+body.dark-theme .version-badge {
+    background: rgba(34, 211, 238, 0.10);
+    border-color: rgba(103, 232, 249, 0.28);
+    color: #a5f3fc;
+}
+
+body.dark-theme .logo-mark {
+    --logo-shell-fill: #92552f;
+    --logo-shell-shadow: rgba(48, 27, 15, 0.84);
+    --logo-shell-highlight: rgba(218, 143, 75, 0.28);
+    --logo-outline: rgba(148, 163, 184, 0.40);
+    --logo-crease: rgba(48, 31, 18, 0.72);
+    --logo-potato-spot: rgba(48, 27, 15, 0.86);
+    --logo-eye-shadow: #0b1120;
+    --logo-eye-plate: #c4c2b7;
+    --logo-eye-outline: #475569;
+    --logo-lens: #fbbf24;
+    --logo-lens-ring: #fb923c;
+}
+
+body:not(.dark-theme) .sidebar,
+body:not(.dark-theme) .page-header,
+body:not(.dark-theme) .card,
+body:not(.dark-theme) .chat-container,
+body:not(.dark-theme) .login-modal,
+body:not(.dark-theme) .modal-content {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+/* Keep the shell translucent so the page background remains visible in light mode. */
+body:not(.dark-theme) .sidebar {
+    background: rgba(255, 255, 255, 0.46);
+}
+
+body:not(.dark-theme) .page-header {
+    background: rgba(255, 255, 255, 0.40);
+}
+
+/* Light shell boundaries fade into the glass surfaces instead of creating
+   hard dividers. Dark mode keeps its original, higher-contrast boundaries. */
+body:not(.dark-theme) .sidebar {
+    border-right-color: transparent;
+}
+
+body:not(.dark-theme) .main-content {
+    position: relative;
+}
+
+body:not(.dark-theme) .main-content::before {
+    content: '';
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: var(--sidebar-width);
+    width: 28px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+body:not(.dark-theme) .logo,
+body:not(.dark-theme) .page-header {
+    position: relative;
+    border-bottom-color: transparent;
+}
+
+body:not(.dark-theme) .logo::after,
+body:not(.dark-theme) .page-header::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    bottom: -16px;
+    left: 0;
+    height: 16px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+body:not(.dark-theme) .logo::after {
+    right: 12px;
+    left: 12px;
+}
+
+/* Light-mode brand bar: keep the existing mark, name, and release label,
+   but give them a more deliberate glass-and-light finish. */
+body:not(.dark-theme) .logo {
+    isolation: isolate;
+    min-height: 80px;
+    padding: 16px 20px;
+    gap: 12px;
+    overflow: visible;
+    background:
+        linear-gradient(104deg, rgba(255, 255, 255, 0.60) 0%, rgba(255, 248, 245, 0.42) 48%, rgba(240, 249, 255, 0.26) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), inset 0 -1px 0 rgba(251, 146, 60, 0.10);
+}
+
+body:not(.dark-theme) .logo::after {
+    z-index: 0;
+    right: 10px;
+    left: 10px;
+    height: 22px;
+    bottom: -22px;
+    background: linear-gradient(180deg, rgba(251, 146, 60, 0.13), rgba(125, 211, 252, 0));
+    filter: blur(3px);
+}
+
+body:not(.dark-theme) .logo > .brand-logo,
+body:not(.dark-theme) .logo > .logo-info {
+    position: relative;
+    z-index: 1;
+}
+
+body:not(.dark-theme) .logo > .brand-logo {
+    filter:
+        saturate(1.18)
+        contrast(1.05)
+        drop-shadow(0 6px 10px rgba(249, 115, 22, 0.30))
+        drop-shadow(0 0 12px rgba(244, 114, 182, 0.16));
+}
+
+body:not(.dark-theme) .logo-info {
+    gap: 9px;
+}
+
+body:not(.dark-theme) .logo-text {
+    color: transparent;
+    background: linear-gradient(104deg, #2d1b54 0%, #7c3aed 48%, #ea580c 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    font-weight: 780;
+    letter-spacing: 0;
+    text-shadow: 0 1px 10px rgba(124, 58, 237, 0.16);
+}
+
+body:not(.dark-theme) .version-badge {
+    color: #6d28d9;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.70), rgba(245, 243, 255, 0.42));
+    border-color: rgba(139, 92, 246, 0.24);
+    border-radius: 6px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 4px 12px rgba(124, 58, 237, 0.12);
+    backdrop-filter: blur(9px) saturate(1.16);
+    -webkit-backdrop-filter: blur(9px) saturate(1.16);
+    letter-spacing: 0;
+}
+
+/* Light login: gently move the existing image through a soft-focus range so
+   the background feels misty and alive, while the form remains still. */
+body:not(.dark-theme) .login-overlay::before {
+    transform: scale(1.10) translate3d(-1.2%, -0.8%, 0);
+    transform-origin: center;
+    will-change: transform, filter;
+    animation: light-login-atmosphere 18s ease-in-out infinite alternate;
+}
+
+@keyframes light-login-atmosphere {
+    0% {
+        filter: blur(11px) saturate(0.88) brightness(1.02);
+        transform: scale(1.10) translate3d(-1.2%, -0.8%, 0);
+    }
+    52% {
+        filter: blur(15px) saturate(0.82) brightness(1.08);
+        transform: scale(1.16) translate3d(1.1%, 0.9%, 0);
+    }
+    100% {
+        filter: blur(12px) saturate(0.90) brightness(1.04);
+        transform: scale(1.12) translate3d(-0.5%, 1.4%, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:not(.dark-theme) .login-overlay::before {
+        animation: none;
+        filter: blur(12px) saturate(0.86) brightness(1.04);
+        transform: scale(1.12);
+    }
+}
+
+body.dark-theme .sidebar,
+body.dark-theme .page-header,
+body.dark-theme .card,
+body.dark-theme .chat-container,
+body.dark-theme .login-modal,
+body.dark-theme .modal-content {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+/* Dark mode uses the same glass treatment, with a lighter overlay than the old opaque shell. */
+body.dark-theme .sidebar {
+    background: rgba(19, 12, 42, 0.48);
+}
+
+/* Shell: keep the page readable over the existing dark background treatment. */
+body.dark-theme .main-content {
+    background: linear-gradient(135deg, rgba(11, 7, 28, 0.44), rgba(30, 14, 60, 0.34));
+    border-left: 1px solid rgba(34, 211, 238, 0.14);
+    box-shadow: -18px 0 48px rgba(4, 2, 16, 0.28);
+    backdrop-filter: blur(6px);
+}
+
+body.dark-theme .page-header {
+    background: rgba(15, 9, 34, 0.44);
+    border-bottom-color: rgba(167, 139, 250, 0.26);
+    backdrop-filter: blur(12px);
+}
+
+body.dark-theme .page-title {
+    color: #f5f3ff;
+    text-shadow: 0 0 18px rgba(167, 139, 250, 0.2);
+}
+
+/* Chat: override the legacy green-terminal rules inside the chat modules. */
+body.dark-theme .chat-container {
+    background: linear-gradient(145deg, rgba(20, 11, 48, 0.94), rgba(10, 7, 27, 0.96));
+    border-color: rgba(167, 139, 250, 0.36);
+    box-shadow: 0 20px 54px rgba(3, 1, 12, 0.42), inset 0 1px 0 rgba(224, 231, 255, 0.05);
+}
+
+body.dark-theme .chat-sidebar {
+    background: rgba(12, 7, 30, 0.58);
+    border-right-color: rgba(167, 139, 250, 0.2);
+}
+
+body.dark-theme .chat-history-item:hover,
+body.dark-theme .chat-history-group-header:hover,
+body.dark-theme .context-menu-item:hover {
+    background: rgba(139, 92, 246, 0.12);
+}
+
+body.dark-theme .chat-history-item.active {
+    background: linear-gradient(90deg, rgba(34, 211, 238, 0.15), rgba(139, 92, 246, 0.2));
+}
+
+body.dark-theme .chat-history-item.active .history-title {
+    color: #67e8f9;
+}
+
+body.dark-theme .chat-history-search,
+body.dark-theme .history-rename-input,
+body.dark-theme .context-menu,
+body.dark-theme .at-mention-popup {
+    background: rgba(18, 10, 43, 0.96);
+    border-color: rgba(167, 139, 250, 0.34);
+    color: #f5f3ff;
+    box-shadow: 0 12px 32px rgba(3, 1, 12, 0.4);
+}
+
+body.dark-theme .chat-messages {
+    background: radial-gradient(circle at 82% 8%, rgba(217, 70, 239, 0.09), transparent 30%), rgba(8, 5, 23, 0.38);
+}
+
+body.dark-theme .message.user .message-content {
+    background: linear-gradient(135deg, #0e7490, #6d28d9);
+    color: #f8fafc;
+    border: 1px solid rgba(103, 232, 249, 0.48);
+    box-shadow: 0 8px 22px rgba(34, 211, 238, 0.12);
+    font-family: inherit;
+}
+
+body.dark-theme .message.assistant .message-content {
+    background: rgba(35, 22, 69, 0.78);
+    color: #f1edff;
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    border-left: 3px solid #a78bfa;
+    box-shadow: 0 8px 20px rgba(4, 2, 16, 0.18);
+    padding-left: 16px;
+}
+
+body.dark-theme .message-content code {
+    background: rgba(34, 211, 238, 0.1);
+    color: #a5f3fc;
+    border-color: rgba(34, 211, 238, 0.24);
+}
+
+body.dark-theme .mermaid-source pre {
+    background: rgba(12, 8, 30, 0.9);
+    border-color: rgba(167, 139, 250, 0.28);
+    color: #e9e3ff;
+}
+
+body.dark-theme .chat-input-container {
+    background: rgba(13, 8, 31, 0.8);
+    border-top-color: rgba(167, 139, 250, 0.26);
+    backdrop-filter: blur(12px);
+}
+
+body.dark-theme .chat-input {
+    background: rgba(7, 5, 21, 0.86);
+    border-color: rgba(167, 139, 250, 0.46);
+    color: #f5f3ff;
+    font-family: inherit;
+}
+
+body.dark-theme .chat-input:focus {
+    border-color: #22d3ee;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12), 0 0 18px rgba(139, 92, 246, 0.16);
+}
+
+body.dark-theme .chat-input::after {
+    content: none;
+    animation: none;
+}
+
+body.dark-theme .btn-send {
+    background: linear-gradient(135deg, #06b6d4, #8b5cf6);
+    color: #f8fafc;
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.24);
+}
+
+body.dark-theme .btn-send:hover {
+    background: linear-gradient(135deg, #22d3ee, #a78bfa);
+    box-shadow: 0 0 22px rgba(34, 211, 238, 0.38), 0 0 30px rgba(217, 70, 239, 0.2);
+}
+
+body.dark-theme .btn-upload {
+    background: rgba(30, 20, 62, 0.72);
+    border-color: rgba(34, 211, 238, 0.52);
+    color: #67e8f9;
+}
+
+body.dark-theme .btn-upload:hover {
+    background: rgba(34, 211, 238, 0.16);
+    border-color: #67e8f9;
+    color: #cffafe;
+}
+
+/* Shared controls and cards. */
+body.dark-theme .btn-primary {
+    background: linear-gradient(135deg, #06b6d4, #8b5cf6);
+    color: #f8fafc;
+    font-weight: 600;
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.24);
+}
+
+body.dark-theme .btn-primary:hover {
+    background: linear-gradient(135deg, #22d3ee, #a78bfa);
+    box-shadow: 0 0 22px rgba(34, 211, 238, 0.38), 0 0 30px rgba(217, 70, 239, 0.2);
+}
+
+body.dark-theme .btn-secondary {
+    background: rgba(30, 20, 62, 0.72);
+    color: #67e8f9;
+    border-color: rgba(34, 211, 238, 0.58);
+}
+
+body.dark-theme .btn-secondary:hover {
+    background: rgba(34, 211, 238, 0.16);
+    color: #cffafe;
+    border-color: #67e8f9;
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.24);
+}
+
+body.dark-theme .btn-text { color: #67e8f9; }
+body.dark-theme .btn-text:hover { background: rgba(34, 211, 238, 0.12); }
+
+body.dark-theme .card {
+    background: rgba(23, 14, 51, 0.8);
+    border-color: rgba(167, 139, 250, 0.3);
+    box-shadow: 0 12px 30px rgba(4, 2, 16, 0.18);
+}
+
+body.dark-theme .theme-toggle {
+    background: rgba(28, 18, 58, 0.88);
+    border-color: rgba(34, 211, 238, 0.72);
+    color: #f0abfc;
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.25), 0 0 22px rgba(217, 70, 239, 0.16);
+}
+
+body.dark-theme .nav-tag {
+    background: linear-gradient(135deg, #d946ef, #8b5cf6);
+    color: #fff;
+}
+
+body.dark-theme .form-control,
+body.dark-theme input[type="text"],
+body.dark-theme input[type="password"],
+body.dark-theme input[type="number"],
+body.dark-theme input[type="email"],
+body.dark-theme input[type="date"],
+body.dark-theme input[type="search"],
+body.dark-theme textarea,
+body.dark-theme select {
+    background: rgba(12, 8, 30, 0.74);
+    border-color: rgba(167, 139, 250, 0.38);
+    color: #f5f3ff;
+}
+
+body.dark-theme .form-control:focus,
+body.dark-theme input[type="text"]:focus,
+body.dark-theme input[type="password"]:focus,
+body.dark-theme input[type="number"]:focus,
+body.dark-theme input[type="email"]:focus,
+body.dark-theme input[type="date"]:focus,
+body.dark-theme input[type="search"]:focus,
+body.dark-theme textarea:focus,
+body.dark-theme select:focus {
+    border-color: #22d3ee;
+    box-shadow: 0 0 10px rgba(34, 211, 238, 0.28);
+}
+
+body.dark-theme select option { background: #17102f; color: #f5f3ff; }
+body.dark-theme input[type="checkbox"],
+body.dark-theme input[type="radio"] { accent-color: #22d3ee; }
+body.dark-theme .help-tip:hover { background: #22d3ee; color: #0f0824; }
+
+
+/* Final dark-mode overrides for legacy terminal-green controls and overlays. */
+body.dark-theme .modal,
+body.dark-theme .modal-content,
+body.dark-theme .login-modal,
+body.dark-theme .dialog,
+body.dark-theme .context-menu,
+body.dark-theme .dropdown-menu,
+body.dark-theme .popover,
+body.dark-theme .toast {
+    background: linear-gradient(145deg, rgba(27, 16, 58, 0.96), rgba(12, 8, 31, 0.97));
+    color: #f5f3ff;
+    border-color: rgba(167, 139, 250, 0.38);
+    box-shadow: 0 20px 54px rgba(3, 1, 12, 0.48), 0 0 26px rgba(34, 211, 238, 0.10);
+    backdrop-filter: blur(14px);
+}
+
+body.dark-theme .login-overlay {
+    background: rgba(9, 6, 29, 0.76);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+body.dark-theme .login-overlay::before {
+    filter: blur(14px) saturate(0.32) brightness(0.42) hue-rotate(8deg);
+}
+
+body.dark-theme .modal-overlay,
+body.dark-theme .modal-backdrop {
+    background: rgba(4, 2, 14, 0.7);
+}
+
+body.dark-theme button:not(.btn-danger):not(.btn-delete):not(.btn-remove):not(.toast-close),
+body.dark-theme .btn:not(.btn-danger):not(.btn-delete):not(.btn-remove),
+body.dark-theme .pagination button,
+body.dark-theme .page-btn,
+body.dark-theme .icon-btn,
+body.dark-theme .tool-btn,
+body.dark-theme .action-btn {
+    border-color: rgba(34, 211, 238, 0.45);
+}
+
+body.dark-theme button:not(.btn-danger):not(.btn-delete):not(.btn-remove):hover,
+body.dark-theme .btn:not(.btn-danger):not(.btn-delete):not(.btn-remove):hover,
+body.dark-theme .pagination button:hover,
+body.dark-theme .page-btn:hover,
+body.dark-theme .icon-btn:hover,
+body.dark-theme .tool-btn:hover,
+body.dark-theme .action-btn:hover {
+    color: #cffafe;
+    border-color: #67e8f9;
+    background-color: rgba(34, 211, 238, 0.14);
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.22), 0 0 24px rgba(139, 92, 246, 0.14);
+}
+
+body.dark-theme .btn-success,
+body.dark-theme .status-success,
+body.dark-theme .badge-success {
+    background: rgba(74, 222, 128, 0.14);
+    color: #86efac;
+    border-color: rgba(74, 222, 128, 0.48);
+    box-shadow: none;
+}
+
+body.dark-theme .btn-primary,
+body.dark-theme .btn-send,
+body.dark-theme .active > button,
+body.dark-theme button.active,
+body.dark-theme .page-btn.active,
+body.dark-theme .pagination .active {
+    background: linear-gradient(135deg, #0891b2, #7c3aed);
+    color: #f8fafc;
+    border-color: rgba(103, 232, 249, 0.68);
+    box-shadow: 0 0 18px rgba(34, 211, 238, 0.25), 0 0 28px rgba(139, 92, 246, 0.2);
+}
+
+body.dark-theme .btn-secondary,
+body.dark-theme .btn-outline,
+body.dark-theme .btn-upload,
+body.dark-theme .chat-action-btn,
+body.dark-theme .scroll-to-bottom {
+    background: rgba(27, 16, 58, 0.78);
+    color: #a5f3fc;
+    border-color: rgba(34, 211, 238, 0.5);
+    box-shadow: 0 8px 20px rgba(3, 1, 12, 0.24);
+}
+
+body.dark-theme .modal-header,
+body.dark-theme .modal-footer {
+    border-color: rgba(167, 139, 250, 0.24);
+}
+
+body.dark-theme .modal-title,
+body.dark-theme .dialog-title,
+body.dark-theme .toast-title {
+    color: #f5f3ff;
+    text-shadow: 0 0 14px rgba(167, 139, 250, 0.18);
+}
+
+body.dark-theme .toast,
+body.dark-theme .toast-success,
+body.dark-theme .toast-error,
+body.dark-theme .toast-warning,
+body.dark-theme .toast-info {
+    box-shadow: 0 14px 34px rgba(3, 1, 12, 0.42), 0 0 18px rgba(139, 92, 246, 0.1);
+}
+
+body.dark-theme .toast-close:hover {
+    background: rgba(34, 211, 238, 0.14);
+    color: #67e8f9;
+}
+
+body.dark-theme .card:hover,
+body.dark-theme .agent-card:hover,
+body.dark-theme .plugin-card:hover,
+body.dark-theme .skill-card:hover {
+    border-color: rgba(34, 211, 238, 0.46);
+    box-shadow: 0 14px 30px rgba(3, 1, 12, 0.26), 0 0 22px rgba(139, 92, 246, 0.12);
+}
+
+body.dark-theme ::selection {
+    color: #f8fafc;
+    background: rgba(139, 92, 246, 0.62);
+}
+
+/* Remaining legacy controls: decorative accents are cyan/violet/magenta.
+   Green is reserved for semantic success states below. */
+body.dark-theme .chat-input {
+    background: rgba(7, 5, 21, 0.86);
+    border-color: rgba(167, 139, 250, 0.46);
+    color: #f5f3ff;
+    font-family: inherit;
+}
+
+body.dark-theme .chat-input:focus,
+body.dark-theme .form-control:focus,
+body.dark-theme input:focus,
+body.dark-theme textarea:focus,
+body.dark-theme select:focus {
+    border-color: #22d3ee;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12), 0 0 18px rgba(139, 92, 246, 0.16);
+}
+
+body.dark-theme .chat-welcome,
+body.dark-theme .chat-welcome h2,
+body.dark-theme .message.user .message-content,
+body.dark-theme .message-content code,
+body.dark-theme .message-copy-btn,
+body.dark-theme .message-retry-btn,
+body.dark-theme .code-copy-btn,
+body.dark-theme .scroll-to-top-btn,
+body.dark-theme .scroll-to-bottom-btn,
+body.dark-theme .scroll-to-bottom-btn-session,
+body.dark-theme .btn-chat,
+body.dark-theme .btn-edit,
+body.dark-theme .btn-page,
+body.dark-theme .page-number,
+body.dark-theme .btn-search-toggle,
+body.dark-theme .search-box-expandable .btn-search-clear:hover,
+body.dark-theme .btn-refresh:hover {
+    color: #67e8f9;
+    border-color: rgba(34, 211, 238, 0.56);
+}
+
+body.dark-theme .message.user .message-content {
+    background: linear-gradient(135deg, #0e7490, #6d28d9);
+    color: #f8fafc;
+    border-color: rgba(103, 232, 249, 0.48);
+}
+
+body.dark-theme .message.assistant .message-content {
+    background: rgba(35, 22, 69, 0.78);
+    color: #f1edff;
+    border-left-color: #a78bfa;
+}
+
+body.dark-theme .message-content code {
+    background: rgba(34, 211, 238, 0.1);
+    color: #a5f3fc;
+}
+
+body.dark-theme .message-token-info {
+    color: var(--text-secondary);
+    opacity: 0.8;
+}
+
+body.dark-theme .chat-welcome h2 {
+    text-shadow: 0 0 10px rgba(34, 211, 238, 0.34);
+}
+
+body.dark-theme .message-copy-btn:hover,
+body.dark-theme .message-retry-btn:hover,
+body.dark-theme .code-copy-btn:hover,
+body.dark-theme .modal-close:hover {
+    background: rgba(34, 211, 238, 0.12);
+    color: #67e8f9;
+    border-color: #67e8f9;
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.2), 0 0 22px rgba(139, 92, 246, 0.12);
+}
+
+body.dark-theme .message-copy-btn.copied,
+body.dark-theme .toast-success,
+body.dark-theme .status-success {
+    background: rgba(74, 222, 128, 0.14);
+    color: #86efac;
+    border-color: rgba(74, 222, 128, 0.48);
+    box-shadow: none;
+}
+
+body.dark-theme .chat-container {
+    box-shadow: 0 20px 54px rgba(3, 1, 12, 0.42), inset 0 1px 0 rgba(224, 231, 255, 0.05);
+}
+
+body.dark-theme .context-menu,
+body.dark-theme .at-mention-popup,
+body.dark-theme .history-rename-input {
+    background: linear-gradient(145deg, rgba(27, 16, 58, 0.96), rgba(12, 8, 31, 0.97));
+    border-color: rgba(167, 139, 250, 0.38);
+    box-shadow: 0 20px 54px rgba(3, 1, 12, 0.48), 0 0 24px rgba(139, 92, 246, 0.12);
+}
+
+body.dark-theme .context-menu-item:hover,
+body.dark-theme .at-mention-item:hover,
+body.dark-theme .at-mention-item.selected,
+body.dark-theme .thinking-header:hover,
+body.dark-theme .team-list-item.selected,
+body.dark-theme .team-msg.outgoing {
+    background: rgba(34, 211, 238, 0.12);
+}
+
+body.dark-theme .chat-input-container,
+body.dark-theme .thinking-block,
+body.dark-theme .thinking-content,
+body.dark-theme .team-chat-input-area {
+    background: rgba(13, 8, 31, 0.78);
+    border-color: rgba(167, 139, 250, 0.26);
+}
+
+body.dark-theme .chat-input::after {
+    content: none;
+    animation: none;
+}
+
+body.dark-theme .btn-chat,
+body.dark-theme .btn-edit,
+body.dark-theme .btn-page,
+body.dark-theme .btn-search-toggle,
+body.dark-theme .page-number {
+    background: rgba(27, 16, 58, 0.78);
+}
+
+body.dark-theme .scroll-to-top-btn,
+body.dark-theme .scroll-to-bottom-btn,
+body.dark-theme .scroll-to-bottom-btn-session {
+    background: rgba(27, 16, 58, 0.9);
+    color: #67e8f9;
+    border-color: rgba(34, 211, 238, 0.42);
+    box-shadow: 0 4px 16px rgba(3, 1, 12, 0.34), 0 0 18px rgba(34, 211, 238, 0.12);
+}
+
+body.dark-theme .scroll-to-top-btn:hover,
+body.dark-theme .scroll-to-bottom-btn:hover,
+body.dark-theme .scroll-to-bottom-btn-session:hover {
+    background: rgba(34, 211, 238, 0.14);
+    color: #cffafe;
+    border-color: #67e8f9;
+    box-shadow: 0 6px 20px rgba(3, 1, 12, 0.38), 0 0 24px rgba(139, 92, 246, 0.2);
+}
+
+body.dark-theme .btn-upload:hover,
+body.dark-theme .btn-secondary:hover,
+body.dark-theme .btn-text:hover,
+body.dark-theme .btn-chat:hover,
+body.dark-theme .btn-edit:hover,
+body.dark-theme .btn-page:hover:not(:disabled),
+body.dark-theme .btn-search-toggle:hover,
+body.dark-theme .btn-search-toggle.active,
+body.dark-theme .btn-sm-toggle.active {
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(139, 92, 246, 0.2));
+    color: #cffafe;
+    border-color: #67e8f9;
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.2), 0 0 24px rgba(139, 92, 246, 0.14);
+}
+
+body.dark-theme .btn-install,
+body.dark-theme .nav-tag,
+body.dark-theme .theme-toggle:hover,
+body.dark-theme .help-tip:hover {
+    background: linear-gradient(135deg, #06b6d4, #8b5cf6);
+    color: #f8fafc;
+    border-color: rgba(103, 232, 249, 0.68);
+}
+
+body.dark-theme .btn-send,
+body.dark-theme .btn-primary,
+body.dark-theme .btn-upload:hover,
+body.dark-theme .mcp .toggle-label input[type="checkbox"]:checked + .toggle-slider,
+body.dark-theme input[type="checkbox"]:checked,
+body.dark-theme input[type="radio"]:checked {
+    accent-color: #22d3ee;
+}
+
+body.dark-theme .btn-install,
+body.dark-theme .btn-send,
+body.dark-theme .btn-primary,
+body.dark-theme .btn-sm-toggle.active {
+    background: linear-gradient(135deg, #0891b2, #7c3aed);
+    color: #f8fafc;
+}
+
+body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider,
+body.dark-theme .btn-sm-toggle.active {
+    border-color: rgba(103, 232, 249, 0.68);
+}
+
+body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider {
+    background: linear-gradient(135deg, #06b6d4, #8b5cf6);
+}
+
+body.dark-theme .badge-success,
+body.dark-theme .btn-success,
+body.dark-theme .status-success,
+body.dark-theme .badge-active,
+body.dark-theme .badge-enabled {
+    background: rgba(74, 222, 128, 0.14);
+    color: #86efac;
+    border-color: rgba(74, 222, 128, 0.48);
+    box-shadow: none;
+}
+
+body.dark-theme .badge-disabled {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fda4af;
+    border-color: rgba(239, 68, 68, 0.48);
+}
+
+body.dark-theme .badge-error {
+    background: rgba(251, 113, 133, 0.12);
+    color: #fda4af;
+    border-color: rgba(251, 113, 133, 0.42);
+}
+
+body.dark-theme .badge-loaded {
+    background: rgba(139, 92, 246, 0.16);
+    color: #c4b5fd;
+    border-color: rgba(167, 139, 250, 0.42);
+}
+
+body.dark-theme .message-token-info .ctx-yellow { color: #fbbf24; }
+body.dark-theme .message-token-info .ctx-orange { color: #fdba74; }
+body.dark-theme .message-token-info .ctx-red { color: #fb7185; }
+body.dark-theme .token-input-arrow { color: #86efac; }
+body.dark-theme .token-output-arrow { color: #fb7185; }
+
+body.dark-theme .form-control:disabled {
+    background: rgba(27, 16, 58, 0.52);
+    color: var(--disabled);
+}
+
+body.dark-theme .welcome-icon {
+    filter: grayscale(100%) brightness(1.5);
+}
+
+body.dark-theme .modal-header h3 {
+    color: #f1edff;
+}
+
+body.dark-theme .btn-text.btn-danger,
+body.dark-theme .btn-danger,
+body.dark-theme .btn-delete,
+body.dark-theme .btn-remove {
+    color: var(--error);
+    border-color: var(--error);
+}
+
+body.dark-theme .btn-text.btn-danger:hover,
+body.dark-theme .btn-danger:hover,
+body.dark-theme .btn-delete:hover,
+body.dark-theme .btn-remove:hover {
+    background: rgba(251, 113, 133, 0.14);
+    color: #fecdd3;
+    border-color: #fb7185;
+    box-shadow: 0 0 14px rgba(251, 113, 133, 0.16);
+}
+
+body.dark-theme .toggle-slider {
+    background: rgba(27, 16, 58, 0.86);
+    border-color: rgba(167, 139, 250, 0.34);
+}
+
+body.dark-theme .toggle-slider::after {
+    background: #d8d1ed;
+}
+
+body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider {
+    background: linear-gradient(135deg, #06b6d4, #8b5cf6);
+}
+
+body.dark-theme .toggle-label input[type="checkbox"]:checked + .toggle-slider::after {
+    background: #f8fafc;
+}
+
+body.dark-theme .mermaid-source summary {
+    color: var(--text-secondary);
+}
+
+body.dark-theme .scrollbar-active::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover-fill);
+    box-shadow: 0 0 8px rgba(167, 139, 250, 0.38);
+}
+
+body.dark-theme .scrollbar-active::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+}
+
+body.dark-theme .scrollbar-active::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb-fill);
+    border-color: transparent;
+}
+
+body.dark-theme .scrollbar-active {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Shared dark surfaces used by feature-specific pages. */
+body.dark-theme .agent-detail-section pre,
+body.dark-theme .agent-queue-item,
+body.dark-theme .editor-content,
+body.dark-theme .tool-call-args,
+body.dark-theme .tool-call-result,
+body.dark-theme .team-sidebar,
+body.dark-theme .team-chat-header,
+body.dark-theme .team-chat-input-area {
+    background: var(--theme-surface-strong);
+    border-color: var(--theme-border);
+    color: var(--text);
+}
+
+body.dark-theme .team-list-item:hover,
+body.dark-theme .team-msg.incoming {
+    background: var(--theme-surface);
+}
+
+body.dark-theme .team-chat-input-area textarea,
+body.dark-theme .team-form input,
+body.dark-theme .team-form textarea,
+body.dark-theme .team-form select,
+body.dark-theme .member-checkbox-list {
+    background: var(--theme-surface-input);
+    border-color: var(--theme-border);
+    color: var(--text);
+}
+
+/* Content glass layers: the large working areas stay translucent, while
+   message bubbles, inputs and code blocks remain denser for readability. */
+body:not(.dark-theme) .chat-container {
+    background: rgba(255, 255, 255, 0.30);
+    border-color: rgba(148, 163, 184, 0.38);
+    box-shadow: 0 16px 42px rgba(71, 85, 105, 0.10);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body:not(.dark-theme) .chat-sidebar,
+body:not(.dark-theme) .chat-input-container {
+    background: rgba(255, 255, 255, 0.42);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body:not(.dark-theme) .chat-messages {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+body:not(.dark-theme) .team-layout {
+    background: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 16px 42px rgba(71, 85, 105, 0.10);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body:not(.dark-theme) .team-sidebar,
+body:not(.dark-theme) .team-chat-header,
+body:not(.dark-theme) .team-chat-input-area,
+body:not(.dark-theme) .team-member-panel {
+    background: rgba(255, 255, 255, 0.40);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body:not(.dark-theme) .team-chat-panel,
+body:not(.dark-theme) .team-chat-messages {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+body:not(.dark-theme) .chat-input,
+body:not(.dark-theme) .team-chat-input-area textarea {
+    background: rgba(255, 255, 255, 0.66);
+}
+
+body:not(.dark-theme) .message.assistant .message-content,
+body:not(.dark-theme) .team-msg.incoming {
+    background: rgba(241, 245, 249, 0.82);
+}
+
+body.dark-theme .chat-container {
+    background: rgba(20, 11, 48, 0.56);
+    border-color: rgba(167, 139, 250, 0.36);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body.dark-theme .chat-sidebar,
+body.dark-theme .chat-input-container {
+    background: rgba(12, 7, 30, 0.62);
+}
+
+body.dark-theme .chat-messages {
+    background: rgba(8, 5, 23, 0.24);
+}
+
+body.dark-theme .team-layout {
+    background: rgba(19, 12, 42, 0.50);
+    border-color: rgba(167, 139, 250, 0.34);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body.dark-theme .team-sidebar,
+body.dark-theme .team-chat-header,
+body.dark-theme .team-chat-input-area,
+body.dark-theme .team-member-panel {
+    background: rgba(12, 8, 30, 0.58);
+}
+
+body.dark-theme .team-chat-panel,
+body.dark-theme .team-chat-messages {
+    background: rgba(12, 8, 30, 0.24);
+}
+
+body.dark-theme .chat-input,
+body.dark-theme .team-chat-input-area textarea {
+    background: rgba(7, 5, 21, 0.78);
+}
+
+body.dark-theme .message.assistant .message-content,
+body.dark-theme .team-msg.incoming {
+    background: rgba(35, 22, 69, 0.78);
+}
+
+/* Light theme uses the same cyan/violet accents as dark theme, but keeps
+   surfaces bright and restrained so repeated work views remain easy to scan. */
+body:not(.dark-theme) .message.user .message-content {
+    background: linear-gradient(135deg, #0ea5e9, #7c3aed);
+    color: #fff;
+    border: 1px solid rgba(59, 130, 246, 0.34);
+    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.16), 0 4px 14px rgba(124, 58, 237, 0.12);
+}
+
+body:not(.dark-theme) .message.assistant .message-content,
+body:not(.dark-theme) .team-msg.incoming {
+    background: rgba(255, 255, 255, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    border-left: 3px solid #8b5cf6;
+    box-shadow: 0 8px 20px rgba(71, 85, 105, 0.10);
+}
+
+body:not(.dark-theme) .btn-primary,
+body:not(.dark-theme) .btn-send,
+body:not(.dark-theme) .btn-install,
+body:not(.dark-theme) .btn-sm-toggle.active {
+    background: linear-gradient(135deg, #0284c7, #7c3aed);
+    color: #fff;
+    border-color: rgba(79, 70, 229, 0.32);
+    box-shadow: 0 6px 16px rgba(14, 165, 233, 0.20), 0 4px 12px rgba(124, 58, 237, 0.14);
+}
+
+body:not(.dark-theme) .btn-primary:hover:not(:disabled),
+body:not(.dark-theme) .btn-send:hover:not(:disabled),
+body:not(.dark-theme) .btn-install:hover:not(:disabled),
+body:not(.dark-theme) .btn-sm-toggle.active:hover:not(:disabled) {
+    background: linear-gradient(135deg, #0891b2, #6d28d9);
+    border-color: rgba(14, 165, 233, 0.56);
+    box-shadow: 0 9px 20px rgba(14, 165, 233, 0.24), 0 6px 16px rgba(124, 58, 237, 0.18);
+    transform: translateY(-1px);
+}
+
+body:not(.dark-theme) .btn-secondary,
+body:not(.dark-theme) .btn-outline,
+body:not(.dark-theme) .btn-upload,
+body:not(.dark-theme) .chat-action-btn,
+body:not(.dark-theme) .theme-toggle {
+    background: rgba(255, 255, 255, 0.56);
+    border-color: rgba(148, 163, 184, 0.44);
+    box-shadow: 0 4px 12px rgba(71, 85, 105, 0.08);
+}
+
+body:not(.dark-theme) .btn-secondary:hover:not(:disabled),
+body:not(.dark-theme) .btn-outline:hover:not(:disabled),
+body:not(.dark-theme) .btn-upload:hover:not(:disabled),
+body:not(.dark-theme) .chat-action-btn:hover:not(:disabled),
+body:not(.dark-theme) .theme-toggle:hover {
+    background: rgba(240, 249, 255, 0.82);
+    border-color: rgba(14, 165, 233, 0.48);
+    color: #4338ca;
+    box-shadow: 0 7px 18px rgba(14, 165, 233, 0.14), 0 4px 12px rgba(124, 58, 237, 0.10);
+}
+
+body:not(.dark-theme) .chat-input,
+body:not(.dark-theme) .form-control {
+    border-color: rgba(148, 163, 184, 0.46);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+body:not(.dark-theme) .chat-input:focus,
+body:not(.dark-theme) .form-control:focus {
+    border-color: rgba(14, 165, 233, 0.72);
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12), 0 0 16px rgba(124, 58, 237, 0.10);
+}
+
+body:not(.dark-theme) .modal {
+    background: rgba(30, 41, 59, 0.22);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+body:not(.dark-theme) .modal-content,
+body:not(.dark-theme) .login-modal {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.90), rgba(248, 250, 252, 0.84));
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: 0 22px 54px rgba(71, 85, 105, 0.20), 0 0 26px rgba(99, 102, 241, 0.10);
+}
+
+body:not(.dark-theme) .modal-close:hover {
+    background: rgba(224, 231, 255, 0.72);
+    color: #4f46e5;
+    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.16);
+}
+
+/* Modal backdrop must remain a backdrop.  The previous dark-theme rule grouped
+   `.modal` with `.modal-content`, so the full-screen overlay received a nearly
+   opaque panel gradient and hid the page behind it. */
+body.dark-theme .modal {
+    background: rgba(4, 2, 14, 0.38);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+
+body.dark-theme .modal-content {
+    background: linear-gradient(145deg, rgba(27, 16, 58, 0.90), rgba(12, 8, 31, 0.93));
+    border: 1px solid rgba(167, 139, 250, 0.38);
+    box-shadow: 0 20px 54px rgba(3, 1, 12, 0.48), 0 0 26px rgba(34, 211, 238, 0.10);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+/* Interaction polish: light mode provides restrained feedback; dark mode stays
+   intentionally immediate so it remains the low-overhead working theme. */
+@keyframes polish-modal-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes polish-modal-panel-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.988); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes polish-toast-in {
+    from { opacity: 0; transform: translateX(14px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes polish-popover-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+body:not(.dark-theme) .btn,
+body:not(.dark-theme) .btn-send,
+body:not(.dark-theme) .btn-upload,
+body:not(.dark-theme) .chat-action-btn,
+body:not(.dark-theme) .theme-toggle,
+body:not(.dark-theme) .modal-close,
+body:not(.dark-theme) .toast-close,
+body:not(.dark-theme) .login-theme-toggle {
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        background-color 160ms ease, border-color 160ms ease,
+        color 160ms ease, box-shadow 160ms ease;
+}
+
+body:not(.dark-theme) .btn:not(:disabled):active,
+body:not(.dark-theme) .btn-send:not(:disabled):active,
+body:not(.dark-theme) .btn-upload:not(:disabled):active,
+body:not(.dark-theme) .chat-action-btn:not(:disabled):active,
+body:not(.dark-theme) .theme-toggle:active,
+body:not(.dark-theme) .modal-close:active,
+body:not(.dark-theme) .toast-close:active,
+body:not(.dark-theme) .login-theme-toggle:active {
+    transform: scale(0.98);
+}
+
+body:not(.dark-theme) .modal.active {
+    animation: polish-modal-backdrop-in 160ms ease-out;
+}
+
+body:not(.dark-theme) .modal.active .modal-content {
+    animation: polish-modal-panel-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body:not(.dark-theme) .modal.active.is-closing {
+    animation: none;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease-out;
+}
+
+body:not(.dark-theme) .modal.active.is-closing .modal-content {
+    animation: none;
+    opacity: 0;
+    transform: translateY(5px) scale(0.99);
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+
+body:not(.dark-theme) .modal-content,
+body:not(.dark-theme) .login-modal {
+    box-shadow: 0 18px 42px rgba(71, 85, 105, 0.18),
+        0 0 20px rgba(99, 102, 241, 0.07);
+}
+
+body:not(.dark-theme) .login-overlay.active,
+body:not(.dark-theme).auth-pending .login-overlay,
+body:not(.dark-theme).auth-required .login-overlay {
+    animation: polish-modal-backdrop-in 160ms ease-out;
+}
+
+body:not(.dark-theme) .login-overlay.active .login-modal,
+body:not(.dark-theme).auth-pending .login-overlay .login-modal,
+body:not(.dark-theme).auth-required .login-overlay .login-modal {
+    animation: polish-modal-panel-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body:not(.dark-theme) .login-overlay.is-closing {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease-out;
+}
+
+body:not(.dark-theme) .login-overlay.is-closing .login-modal {
+    opacity: 0;
+    transform: translateY(5px) scale(0.99);
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+
+body:not(.dark-theme) .toast {
+    background: rgba(255, 255, 255, 0.9);
+    border-top: 1px solid rgba(255, 255, 255, 0.8);
+    border-right: 1px solid rgba(148, 163, 184, 0.24);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: 0 10px 26px rgba(71, 85, 105, 0.14);
+    animation: polish-toast-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: opacity 180ms ease-out, transform 180ms ease-out, box-shadow 160ms ease;
+}
+
+body:not(.dark-theme) .toast.toast-hide {
+    animation: none;
+    opacity: 0;
+    transform: translateX(12px);
+}
+
+body:not(.dark-theme) .toast-close:hover {
+    background: rgba(99, 102, 241, 0.1);
+    color: #4338ca;
+}
+
+body:not(.dark-theme) .at-mention-popup {
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+    pointer-events: none;
+    transition: opacity 150ms ease-out, transform 150ms ease-out, visibility 0s linear 150ms;
+    box-shadow: 0 10px 24px rgba(71, 85, 105, 0.14), 0 0 16px rgba(99, 102, 241, 0.05);
+}
+
+body:not(.dark-theme) .at-mention-popup.is-open {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+
+body:not(.dark-theme) .context-menu.active {
+    animation: polish-popover-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: 0 10px 24px rgba(71, 85, 105, 0.14), 0 0 16px rgba(99, 102, 241, 0.05);
+}
+
+body.dark-theme .at-mention-popup.is-open {
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn,
+    .btn-send,
+    .btn-upload,
+    .chat-action-btn,
+    .theme-toggle,
+    .modal-close,
+    .toast-close,
+    .modal,
+    .modal-content,
+    .toast,
+    .login-overlay,
+    .login-modal,
+    .login-theme-toggle,
+    .at-mention-popup,
+    .at-mention-item,
+    .context-menu {
+        animation: none !important;
+        transition: none !important;
+    }
+}

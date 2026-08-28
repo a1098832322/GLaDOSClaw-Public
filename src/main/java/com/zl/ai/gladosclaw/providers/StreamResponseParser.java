@@ -67,11 +67,12 @@ public class StreamResponseParser {
                 }
 
                 // 跳过非 data 行（如注释 : 开头、id:、retry:）
-                if (!line.startsWith("data: ")) {
+                if (!line.startsWith("data:")) {
                     continue;
                 }
 
-                String data = line.substring(6).trim();
+                // SSE permits one optional space after the colon.
+                String data = line.substring(5).stripLeading();
 
                 // 结束标记
                 if (data.equals("[DONE]")) {
@@ -110,6 +111,27 @@ public class StreamResponseParser {
                     if (chunk.has("usage")) {
                         usage = parseUsage(chunk.get("usage"));
                     }
+
+                    String eventType = currentEvent != null ? currentEvent
+                            : chunk.path("type").asText("");
+                    if ("response.reasoning_summary_text.delta".equals(eventType)) {
+                        emitThinking(chunk.get("delta"), callback);
+                        continue;
+                    }
+                    if ("response.reasoning_summary_part.added".equals(eventType)) {
+                        // 该事件只在摘要文本随 part 一同给出时才有内容；常见的增量文本
+                        // 会由 response.reasoning_summary_text.delta 处理。
+                        emitThinking(extractReasoningSummaryPart(chunk.get("part")), callback);
+                        continue;
+                    }
+                    if ("response.output_text.delta".equals(eventType)) {
+                        String content = textValue(chunk.get("delta"));
+                        if (!content.isEmpty()) {
+                            fullContent.append(content);
+                            if (callback != null) callback.onChunk(content);
+                        }
+                        continue;
+                    }
                     
                     if (!chunk.has("choices") || chunk.get("choices").isEmpty()) {
                         continue;
@@ -138,15 +160,12 @@ public class StreamResponseParser {
                         }
                     }
 
-                    // 处理模型的思考/推理过程（DeepSeek R1、Qwen3-thinking、OpenAI o1 等）
-                    if (delta.has("reasoning_content") && !delta.get("reasoning_content").isNull()) {
-                        String reasoningContent = delta.get("reasoning_content").asText();
-                        if (reasoningContent != null && !reasoningContent.isEmpty()) {
-                            if (callback != null) {
-                                callback.onThinking(reasoningContent);
-                            }
-                        }
-                    }
+                    // DeepSeek/Qwen 通常使用 reasoning_content；GPT 兼容网关可能使用
+                    // reasoning 或 reasoning_summary。三者都进入现有 THINKING 事件，
+                    // 从而复用前端的可折叠思考块和历史持久化。
+                    emitThinking(delta.get("reasoning_content"), callback);
+                    emitThinking(delta.get("reasoning"), callback);
+                    emitThinking(delta.get("reasoning_summary"), callback);
 
                     // 处理工具调用（流式模式下可能分块传输）
                     if (delta.has("tool_calls")) {
@@ -192,6 +211,40 @@ public class StreamResponseParser {
 
         // 构建完整响应
         return buildStreamResponse(fullContent.toString(), toolCalls, finishReason, usage);
+    }
+
+    private void emitThinking(JsonNode node, LLMProvider.StreamCallback callback) {
+        String content = textValue(node);
+        if (!content.isEmpty() && callback != null) {
+            callback.onThinking(content);
+        }
+    }
+
+    private JsonNode extractReasoningSummaryPart(JsonNode part) {
+        if (part == null || part.isNull()) return null;
+        if (part.has("text")) return part.get("text");
+        if (part.has("content")) return part.get("content");
+        return part.get("summary");
+    }
+
+    /** Extract only text-bearing fields from common OpenAI-compatible reasoning payloads. */
+    private String textValue(JsonNode node) {
+        if (node == null || node.isNull()) return "";
+        if (node.isTextual()) return node.asText();
+        if (node.isArray()) {
+            StringBuilder content = new StringBuilder();
+            for (JsonNode item : node) content.append(textValue(item));
+            return content.toString();
+        }
+        if (!node.isObject()) return "";
+
+        for (String field : List.of("text", "content", "summary", "delta", "value")) {
+            if (node.has(field)) {
+                String content = textValue(node.get(field));
+                if (!content.isEmpty()) return content;
+            }
+        }
+        return "";
     }
     
     /**

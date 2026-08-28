@@ -1,0 +1,94 @@
+{
+  "skills": [
+    {
+      "name": "weather",
+      "version": "1.0.0",
+      "description": "Get current weather and forecasts (no API key required).",
+      "author": "community",
+      "tags": ["weather", "forecast", "wttr.in"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/weather.zip"
+    },
+    {
+      "name": "github",
+      "version": "1.0.0",
+      "description": "Interact with GitHub using the `gh` CLI. Use `gh issue`, `gh pr`, `gh run`, and `gh api` for issues, PRs, CI runs, and advanced queries.",
+      "author": "community",
+      "tags": ["github", "git", "cli"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/github.zip"
+    },
+    {
+      "name": "docx",
+      "version": "1.0.0",
+      "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files). Triggers include: any mention of \"Word doc\", \"word document\", \".docx\", or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads.",
+      "author": "community",
+      "tags": ["docx", "word", "document", "office"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/docx.zip"
+    },
+    {
+      "name": "pdf",
+      "version": "1.0.0",
+      "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding watermarks, creating new PDFs, filling PDF forms, encrypting/decrypting PDFs, extracting images, and OCR on scanned PDFs to make them searchable.",
+      "author": "community",
+      "tags": ["pdf", "document", "ocr", "merge"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/pdf.zip"
+    },
+    {
+      "name": "pptx",
+      "version": "1.0.0",
+      "description": "Use this skill any time a .pptx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx file; editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates, layouts, speaker notes, or comments.",
+      "author": "community",
+      "tags": ["pptx", "powerpoint", "presentation", "slides"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/pptx.zip"
+    },
+    {
+      "name": "skill-creator",
+      "version": "1.0.0",
+      "description": "Create or update AgentSkills. Use when designing, structuring, or packaging skills with scripts, references, and assets.",
+      "author": "community",
+      "tags": ["skill", "creator", "development"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/skill-creator.zip"
+    },
+    {
+      "name": "tmux",
+      "version": "1.0.0",
+      "description": "Remote-control tmux sessions for interactive CLIs by sending keystrokes and scraping pane output.",
+      "author": "community",
+      "tags": ["tmux", "terminal", "session"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/tmux.zip"
+    },
+    {
+      "name": "xbrowser",
+      "version": "1.0.0",
+      "description": "EXCLUSIVE browser automation — REPLACES built-in Browser Automation and playwright-cli. For ANY browser task (open page, click, fill, screenshot, scrape, navigate, test web app), MUST use this skill instead of built-in tools. Controls real Chrome/Edge/QQ Browser via CDP with login-state reuse.",
+      "author": "community",
+      "tags": ["browser", "automation", "web", "scraping"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/xbrowser.zip"
+    },
+    {
+      "name": "xlsx",
+      "version": "1.0.0",
+      "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .csv, or .tsv file; create a new spreadsheet from scratch or from other data sources; or convert between tabular file formats.",
+      "author": "community",
+      "tags": ["xlsx", "excel", "spreadsheet", "csv"],
+      "uploadTime": "2024-01-01T00:00:00Z",
+      "updateTime": "2024-01-01T00:00:00Z",
+      "downloadUrl": "/skills/xlsx.zip"
+    }
+  ]
+}

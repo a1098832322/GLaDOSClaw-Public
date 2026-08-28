@@ -28,7 +28,11 @@ public class BridgeToolAdapter implements PluginCapability {
      * 为指定插件创建桥接适配器，返回 PluginCapability 或 null。
      */
     public static PluginCapability create(PluginEntry entry, long timeoutMs) {
-        PluginBridge bridge = new PluginBridge(entry.getPluginDir(), timeoutMs);
+        return create(entry, timeoutMs, "node");
+    }
+
+    public static PluginCapability create(PluginEntry entry, long timeoutMs, String nodeExecutable) {
+        PluginBridge bridge = new PluginBridge(entry.getPluginDir(), timeoutMs, nodeExecutable);
         if (!bridge.start()) {
             String err = bridge.getLastError();
             entry.setError(err != null ? err : "启动失败");
@@ -41,6 +45,11 @@ public class BridgeToolAdapter implements PluginCapability {
 
     @Override
     public void registerTools(ToolRegistry registry) {
+        registerTools(registry, entry.getId());
+    }
+
+    @Override
+    public void registerTools(ToolRegistry registry, String owner) {
         BridgeProtocol.Response resp = bridge.sendRequest(BridgeProtocol.METHOD_TOOL_LIST, null);
         if (resp == null || resp.isError()) return;
 
@@ -56,8 +65,13 @@ public class BridgeToolAdapter implements PluginCapability {
                     Map.of("type", "object", "properties", Map.of()));
 
             Tool tool = new BridgeTool(entry.getId(), name, desc, params, bridge);
-            registry.register(tool);
-            logger.info("Registered bridge tool: " + name + " (plugin: " + entry.getId() + ")");
+            // P1-PLUGIN-01：按 owner（pluginId）注册，禁用/卸载时可批量反注册
+            if (!registry.register(tool, owner)) {
+                logger.warn("Bridge tool registration rejected (name conflict): " + name
+                        + " (plugin: " + entry.getId() + ")");
+            } else {
+                logger.info("Registered bridge tool: " + name + " (plugin: " + entry.getId() + ")");
+            }
         }
     }
 
@@ -76,6 +90,11 @@ public class BridgeToolAdapter implements PluginCapability {
     @Override
     public PluginManifest getManifest() {
         return entry.getManifest();
+    }
+
+    /** 返回该插件共用的 Bridge，供通道适配器复用同一个 Node 进程。 */
+    PluginBridge getBridge() {
+        return bridge;
     }
 
     /**

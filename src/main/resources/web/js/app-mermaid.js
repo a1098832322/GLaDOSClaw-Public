@@ -4,12 +4,26 @@
      * 初始化 Mermaid 图表渲染
      */
 GLaDOSConsole.prototype.initMermaid = function () {
-        if (typeof mermaid === 'undefined') {
-            console.warn('Mermaid not loaded, skipping chart rendering');
-            return;
-        }
-        this._initMermaidTheme();
         this.renderMermaidCharts();
+};
+
+/** Loads Mermaid only after the current page actually contains a diagram. */
+GLaDOSConsole.prototype.ensureMermaid = function () {
+        if (typeof window.mermaid !== 'undefined') return Promise.resolve(window.mermaid);
+        if (this._mermaidLoadPromise) return this._mermaidLoadPromise;
+
+        this._mermaidLoadPromise = new Promise(function (resolve, reject) {
+            var script = document.createElement('script');
+            script.src = 'js/mermaid.min.js';
+            script.async = true;
+            script.onload = function () { resolve(window.mermaid); };
+            script.onerror = function () { reject(new Error('Mermaid failed to load')); };
+            document.head.appendChild(script);
+        }).catch(function (error) {
+            GLaDOSLogger.warn('Mermaid unavailable:', error.message);
+            return null;
+        });
+        return this._mermaidLoadPromise;
 };
 
 GLaDOSConsole.prototype._initMermaidTheme = function () {
@@ -22,7 +36,7 @@ GLaDOSConsole.prototype._initMermaidTheme = function () {
             themeVariables: {
                 primaryColor: theme === 'dark' ? '#2a2a2a' : '#f0f4ff',
                 primaryTextColor: theme === 'dark' ? '#e0e7ff' : '#1e293b',
-                primaryBorderColor: theme === 'dark' ? '#00ff41' : '#6366f1',
+                primaryBorderColor: theme === 'dark' ? '#22d3ee' : '#6366f1',
                 lineColor: theme === 'dark' ? '#666' : '#64748b',
                 secondaryColor: theme === 'dark' ? '#1a1a1a' : '#ffffff',
                 tertiaryColor: theme === 'dark' ? '#0a0a0a' : '#ffffff'
@@ -72,7 +86,7 @@ GLaDOSConsole.prototype._renderSingleMermaid = function (el) {
             el.setAttribute('data-mermaid-rendered', 'true');
             app.addMermaidClickHandler(svgDiv, code);
         }).catch(function (error) {
-            console.error('Mermaid render error:', error);
+            GLaDOSLogger.error('Mermaid render error:', error);
             el.innerHTML = '<pre style="color:#ef4444;padding:8px;background:rgba(239,68,68,0.1);border-radius:4px;margin:0;">'
                 + 'Mermaid 渲染失败：' + app.escapeHtml(error.message)
                 + '<br>源码：<code>' + app.escapeHtml(code) + '</code></pre>';
@@ -81,7 +95,17 @@ GLaDOSConsole.prototype._renderSingleMermaid = function (el) {
 };
 
 GLaDOSConsole.prototype.renderMermaidCharts = function () {
-        if (typeof mermaid === 'undefined') return;
+        if (typeof mermaid === 'undefined') {
+            var hasCandidates = document.querySelector('.mermaid, [class*="mermaid-"], pre > code.language-mermaid, pre > code.lang-mermaid');
+            if (!hasCandidates) return;
+            var self = this;
+            this.ensureMermaid().then(function (loaded) {
+                if (!loaded) return;
+                self._initMermaidTheme();
+                self.renderMermaidCharts();
+            });
+            return;
+        }
         var obs = this._getMermaidObserver();
         document.querySelectorAll('.mermaid, [class*="mermaid-"]').forEach(function (el) {
             if (el.getAttribute('data-mermaid-rendered') || el.getAttribute('data-mermaid-queued')) return;
@@ -191,6 +215,13 @@ GLaDOSConsole.prototype.addMermaidClickHandler = function (element, mermaidCode)
      * @param {string} mermaidCode - Mermaid 代码
      */
 GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
+        if (typeof mermaid === 'undefined') {
+            var self = this;
+            this.ensureMermaid().then(function (loaded) {
+                if (loaded) self.openMermaidPreview(mermaidCode);
+            });
+            return;
+        }
         // 检查是否已存在预览模态框
         let modal = document.getElementById('mermaid-preview-modal');
         if (modal) {
@@ -431,7 +462,7 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
             renderAttempted = true;
             
             if (typeof mermaid === 'undefined') {
-                console.error('Mermaid library not loaded');
+                GLaDOSLogger.error('Mermaid library not loaded');
                 setTimeout(renderChart, 100);
                 return;
             }
@@ -452,12 +483,12 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
             mermaid.render('mermaid-preview-' + Date.now(), mermaidCode)
                 .then(({ svg }) => {
                     svgContainer.innerHTML = svg;
-                    console.log('Mermaid chart rendered successfully');
+                    GLaDOSLogger.debug('Mermaid chart rendered successfully');
                     // 初始缩放适配屏幕
                     fitToScreen();
                 })
                 .catch(error => {
-                    console.error('Mermaid render error:', error);
+                    GLaDOSLogger.error('Mermaid render error:', error);
                     svgContainer.innerHTML = '<pre style="color: #ef4444; padding: 20px; font-size: 14px;">渲染失败：' + error.message + '</pre>';
                 });
         }
@@ -557,7 +588,7 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
                 
                 showToast('下载成功！', 'success');
             } catch (err) {
-                console.error('PNG 导出失败:', err);
+                GLaDOSLogger.error('PNG 导出失败:', err);
                 showToast('下载失败：' + err.message, 'error');
             }
         };
@@ -596,4 +627,3 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
         // 开始渲染
         renderChart();
 };
-

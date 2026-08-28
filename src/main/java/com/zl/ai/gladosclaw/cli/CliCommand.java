@@ -221,7 +221,6 @@ public abstract class CliCommand {
         System.err.println("    " + getConfigPath());
         System.err.println();
         System.err.println("  支持的 Provider:");
-        System.err.println("    • openai      - https://platform.openai.com/api-keys");
         System.err.println("    • dashscope   - https://dashscope.console.aliyun.com/");
         System.err.println();
     }
@@ -234,10 +233,7 @@ public abstract class CliCommand {
 
         // 初始化 SecurityGuard（始终创建，restrictToWorkspace 可通过配置热更新）
         List<String> customBlacklist = config.getAgent().getCommandBlacklist();
-        boolean blacklistEnabled = config.getAgent().isCommandBlacklistEnabled();
-        boolean restrictToWorkspace = config.getAgent().isRestrictToWorkspace();
-        SecurityGuard securityGuard = new SecurityGuard(workspace, restrictToWorkspace,
-                customBlacklist, blacklistEnabled);
+        SecurityGuard securityGuard = new SecurityGuard(workspace, config.getAgent().getSecurity());
         agentRuntime.setSecurityGuard(securityGuard);
 
         // 文件工具
@@ -249,6 +245,8 @@ public abstract class CliCommand {
         // 执行工具
         ExecTool execTool = new ExecTool(workspace, securityGuard,
                 config.getAgent().getExecTimeoutSeconds());
+        execTool.setPythonExecutablePath(config.getAgent().getPythonExecutablePath());
+        execTool.setApprovalService(agentRuntime.getSecurityApprovalService());
         agentRuntime.registerTool(execTool);
         agentRuntime.setExecTool(execTool);
 
@@ -282,17 +280,15 @@ public abstract class CliCommand {
         agentRuntime.registerTool(cronTool);
 
         // 子代理工具（传入 ToolRegistry 以支持工具调用和 Agent Loop）
-        String modelName = config.getAgent().getModel();
-        ModelsConfig.ModelDefinition modelDef = config.getModels().getDefinitions().get(modelName);
-        // 使用实际的模型名称（modelDef.getModel()）而不是配置的 name 作为 LLM 请求的模型参数
-        String actualModelName = modelDef != null ? modelDef.getModel() : modelName;
-        int maxIterations = config.getAgent().getMaxToolIterations();
-        SubagentManager subagentManager = new SubagentManager(provider, workspace, bus, agentRuntime.getToolRegistry(), actualModelName, maxIterations);
+        SubagentManager subagentManager = new SubagentManager(
+                agentRuntime::captureExecutionContext, workspace, bus, agentRuntime.getToolRegistry());
         agentRuntime.registerTool(new SpawnTool(subagentManager));
 
         // 技能管理工具（共享 SkillsLoader 实例，确保与 ContextBuilder 的技能视图一致）
-        agentRuntime.registerTool(new SkillsTool(workspace, agentRuntime.getSkillsLoader(),
-                config.getTools() != null ? config.getTools().getSkills() : null));
+        SkillsTool skillsTool = new SkillsTool(workspace, agentRuntime.getSkillsLoader(),
+                config.getTools() != null ? config.getTools().getSkills() : null);
+        skillsTool.setPythonExecutablePath(config.getAgent().getPythonExecutablePath());
+        agentRuntime.registerTool(skillsTool);
 
         // 插件管理工具（赋予 AI 自主查询和管理插件的能力）
         if (agentRuntime.getPluginManager() != null) {
@@ -325,10 +321,8 @@ public abstract class CliCommand {
         // 多 Agent 协同工具（仅在协同功能启用时注册）
         AgentOrchestrator orchestrator = agentRuntime.getOrchestrator();
         if (orchestrator != null) {
-            CollaborateTool collaborateTool = new CollaborateTool(orchestrator);
-            // 使用实际的模型名称（modelDef.getModel()）而不是配置的 name 作为 LLM 请求的模型参数
-            // 复用第 286 行定义的 actualModelName 变量
-            collaborateTool.setLLMContext(provider, actualModelName);
+            CollaborateTool collaborateTool = new CollaborateTool(
+                    agentRuntime::captureExecutionContext, agentRuntime::createOrchestrator);
             agentRuntime.registerTool(collaborateTool);
         }
 

@@ -13,6 +13,9 @@ public class CronJobState {
     private Long lastRunAtMs;
     private String lastStatus;
     private String lastError;
+    /** Durable execution lease. RUNNING with a missing/expired lease is recovered on startup. */
+    private String runId;
+    private Long leaseExpiresAtMs;
     
     public CronJobState() {}
     
@@ -28,4 +31,8 @@ public class CronJobState {
     
     public String getLastError() { return lastError; }
     public void setLastError(String lastError) { this.lastError = lastError; }
+    public String getRunId() { return runId; }
+    public void setRunId(String runId) { this.runId = runId; }
+    public Long getLeaseExpiresAtMs() { return leaseExpiresAtMs; }
+    public void setLeaseExpiresAtMs(Long leaseExpiresAtMs) { this.leaseExpiresAtMs = leaseExpiresAtMs; }
 }

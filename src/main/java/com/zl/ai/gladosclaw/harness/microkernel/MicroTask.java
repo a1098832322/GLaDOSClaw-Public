@@ -17,6 +17,8 @@ public class MicroTask {
     private String result;
     private String status = "PENDING"; // PENDING/RUNNING/COMPLETED/FAILED/SKIPPED
     private long tokensUsed;
+    private long tokensReserved;
+    private long tokensReleased;
 
     public MicroTask() {}
 
@@ -52,4 +54,8 @@ public class MicroTask {
     public void setStatus(String status) { this.status = status; }
     public long getTokensUsed() { return tokensUsed; }
     public void setTokensUsed(long tokensUsed) { this.tokensUsed = tokensUsed; }
+    public long getTokensReserved() { return tokensReserved; }
+    public void setTokensReserved(long tokensReserved) { this.tokensReserved = tokensReserved; }
+    public long getTokensReleased() { return tokensReleased; }
+    public void setTokensReleased(long tokensReleased) { this.tokensReleased = tokensReleased; }
 }

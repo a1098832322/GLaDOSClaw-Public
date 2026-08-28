@@ -18,6 +18,8 @@ public class HarnessConfig {
     private int maxTokens = 16384;
     private long timeoutMs = 0;
     private LLMProvider.EnhancedStreamCallback streamCallback;
+    /** 最大并行工具调用数（默认 1 = 串行，等价改造前行为） */
+    private int maxParallelToolCalls = 1;
     private final Map<String, Object> parameters = new HashMap<>();
 
     public HarnessConfig() {}
@@ -36,6 +38,7 @@ public class HarnessConfig {
     public HarnessConfig maxTokens(int v) { this.maxTokens = v > 0 ? v : 16384; return this; }
     public HarnessConfig timeoutMs(long v) { this.timeoutMs = v; return this; }
     public HarnessConfig streamCallback(LLMProvider.EnhancedStreamCallback v) { this.streamCallback = v; return this; }
+    public HarnessConfig maxParallelToolCalls(int v) { this.maxParallelToolCalls = Math.max(1, v); return this; }
     public HarnessConfig param(String key, Object value) { this.parameters.put(key, value); return this; }
 
     // ---- typed getters ----
@@ -47,6 +50,7 @@ public class HarnessConfig {
     public int getMaxTokens() { return maxTokens; }
     public long getTimeoutMs() { return timeoutMs; }
     public LLMProvider.EnhancedStreamCallback getStreamCallback() { return streamCallback; }
+    public int getMaxParallelToolCalls() { return maxParallelToolCalls; }
     public Map<String, Object> getParameters() { return parameters; }
 
     public Object getParam(String key) { return parameters.get(key); }

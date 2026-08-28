@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.collaboration.workflow;
 import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.collaboration.workflow.executor.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -68,6 +69,15 @@ public class WorkflowEngine {
 
         // 初始化执行上下文
         WorkflowContext context = new WorkflowContext(sharedContext, workflow.getVariables());
+        Object restored = sharedContext.getMeta("checkpoint.completedNodes");
+        if (restored instanceof Map<?, ?> completed) {
+            completed.forEach((nodeId, result) -> context.restoreCompletedNode(
+                    String.valueOf(nodeId), result == null ? null : String.valueOf(result)));
+        }
+        Object cancellation = sharedContext.getMeta("cancellationToken");
+        if (cancellation instanceof CancellationToken token) {
+            executionContext.setCancellationToken(token);
+        }
 
         // 构建 nodeId → WorkflowNode 映射，供条件分支跳过判断使用
         Map<String, WorkflowNode> nodeMap = new HashMap<>();
@@ -80,19 +90,23 @@ public class WorkflowEngine {
 
         // 按层执行（同层可并行）
         for (List<WorkflowNode> layer : executionLayers) {
+            if (isCancelled(sharedContext)) {
+                logger.info("工作流收到取消信号");
+                return "⚠️ 工作流已取消";
+            }
             // 检查全局超时
             if (workflow.getTimeoutMs() > 0 && context.getElapsedTime() > workflow.getTimeoutMs()) {
                 logger.warn("工作流执行超时");
                 break;
             }
 
-            // 检查最大执行数
-            if (context.getExecutedNodeCount() >= workflow.getMaxNodeExecutions()) {
-                logger.warn("达到最大节点执行数");
-                break;
+            executeLayer(layer, context, executionContext, nodeMap, workflow.getMaxNodeExecutions());
+            Object checkpointSink = sharedContext.getMeta("checkpoint.sink");
+            if (checkpointSink instanceof java.util.function.Consumer<?> sink) {
+                @SuppressWarnings("unchecked") java.util.function.Consumer<WorkflowContext> writer =
+                        (java.util.function.Consumer<WorkflowContext>) sink;
+                writer.accept(context);
             }
-
-            executeLayer(layer, context, executionContext, nodeMap);
         }
 
         // 解析输出表达式
@@ -170,16 +184,17 @@ public class WorkflowEngine {
      * 执行一层节点（同层并行）
      */
     private void executeLayer(List<WorkflowNode> layer, WorkflowContext context,
-                               ExecutionContext executionContext, Map<String, WorkflowNode> nodeMap) {
+                               ExecutionContext executionContext, Map<String, WorkflowNode> nodeMap,
+                               int maxNodeExecutions) {
         if (layer.size() == 1) {
-            executeNodeWithRetry(layer.get(0), context, executionContext, nodeMap);
+            executeNodeIfCapacity(layer.get(0), context, executionContext, nodeMap, maxNodeExecutions);
             return;
         }
 
         // 多节点并行执行
         List<CompletableFuture<Void>> futures = layer.stream()
                 .map(node -> CompletableFuture.runAsync(
-                        () -> executeNodeWithRetry(node, context, executionContext, nodeMap), executor))
+                        () -> executeNodeIfCapacity(node, context, executionContext, nodeMap, maxNodeExecutions), executor))
                 .toList();
 
         try {
@@ -190,6 +205,21 @@ public class WorkflowEngine {
         } catch (Exception e) {
             logger.error("层级执行异常", Map.of("error", e.getMessage()));
         }
+    }
+
+    private void executeNodeIfCapacity(WorkflowNode node, WorkflowContext context,
+                                       ExecutionContext executionContext, Map<String, WorkflowNode> nodeMap,
+                                       int maxNodeExecutions) {
+        if (isCancelled(context.getSharedContext())) return;
+        NodeResult existing = context.getNodeResult(node.getId());
+        if (existing != null && existing.isFinished()) return;
+        if (!context.tryReserveNodeExecution(maxNodeExecutions)) {
+            NodeResult skipped = new NodeResult(node.getId());
+            skipped.markSkipped("工作流最大节点执行数已达到");
+            context.setNodeResult(node.getId(), skipped);
+            return;
+        }
+        executeNodeWithRetry(node, context, executionContext, nodeMap);
     }
 
     // -------------------------------------------------------------------------
@@ -214,7 +244,13 @@ public class WorkflowEngine {
         // Human-in-the-Loop：检查节点是否需要人类审批
         if (node.isRequireApproval()) {
             ApprovalCallback approvalCallback = context.getSharedContext().getMeta("approvalCallback");
-            if (approvalCallback != null) {
+            if (approvalCallback == null) {
+                NodeResult skipped = new NodeResult(node.getId());
+                skipped.markSkipped("需要人工审批，但审批回调不可用");
+                context.setNodeResult(node.getId(), skipped);
+                logger.warn("需要审批的节点因审批回调缺失而跳过", Map.of("nodeId", node.getId()));
+                return;
+            } else {
                 String approvalDesc = node.getApprovalDescription() != null
                         ? node.getApprovalDescription()
                         : "节点 " + node.getId() + " 请求执行审批";
@@ -229,8 +265,6 @@ public class WorkflowEngine {
                     return;
                 }
                 logger.info("节点通过人类审批", Map.of("nodeId", node.getId()));
-            } else {
-                logger.warn("节点需要审批但未配置审批回调，跳过审批", Map.of("nodeId", node.getId()));
             }
         }
 
@@ -246,6 +280,7 @@ public class WorkflowEngine {
         NodeResult result = new NodeResult(node.getId());
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            if (isCancelled(context.getSharedContext())) return;
             if (attempt > 0) {
                 result.incrementRetry();
                 long delayMs = RETRY_BASE_DELAY_MS * (1L << (attempt - 1)); // 指数退避
@@ -344,6 +379,11 @@ public class WorkflowEngine {
         }
     }
 
+    private boolean isCancelled(SharedContext sharedContext) {
+        Object value = sharedContext.getMeta("cancellationToken");
+        return value instanceof CancellationToken token && token.isCancelled();
+    }
+
     // -------------------------------------------------------------------------
     // 各类型节点执行逻辑（已迁移到 NodeExecutor 实现类）
     // -------------------------------------------------------------------------
@@ -410,8 +450,8 @@ public class WorkflowEngine {
                                        ExecutionContext executionContext, int maxRetries) {
         AgentRole criticRole = AgentRole.of("Critic",
                 "你是一个严格的质量评审员。评估以下输出的质量，判断是否满足用户需求。\n"
-                + "如果质量合格，回复 [PASS] 并简要说明理由。\n"
-                + "如果质量不合格，回复 [FAIL] 并详细说明需要改进的地方。");
+                + "只能返回 JSON 对象，格式为 {\"approved\": true|false, \"reason\": \"...\"}。\n"
+                + "除该 JSON 外不得输出任何文字。");
         RoleAgent criticAgent = executionContext.createAgentExecutor(criticRole);
 
         for (int attempt = 0; attempt < maxRetries; attempt++) {
@@ -420,7 +460,13 @@ public class WorkflowEngine {
                     + "请评估以上输出的质量。";
             String evaluation = criticAgent.answer(evaluationPrompt);
 
-            if (evaluation.contains("[PASS]")) {
+            java.util.Optional<ReviewVerdict> verdict = ReviewVerdict.parse(evaluation);
+            if (verdict.isEmpty()) {
+                logger.warn("Self-review returned an invalid structured verdict; retaining current output", Map.of(
+                        "attempt", attempt + 1));
+                break;
+            }
+            if (verdict.get().approved()) {
                 logger.info("自反馈评估通过", Map.of("attempt", attempt + 1));
                 break;
             }
@@ -432,7 +478,7 @@ public class WorkflowEngine {
                     "你是一个内容改进专家。根据评审意见改进以下内容。");
             RoleAgent improverAgent = executionContext.createAgentExecutor(improverRole);
             String improvePrompt = "【原始输出】\n" + currentOutput + "\n\n"
-                    + "【评审意见】\n" + evaluation + "\n\n"
+                    + "【评审意见】\n" + verdict.get().reason() + "\n\n"
                     + "请根据评审意见改进原始输出，直接输出改进后的完整内容。";
             currentOutput = improverAgent.answer(improvePrompt);
         }

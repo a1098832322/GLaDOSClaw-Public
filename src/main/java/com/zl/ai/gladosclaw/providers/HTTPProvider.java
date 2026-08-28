@@ -13,9 +13,19 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import javax.net.ssl.SSLException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.OptionalInt;
 
 /**
  * 基于 HTTP 的 LLM Provider 实现。
@@ -31,7 +41,8 @@ import java.util.concurrent.TimeUnit;
  * - 自动路由不同服务商的 API
  * - 统一的错误处理和日志记录
  */
-public class HTTPProvider implements LLMProvider {
+public class HTTPProvider implements CancellableLLMProvider, ContextWindowAware, AutoCloseable {
+    private static final long MAX_RESPONSE_BODY_BYTES = 4L * 1024 * 1024;
     
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("provider");
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -53,6 +64,8 @@ public class HTTPProvider implements LLMProvider {
     private final OkHttpClient httpClient;    // HTTP 客户端
     private final LLMRequestBuilder requestBuilder;       // 请求构建器
     private final StreamResponseParser responseParser;    // 响应解析器
+    private final ConcurrentHashMap<String, okhttp3.Call> activeCalls = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Integer> contextWindows = new ConcurrentHashMap<>();
         
     private final int readTimeoutSeconds;
 
@@ -111,9 +124,26 @@ public class HTTPProvider implements LLMProvider {
 
         // 构建并执行 HTTP 请求
         Request request = buildHttpRequest(requestJson);
-        try (Response response = httpClient.newCall(request).execute()) {
+        okhttp3.Call call = httpClient.newCall(request);
+        String runId = runId(options);
+        if (runId != null) activeCalls.put(runId, call);
+        try (Response response = call.execute()) {
             validateResponse(response, model);
-            LLMResponse result = responseParser.parseStreamResponse(response.body().source(), callback);
+            observeContextWindow(response, model);
+            LLMResponse result;
+            try {
+                result = responseParser.parseStreamResponse(response.body().source(), callback);
+            } catch (IOException parseFailure) {
+                if (call.isCanceled()) {
+                    logger.info("LLM stream request cancelled", Map.of(
+                            "model", model, "provider", name,
+                            "error", parseFailure.getMessage() != null
+                                    ? parseFailure.getMessage() : parseFailure.getClass().getSimpleName()
+                    ));
+                    throw new LLMException("LLM request cancelled", parseFailure, "LLM_CANCELLED");
+                }
+                throw new LLMException("LLM stream response parse failed", parseFailure, "LLM_RESPONSE_PARSE");
+            }
             logger.info("LLM stream response completed", Map.of(
                     "model", model, "provider", name,
                     "totalTokens", result.getUsage() != null
@@ -121,11 +151,19 @@ public class HTTPProvider implements LLMProvider {
             ));
             return result;
         } catch (IOException e) {
-            logger.error("LLM stream HTTP error", Map.of(
+            boolean cancelled = call.isCanceled();
+            Map<String, Object> details = Map.of(
                     "model", model, "provider", name,
                     "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
-            ));
-            throw new LLMException("执行请求失败", e);
+            );
+            if (cancelled) {
+                logger.info("LLM stream request cancelled", details);
+                throw new LLMException("LLM request cancelled", e, "LLM_CANCELLED");
+            }
+            logger.error("LLM stream HTTP error", details);
+            throw networkFailure(e);
+        } finally {
+            if (runId != null) activeCalls.remove(runId, call);
         }
     }
     
@@ -159,12 +197,93 @@ public class HTTPProvider implements LLMProvider {
         
         // 构建并执行 HTTP 请求
         Request request = buildHttpRequest(requestJson);
-        try (Response response = httpClient.newCall(request).execute()) {
-            String responseBody = response.body() != null ? response.body().string() : "";
+        okhttp3.Call call = httpClient.newCall(request);
+        String runId = runId(options);
+        if (runId != null) activeCalls.put(runId, call);
+        try (Response response = call.execute()) {
+            observeContextWindow(response, model);
+            String responseBody = readResponseBodyLimited(response);
             validateResponse(response, responseBody, model);
-            return responseParser.parseResponse(responseBody);
+            try {
+                return responseParser.parseResponse(responseBody);
+            } catch (IOException parseFailure) {
+                throw new LLMException("LLM response parse failed", parseFailure, "LLM_RESPONSE_PARSE");
+            }
         } catch (IOException e) {
-            throw new LLMException("执行请求失败", e);
+            if (call.isCanceled()) {
+                logger.info("LLM request cancelled", Map.of(
+                        "model", model, "provider", name,
+                        "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
+                ));
+                throw new LLMException("LLM request cancelled", e, "LLM_CANCELLED");
+            }
+            throw networkFailure(e);
+        } finally {
+            if (runId != null) activeCalls.remove(runId, call);
+        }
+    }
+
+    @Override
+    public boolean cancel(String runId) {
+        okhttp3.Call call = runId == null ? null : activeCalls.remove(runId);
+        if (call == null) return false;
+        call.cancel();
+        return true;
+    }
+
+    /** Releases dispatcher threads and pooled sockets for a retired provider generation. */
+    @Override
+    public void close() {
+        activeCalls.values().forEach(okhttp3.Call::cancel);
+        activeCalls.clear();
+        httpClient.connectionPool().evictAll();
+        httpClient.dispatcher().executorService().shutdown();
+    }
+
+    @Override
+    public OptionalInt getKnownContextWindow(String model) {
+        Integer value = model == null ? null : contextWindows.get(model);
+        return value == null ? OptionalInt.empty() : OptionalInt.of(value);
+    }
+
+    /** Providers may expose this in a response header without changing the chat schema. */
+    private void observeContextWindow(Response response, String model) {
+        if (model == null) return;
+        String value = response.header("x-model-context-window");
+        if (value == null) value = response.header("x-context-window");
+        if (value == null) return;
+        try {
+            int tokens = Integer.parseInt(value.trim());
+            if (tokens > 0 && tokens <= 10_000_000) contextWindows.put(model, tokens);
+        } catch (NumberFormatException ignored) {
+            logger.debug("Provider returned invalid context window header", Map.of("value", value));
+        }
+    }
+
+    private String runId(Map<String, Object> options) {
+        Object value = options == null ? null : options.get("execution_run_id");
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String readResponseBodyLimited(Response response) throws IOException {
+        if (response.body() == null) return "";
+        long declared = response.body().contentLength();
+        if (declared > MAX_RESPONSE_BODY_BYTES) {
+            throw new IOException("LLM response body exceeds limit");
+        }
+        try (InputStream input = response.body().byteStream()) {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                total += read;
+                if (total > MAX_RESPONSE_BODY_BYTES) {
+                    throw new IOException("LLM response body exceeds limit");
+                }
+                output.write(buffer, 0, read);
+            }
+            return output.toString(StandardCharsets.UTF_8);
         }
     }
     
@@ -201,17 +320,7 @@ public class HTTPProvider implements LLMProvider {
             return;
         }
 
-        String errorBody = response.body() != null ? response.body().string() : "";
-        String errorPreview = errorBody.substring(0, Math.min(MAX_ERROR_RESPONSE_LENGTH, errorBody.length()));
-
-        logger.error("LLM API error", Map.of(
-                "model", model,
-                "api_base", apiBase,
-                "status_code", response.code(),
-                "response", errorPreview
-        ));
-
-        throw new IOException("LLM API error (model=" + model + ", status=" + response.code() + "): " + errorBody);
+        throw httpFailure(response, readErrorPreview(response), model);
     }
 
     /**
@@ -222,21 +331,55 @@ public class HTTPProvider implements LLMProvider {
      * @param model        请求使用的模型名称
      * @throws IOException 响应失败时抛出异常
      */
-    private void validateResponse(Response response, String responseBody, String model) throws IOException {
+    private void validateResponse(Response response, String responseBody, String model) {
         if (response.isSuccessful()) {
             return;
         }
 
         String errorPreview = responseBody.substring(0, Math.min(MAX_ERROR_RESPONSE_LENGTH, responseBody.length()));
+        if (responseBody.length() > MAX_ERROR_RESPONSE_LENGTH) errorPreview += "... [truncated]";
+        throw httpFailure(response, errorPreview, model);
+    }
 
+    private LLMException httpFailure(Response response, String errorPreview, String model) {
+        String retryAfter = response.header("Retry-After");
         logger.error("LLM API error", Map.of(
                 "model", model,
-                "api_base", apiBase,
+                "api_base", redactedApiBase(),
                 "status_code", response.code(),
+                "retry_after", retryAfter != null ? retryAfter : "",
                 "response", errorPreview
         ));
+        String retryDetail = response.code() == 429 && retryAfter != null && !retryAfter.isBlank()
+                ? ", retry_after=" + retryAfter : "";
+        return new LLMException("LLM API request failed (status=" + response.code() + retryDetail + ")",
+                "LLM_HTTP_" + response.code());
+    }
 
-        throw new IOException("LLM API error (model=" + model + ", status=" + response.code() + "): " + responseBody);
+    private String readErrorPreview(Response response) throws IOException {
+        if (response.body() == null) return "";
+        String value = response.body().source().readUtf8(MAX_ERROR_RESPONSE_LENGTH + 1L);
+        return value.length() > MAX_ERROR_RESPONSE_LENGTH
+                ? value.substring(0, MAX_ERROR_RESPONSE_LENGTH) + "... [truncated]" : value;
+    }
+
+    private String redactedApiBase() {
+        try {
+            URI uri = URI.create(apiBase);
+            return uri.getScheme() + "://" + uri.getHost()
+                    + (uri.getPort() >= 0 ? ":" + uri.getPort() : "");
+        } catch (RuntimeException ignored) {
+            return "invalid";
+        }
+    }
+
+    private LLMException networkFailure(IOException cause) {
+        String code = cause instanceof SocketTimeoutException ? "LLM_TIMEOUT"
+                : cause instanceof UnknownHostException ? "LLM_DNS"
+                : cause instanceof SSLException ? "LLM_TLS"
+                : cause instanceof ConnectException ? "LLM_NETWORK"
+                : "LLM_NETWORK";
+        return new LLMException("LLM request failed: " + cause.getClass().getSimpleName(), cause, code);
     }
     
     @Override

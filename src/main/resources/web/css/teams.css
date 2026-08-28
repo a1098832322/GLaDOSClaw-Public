@@ -119,6 +119,38 @@
     border-left-color: var(--primary);
 }
 
+.team-harness-mode-guide {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin: -6px 0 12px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary) 5%, var(--card));
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.team-harness-mode-guide div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 8px 10px;
+    border-left: 2px solid color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.team-harness-mode-guide strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+@media (max-width: 700px) {
+    .team-harness-mode-guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .team-list-item .team-item-name {
     font-size: 14px;
     font-weight: 500;
@@ -141,7 +173,7 @@
 
 .team-list-item .team-item-badge.pending {
     background: rgba(245, 158, 11, 0.15);
-    color: #d97706;
+    color: var(--warning-strong);
 }
 
 .team-list-item .team-item-actions {
@@ -212,9 +244,75 @@
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 12px;
     background: var(--bg);
     flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.team-chat-title-area {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 180px;
+    flex: 1 1 220px;
+    overflow: hidden;
+}
+
+.team-chat-title-area #teamChatTitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.team-chat-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.team-chat-action-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--card);
+    background: color-mix(in srgb, var(--card) 75%, var(--bg));
+}
+
+.team-chat-run-actions {
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    background: var(--primary-light);
+    background: color-mix(in srgb, var(--primary-light) 55%, var(--card));
+}
+
+.team-chat-action-group .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.team-chat-action-label {
+    padding: 0 5px 0 7px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#teamToolSep {
+    width: 1px;
+    height: 20px;
+    margin: 0 2px;
+    background: var(--border);
+    display: none;
 }
 
 .team-chat-messages {
@@ -404,7 +502,7 @@ body.dark-theme .team-msg.outgoing .markdown-body pre {
 
 .team-msg .msg-badge.leader {
     background: rgba(245, 158, 11, 0.15);
-    color: #d97706;
+    color: var(--warning-strong);
 }
 
 /* --- System Messages --- */
@@ -455,7 +553,7 @@ body.dark-theme .team-msg.system-msg { background: none; }
     border-top: 1px solid var(--border);
     display: flex;
     gap: 8px;
-    align-items: flex-end;
+    align-items: center;
     background: var(--bg);
     flex-shrink: 0;
 }
@@ -470,6 +568,7 @@ body.dark-theme .team-msg.system-msg { background: none; }
     font-family: inherit;
     font-size: 13px;
     resize: none;
+    height: 38px;
     min-height: 38px;
     max-height: 100px;
 }
@@ -483,6 +582,9 @@ body.dark-theme .team-msg.system-msg { background: none; }
     height: 38px;
     white-space: nowrap;
 }
+
+#teamUploadBtn { width: 38px; min-width: 38px; padding: 0; }
+#teamChatStatus { margin-left: 14px; white-space: nowrap; }
 
 /* 团队输入区文件预览（上传前预览） */
 .team-file-preview {
@@ -517,7 +619,7 @@ body.dark-theme .team-msg.system-msg { background: none; }
     font-weight: 700;
     padding: 0 2px;
 }
-.team-file-preview .team-file-remove:hover { color: #ef4444; }
+.team-file-preview .team-file-remove:hover { color: var(--error); }
 
 /* --- Chat Body (messages + member panel) --- */
 .team-chat-body {
@@ -591,7 +693,7 @@ body.dark-theme .team-msg.system-msg { background: none; }
 }
 
 .team-member-item .member-status-dot.busy {
-    background: #f59e0b;
+    background: var(--warning);
     animation: status-pulse 1.5s ease-in-out infinite;
 }
 
@@ -600,7 +702,7 @@ body.dark-theme .team-msg.system-msg { background: none; }
 }
 
 .team-member-item .member-status-dot.active {
-    background: #10b981;
+    background: var(--success);
 }
 
 @keyframes status-pulse {
@@ -636,25 +738,28 @@ body.dark-theme .team-msg.system-msg { background: none; }
     padding: 1px 5px;
     border-radius: 6px;
     background: rgba(245, 158, 11, 0.15);
-    color: #d97706;
+    color: var(--warning-strong);
     flex-shrink: 0;
 }
-
-/* --- Dark Theme --- */
-body.dark-theme .team-sidebar { background: #111; }
-body.dark-theme .team-list-item:hover { background: #222; }
-body.dark-theme .team-list-item.selected { background: rgba(0,255,65,0.08); border-left-color: var(--primary); }
-body.dark-theme .team-chat-header { background: #111; }
-body.dark-theme .team-msg.incoming { background: #222; }
-body.dark-theme .team-msg.outgoing { background: rgba(0,255,65,0.06); }
-body.dark-theme .team-chat-input-area { background: #111; }
-body.dark-theme .team-chat-input-area textarea { background: #1a1a1a; border-color: #333; }
 
 /* --- Responsive --- */
 @media (max-width: 768px) {
     .team-layout { flex-direction: column; }
     .team-sidebar { width: 100%; min-width: 100%; max-height: 200px; }
     .team-chat-panel { min-height: 400px; }
+    .team-chat-header { align-items: flex-start; }
+    .team-chat-title-area { flex-basis: 100%; }
+    .team-chat-actions { width: 100%; justify-content: flex-start; }
+    .team-chat-action-group { max-width: 100%; overflow-x: auto; }
+}
+
+/* Give the controls their own row before they become cramped in the chat pane. */
+@media (max-width: 960px) {
+    .team-chat-title-area { flex-basis: 100%; }
+    .team-chat-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
 }
 
 /* --- Team Form Modal --- */
@@ -677,9 +782,18 @@ body.dark-theme .team-chat-input-area textarea { background: #1a1a1a; border-col
     border-radius: 4px; cursor: pointer; font-size: 13px; color: var(--text); transition: background 0.15s; }
 .member-checkbox-item:hover { background: var(--bg-dark); }
 .member-checkbox-item input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; }
-body.dark-theme .team-form input, body.dark-theme .team-form textarea, body.dark-theme .team-form select
-    { background: #111; border-color: #333; color: var(--text); }
-body.dark-theme .member-checkbox-list { background: #111; border-color: #333; }
+
+.team-model-limit-list { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.team-model-limit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; border-bottom: 1px solid var(--border); color: var(--text); }
+.team-model-limit-row:last-child { border-bottom: 0; }
+.team-model-limit-row span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.team-model-limit-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-model-limit-row small { color: var(--text-secondary); }
+.team-model-limit-row label { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--text-secondary); font-size: 12px; }
+.team-model-limit-row input { width: 76px; padding: 6px 8px; }
+.team-form-empty { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.team-microkernel-settings { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-dark); }
+.team-microkernel-fields { margin-top: 8px; }
 
 @media (max-width: 768px) { .team-form-row { grid-template-columns: 1fr; } }
 
@@ -717,6 +831,14 @@ body.dark-theme .member-checkbox-list { background: #111; border-color: #333; }
     font-size: 16px;
     min-width: 52px;
 }
+
+.team-rating-modal { color: var(--text); }
+.team-rating-modal .rating-section { margin-bottom: 18px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.team-rating-modal label { color: var(--text); }
+.team-rating-modal textarea { box-sizing: border-box; width: 100%; padding: 9px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.team-rating-modal .star-bg { color: var(--text-secondary); opacity: .45; }
+body:not(.dark-theme) .team-rating-modal { color: #1f2937; }
+body:not(.dark-theme) .team-rating-modal .rating-section { background: #f8fafc; }
 
 /* ============ 团队资源管理器（Windows 风格网格 + 右键菜单） ============ */
 .modal-content.modal-lg {
@@ -784,5 +906,5 @@ body.dark-theme .member-checkbox-list { background: #111; border-color: #333; }
 }
 .ws-ctx-item { padding: 8px 14px; cursor: pointer; font-size: 13px; color: var(--text); transition: background 0.1s; }
 .ws-ctx-item:hover { background: var(--bg-dark); }
-.ws-ctx-item.danger { color: #ef4444; }
+.ws-ctx-item.danger { color: var(--error); }
 .ws-ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }

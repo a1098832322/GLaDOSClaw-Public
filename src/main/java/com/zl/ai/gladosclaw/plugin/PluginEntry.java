@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.plugin;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
+import com.zl.ai.gladosclaw.extension.ExtensionHealth;
 
 /**
  * 插件运行时条目，保存一个已发现插件的完整状态。
@@ -36,6 +37,7 @@ public class PluginEntry {
     private volatile boolean bridged;
     /** 桥接子进程 PID（仅 bridged 插件） */
     private volatile long bridgePid;
+    private volatile ExtensionHealth health = ExtensionHealth.unknown();
 
     public PluginEntry(String id, Path pluginDir) {
         this.id = id;
@@ -62,6 +64,8 @@ public class PluginEntry {
     public void setBridged(boolean v) { this.bridged = v; }
     public long getBridgePid() { return bridgePid; }
     public void setBridgePid(long v) { this.bridgePid = v; }
+    public ExtensionHealth getHealth() { return health; }
+    public void setHealth(ExtensionHealth health) { this.health = health == null ? ExtensionHealth.unknown() : health; }
 
     /** 获取显示名称 */
     public String getDisplayName() {

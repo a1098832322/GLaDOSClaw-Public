@@ -3,9 +3,16 @@ package com.zl.ai.gladosclaw.evolution.reflection;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
 import java.time.Instant;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 工具调用失败检测器。
@@ -26,7 +33,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  *   <li>检测结果通过轮询 {@link #drainDetections()} 获取，由外部定时器（如 {@code runEvolutionCycle}）驱动。</li>
  * </ul>
  */
-public class FailureDetector {
+public class FailureDetector implements AutoCloseable {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("reflection.detector");
 
@@ -50,10 +57,24 @@ public class FailureDetector {
 
     /** 已检测到但尚未消费的结果 */
     private final ConcurrentLinkedDeque<DetectionResult> pendingDetections = new ConcurrentLinkedDeque<>();
+    private final DetectionStore detectionStore;
+    private final ExecutorService persistenceExecutor;
+    private final AtomicBoolean persistenceScheduled = new AtomicBoolean();
+    private final AtomicLong pendingVersion = new AtomicLong();
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     public FailureDetector(ReflectionConfig config, ToolHealthAggregator aggregator) {
+        this(config, aggregator, null);
+    }
+
+    public FailureDetector(ReflectionConfig config, ToolHealthAggregator aggregator, Path reflectionRoot) {
         this.config = config;
         this.aggregator = aggregator;
+        this.detectionStore = reflectionRoot == null ? null : new DetectionStore(reflectionRoot);
+        this.persistenceExecutor = detectionStore == null ? null : Executors.newSingleThreadExecutor(daemonThreadFactory());
+        if (detectionStore != null) {
+            pendingDetections.addAll(detectionStore.load());
+        }
     }
 
     /**
@@ -89,6 +110,8 @@ public class FailureDetector {
         while ((result = pendingDetections.pollFirst()) != null) {
             results.add(result);
         }
+        pendingVersion.incrementAndGet();
+        persistPendingDetections();
         return results;
     }
 
@@ -126,7 +149,7 @@ public class FailureDetector {
                     String.format("Error type [%s] burst: %d occurrences in %d minutes",
                             errorKey, burstCount, BURST_WINDOW_MS / 60000),
                     Map.of("errorType", errorKey, "count", burstCount));
-            pendingDetections.addLast(detection);
+            enqueueDetection(detection);
             // 原子性清空：逐个 poll 而非 clear()，避免并发 addLast 丢失
             while (timestamps.pollFirst() != null) { /* drain */ }
             logger.warn("Burst failure detected", Map.of("tool", toolName, "errorType", errorKey,
@@ -160,7 +183,7 @@ public class FailureDetector {
                     String.format("Args pattern [%s] failed %d consecutive times",
                             truncate(fingerprint, 80), countHolder[0]),
                     Map.of("argsFingerprint", fingerprint, "consecutiveFailures", countHolder[0]));
-            pendingDetections.addLast(detection);
+            enqueueDetection(detection);
             logger.warn("Tail failure detected", Map.of("tool", toolName,
                     "fingerprint", truncate(fingerprint, 40), "count", countHolder[0]));
         }
@@ -193,7 +216,7 @@ public class FailureDetector {
                     Map.of("successRate", stat.getSuccessRate(),
                             "threshold", config.getSuccessRateThreshold(),
                             "totalCalls", stat.getTotalCalls()));
-            pendingDetections.addLast(detection);
+            enqueueDetection(detection);
             successRateDropCooldown.put(toolName, nowMs); // 标记冷却
             logger.warn("Success rate drop detected", Map.of("tool", toolName,
                     "successRate", String.format("%.2f", stat.getSuccessRate())));
@@ -229,6 +252,55 @@ public class FailureDetector {
     private static String truncate(String s, int max) {
         if (s == null) return "";
         return s.length() <= max ? s : s.substring(0, max) + "...";
+    }
+
+    private void enqueueDetection(DetectionResult detection) {
+        pendingDetections.addLast(detection);
+        pendingVersion.incrementAndGet();
+        persistPendingDetections();
+    }
+
+    private void persistPendingDetections() {
+        if (closed.get() || detectionStore == null || !persistenceScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        persistenceExecutor.execute(() -> {
+            long version = pendingVersion.get();
+            try {
+                detectionStore.save(List.copyOf(pendingDetections));
+            } finally {
+                persistenceScheduled.set(false);
+                if (pendingVersion.get() != version) {
+                    persistPendingDetections();
+                }
+            }
+        });
+    }
+
+    /** Flushes the durable queue and releases its persistence worker. */
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true) || persistenceExecutor == null) return;
+        persistenceExecutor.shutdown();
+        try {
+            if (!persistenceExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                persistenceExecutor.shutdownNow();
+                persistenceExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException e) {
+            persistenceExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        // A final synchronous snapshot defines shutdown recovery semantics.
+        detectionStore.save(List.copyOf(pendingDetections));
+    }
+
+    private static ThreadFactory daemonThreadFactory() {
+        return runnable -> {
+            Thread thread = new Thread(runnable, "glados-reflection-detection-store");
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 
     // ==================== 检测结果 ====================
@@ -275,6 +347,29 @@ public class FailureDetector {
             map.put("evidence", evidence);
             map.put("detectedAt", detectedAt.toString());
             return Collections.unmodifiableMap(map);
+        }
+
+        @SuppressWarnings("unchecked")
+        static DetectionResult fromMap(Map<String, Object> map) {
+            Type type = Type.valueOf(String.valueOf(map.get("type")));
+            String tool = String.valueOf(map.get("tool"));
+            String description = String.valueOf(map.get("description"));
+            Map<String, Object> evidence = map.get("evidence") instanceof Map<?, ?> raw
+                    ? ((Map<?, ?>) raw).entrySet().stream().collect(java.util.stream.Collectors.toMap(
+                            entry -> String.valueOf(entry.getKey()), Map.Entry::getValue))
+                    : Map.of();
+            Instant detectedAt = map.get("detectedAt") == null ? Instant.now()
+                    : Instant.parse(String.valueOf(map.get("detectedAt")));
+            return new DetectionResult(type, tool, description, evidence, detectedAt);
+        }
+
+        private DetectionResult(Type type, String toolName, String description,
+                                Map<String, Object> evidence, Instant detectedAt) {
+            this.type = type;
+            this.toolName = toolName;
+            this.description = description;
+            this.evidence = evidence != null ? Map.copyOf(evidence) : Map.of();
+            this.detectedAt = detectedAt;
         }
     }
 }

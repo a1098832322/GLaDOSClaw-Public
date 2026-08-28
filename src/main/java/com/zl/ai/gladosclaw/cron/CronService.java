@@ -16,6 +16,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -61,6 +67,7 @@ public class CronService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();  // 复用实例，避免重复创建
     
     private static final long CHECK_INTERVAL_MS = 1000L;  // 任务检查间隔（毫秒）
+    private static final long EXECUTION_LEASE_MS = 5 * 60 * 1000L;
     private static final int ID_BYTE_LENGTH = 8;          // ID 字节长度
     private static final String HEX_FORMAT = "%02x";      // 十六进制格式
     
@@ -68,6 +75,8 @@ public class CronService {
     private static final String STATUS_ERROR = "error";   // 执行失败状态
     
     private static final String THREAD_NAME = "cron-service";  // 调度线程名称
+    private static final int JOB_WORKER_COUNT = 2;
+    private static final int JOB_QUEUE_CAPACITY = 64;
     
     private final String storePath;                       // 存储文件路径
     private CronStore store;                              // 任务存储对象
@@ -75,6 +84,7 @@ public class CronService {
     private final ReentrantReadWriteLock lock;            // 读写锁
     private volatile boolean running;                     // 服务运行状态
     private Thread runnerThread;                          // 调度线程
+    private ThreadPoolExecutor jobExecutor;               // 任务执行线程池
     
     private final CronParser cronParser;                  // Cron 表达式解析器
     
@@ -132,9 +142,11 @@ public class CronService {
             }
             
             loadStore();
+            recoverInterruptedRuns();
             recomputeNextRuns();
             saveStoreUnsafe();
-            
+
+            jobExecutor = createJobExecutor();
             running = true;
             runnerThread = new Thread(this::runLoop, THREAD_NAME);
             runnerThread.setDaemon(true);
@@ -152,6 +164,7 @@ public class CronService {
      * 停止调度线程，不再执行新任务。
      */
     public void stop() {
+        ThreadPoolExecutor executorToStop;
         lock.writeLock().lock();
         try {
             if (!running) {
@@ -162,10 +175,15 @@ public class CronService {
             if (runnerThread != null) {
                 runnerThread.interrupt();
             }
+            executorToStop = jobExecutor;
+            jobExecutor = null;
             
             logger.info("Cron service stopped");
         } finally {
             lock.writeLock().unlock();
+        }
+        if (executorToStop != null) {
+            executorToStop.shutdown();
         }
     }
     
@@ -198,7 +216,46 @@ public class CronService {
         List<CronJob> dueJobs = collectDueJobs();
         
         for (CronJob job : dueJobs) {
-            executeJob(job);
+            submitJob(job);
+        }
+    }
+
+    private ThreadPoolExecutor createJobExecutor() {
+        AtomicInteger threadIndex = new AtomicInteger();
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "cron-job-" + threadIndex.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new ThreadPoolExecutor(
+                JOB_WORKER_COUNT, JOB_WORKER_COUNT,
+                0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(JOB_QUEUE_CAPACITY),
+                threadFactory,
+                new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    /** Submit outside the store lock so a slow job never blocks the scheduler. */
+    private void submitJob(CronJob job) {
+        ThreadPoolExecutor executor;
+        lock.readLock().lock();
+        try {
+            executor = jobExecutor;
+        } finally {
+            lock.readLock().unlock();
+        }
+
+        String runId = job.getState().getRunId();
+        long startTime = System.currentTimeMillis();
+        if (executor == null) {
+            updateJobState(job, startTime, "Cron service is stopping", runId);
+            return;
+        }
+        try {
+            executor.execute(() -> executeJob(job, startTime, runId));
+        } catch (RejectedExecutionException e) {
+            logger.warn("Cron execution queue is full", Map.of("job_id", job.getId()));
+            updateJobState(job, startTime, "Cron execution queue is full", runId);
         }
     }
     
@@ -220,7 +277,12 @@ public class CronService {
             for (CronJob job : store.getJobs()) {
                 if (isJobDue(job, now)) {
                     dueJobs.add(job);
-                    job.getState().setNextRunAtMs(null);  // 清除下次运行时间，防止重复执行
+                    CronJobState state = job.getState();
+                    state.setNextRunAtMs(null);  // lease 负责防止重复收集
+                    state.setLastStatus("RUNNING");
+                    state.setLastError(null);
+                    state.setRunId(UUID.randomUUID().toString());
+                    state.setLeaseExpiresAtMs(now + EXECUTION_LEASE_MS);
                 }
             }
             
@@ -254,11 +316,10 @@ public class CronService {
      * 
      * @param job 要执行的任务
      */
-    private void executeJob(CronJob job) {
-        long startTime = System.currentTimeMillis();
+    private void executeJob(CronJob job, long startTime, String runId) {
         String error = invokeJobHandler(job);
-        
-        updateJobState(job, startTime, error);
+
+        updateJobState(job, startTime, error, runId);
     }
     
     /**
@@ -290,11 +351,18 @@ public class CronService {
      * @param startTime 开始执行时间
      * @param error 错误信息，成功为 null
      */
-    private void updateJobState(CronJob job, long startTime, String error) {
+    private void updateJobState(CronJob job, long startTime, String error, String runId) {
         lock.writeLock().lock();
         try {
             CronJob storeJob = findJobById(job.getId());
             if (storeJob == null) {
+                return;
+            }
+            // A recovered/replaced lease owns this job now; a late callback must
+            // never overwrite the newer execution result.
+            if (!Objects.equals(storeJob.getState().getRunId(), runId)
+                    || !"RUNNING".equals(storeJob.getState().getLastStatus())) {
+                logger.warn("Ignoring late cron result", Map.of("job_id", job.getId(), "run_id", String.valueOf(runId)));
                 return;
             }
             
@@ -308,6 +376,8 @@ public class CronService {
                 storeJob.getState().setLastStatus(STATUS_OK);
                 storeJob.getState().setLastError(null);
             }
+            storeJob.getState().setRunId(null);
+            storeJob.getState().setLeaseExpiresAtMs(null);
             
             handlePostExecution(storeJob);
             saveStoreUnsafe();
@@ -432,8 +502,44 @@ public class CronService {
         long now = System.currentTimeMillis();
         for (CronJob job : store.getJobs()) {
             if (job.isEnabled()) {
+                if ("RUNNING".equals(job.getState().getLastStatus())) {
+                    // Keep a live lease's null nextRun marker. The owner will
+                    // either complete it or the next startup will reclaim it.
+                    continue;
+                }
+                if ("INTERRUPTED".equals(job.getState().getLastStatus())) {
+                    // Explicit misfire policy: retry repeating jobs once the
+                    // scheduler is back; AT jobs are disabled by recovery.
+                    job.getState().setNextRunAtMs(now);
+                    continue;
+                }
                 job.getState().setNextRunAtMs(computeNextRun(job.getSchedule(), now));
             }
+        }
+    }
+
+    /** Recover a durable lease left by a crash or forced termination. */
+    private void recoverInterruptedRuns() {
+        long now = System.currentTimeMillis();
+        for (CronJob job : store.getJobs()) {
+            CronJobState state = job.getState();
+            if (!"RUNNING".equals(state.getLastStatus())) continue;
+            if (state.getLeaseExpiresAtMs() != null && state.getLeaseExpiresAtMs() > now) {
+                // The old process may still be alive after a graceful restart.
+                // Leave its lease intact and let the completion CAS below win.
+                continue;
+            }
+            state.setLastStatus("INTERRUPTED");
+            state.setLastError("上次进程在任务执行期间中断，已按 misfire 策略恢复");
+            state.setRunId(null);
+            state.setLeaseExpiresAtMs(null);
+            if (job.getSchedule() != null && job.getSchedule().getKind() == CronSchedule.ScheduleKind.AT) {
+                job.setEnabled(false);
+                state.setNextRunAtMs(null);
+            } else {
+                state.setNextRunAtMs(now);
+            }
+            logger.warn("Recovered interrupted cron job", Map.of("job_id", job.getId()));
         }
     }
     
@@ -445,9 +551,11 @@ public class CronService {
         
         try {
             Path path = Paths.get(storePath);
-            if (Files.exists(path)) {
-                String json = Files.readString(path);
-                store = objectMapper.readValue(json, CronStore.class);
+            // P1-PERSIST-02：主文件损坏时回退 .bak 备份
+            CronStore loadedStore = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                    path, objectMapper, CronStore.class);
+            if (loadedStore != null) {
+                store = loadedStore;
                 if (store.getJobs() == null) {
                     store.setJobs(new ArrayList<>());
                 }
@@ -466,9 +574,9 @@ public class CronService {
     private void saveStoreUnsafe() {
         try {
             Path path = Paths.get(storePath);
-            Files.createDirectories(path.getParent());
             String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(store);
-            Files.writeString(path, json);
+            // P1-PERSIST-02：原子写入（临时文件 + fsync + 原子替换 + .bak 备份）
+            com.zl.ai.gladosclaw.util.AtomicJsonStore.write(path, json);
         } catch (Exception e) {
             logger.error("Failed to save cron store", Map.of("error", e.getMessage()));
         }

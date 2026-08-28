@@ -1,5 +1,6 @@
 package com.zl.ai.gladosclaw.tools;
 
+import com.zl.ai.gladosclaw.config.RuntimeEnvironmentDetector;
 import com.zl.ai.gladosclaw.config.ToolsConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.skills.SkillInfo;
@@ -44,6 +45,7 @@ public class SkillsTool implements Tool {
     private final SkillsInstaller skillsInstaller;
     private final SkillsSearcher skillsSearcher;
     private final String workspace;                // 工作空间路径
+    private volatile String pythonExecutablePath = "";
 
     /**
      * 创建技能管理工具（使用默认配置）。
@@ -92,6 +94,14 @@ public class SkillsTool implements Tool {
         this.skillsSearcher = (skillsConfig != null)
                 ? SkillsSearcher.fromConfig(skillsConfig)
                 : new SkillsSearcher();
+    }
+
+    public void setPythonExecutablePath(String path) {
+        this.pythonExecutablePath = path == null ? "" : path.trim();
+    }
+
+    public String getPythonExecutablePath() {
+        return pythonExecutablePath;
     }
 
     @Override
@@ -285,9 +295,25 @@ public class SkillsTool implements Tool {
         result.append(content);
         result.append("\n\n---\n\n");
         result.append("**提示**: 如果技能指令中包含脚本执行，请使用上述 base-path 作为脚本的工作目录。\n");
-        result.append("例如: `exec(command='python3 ").append(location.basePath).append("/script.py')`");
+        String python = pythonExecutablePath == null || pythonExecutablePath.isBlank()
+                ? "python3"
+                : RuntimeEnvironmentDetector.resolveConfiguredExecutable(
+                        pythonExecutablePath, "python3", "python");
+        if (python == null || python.isBlank()) {
+            python = pythonExecutablePath.trim();
+        }
+        result.append("例如: `exec(command='").append(shellToken(python)).append(" ")
+                .append(location.basePath).append("/script.py')`");
 
         return result.toString();
+    }
+
+    private String shellToken(String value) {
+        if (value.matches("[A-Za-z0-9_./~:+\\-]+")) {
+            return value;
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("$", "\\$").replace("`", "\\`") + "\"";
     }
 
     /**

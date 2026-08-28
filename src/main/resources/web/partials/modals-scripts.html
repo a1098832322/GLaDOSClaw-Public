@@ -26,12 +26,12 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="modalTitle">对话框</h3>
-                <button class="modal-close" id="modalClose">&times;</button>
+                <button type="button" class="modal-close" id="modalClose">&times;</button>
             </div>
             <div class="modal-body" id="modalBody"></div>
             <div class="modal-footer">
-                <button class="btn btn-secondary" id="modalCancel">取消</button>
-                <button class="btn btn-primary" id="modalConfirm">确认</button>
+                <button type="button" class="btn btn-secondary" id="modalCancel">取消</button>
+                <button type="button" class="btn btn-primary" id="modalConfirm">确认</button>
             </div>
         </div>
     </div>
@@ -47,14 +47,15 @@
     <script src="js/umd.js"></script>
     <!-- GLaDOS Console JS - Core class definition (must load first) -->
     <script src="js/app-core.js"></script>
+    <script src="js/app-logger.js?v=20260827a"></script>
     <!-- GLaDOS Console JS - Feature modules (add methods to GLaDOSConsole.prototype) -->
-    <script src="js/app-foundation.js"></script>
+    <script src="js/app-foundation.js?v=20260821b"></script>
     <script src="js/app-mermaid.js"></script>
     <script src="js/app-auth.js"></script>
-    <script src="js/app-chat.js"></script>
+    <script src="js/app-chat.js?v=20260827b"></script>
     <script src="js/app-channels.js"></script>
     <script src="js/app-sessions.js"></script>
-    <script src="js/app-cron.js"></script>
+    <script src="js/app-cron.js?v=20260821a"></script>
     <script src="js/app-workspace.js"></script>
     <script src="js/app-skills.js"></script>
     <script src="js/app-mcp.js"></script>

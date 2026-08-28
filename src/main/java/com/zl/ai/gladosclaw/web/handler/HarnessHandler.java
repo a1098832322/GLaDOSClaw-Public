@@ -70,7 +70,7 @@ public class HarnessHandler {
             }
         } catch (Exception e) {
             logger.warn("Harness API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 

@@ -64,7 +64,7 @@ public class TokenStatsHandler {
 
         } catch (Exception e) {
             logger.error("Token stats API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 

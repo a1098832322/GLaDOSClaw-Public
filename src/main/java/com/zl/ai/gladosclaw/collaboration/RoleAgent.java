@@ -1,14 +1,18 @@
 package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.agent.ReActExecutor;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.Message;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
+import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 /**
  * 单个Agent执行器
@@ -33,6 +37,7 @@ public class RoleAgent {
     
     /** 基础系统提示词（可选，继承自主 Agent 的核心身份信息） */
     private final String baseSystemPrompt;
+    private final CancellationToken cancellationToken;
     
     /**
      * 构造 RoleAgent，使用外部传入的共享 SessionManager。
@@ -54,11 +59,29 @@ public class RoleAgent {
                      SessionManager sharedSessions, String model, int maxIterations,
                      String sessionId, int sequence, String baseSystemPrompt, int maxTokens,
                      String providerName) {
+        this(role, provider, tools, sharedSessions, model, maxIterations, sessionId,
+                sequence, baseSystemPrompt, maxTokens, providerName, null);
+    }
+
+    public RoleAgent(AgentRole role, LLMProvider provider, ToolRegistry tools,
+                     SessionManager sharedSessions, String model, int maxIterations,
+                     String sessionId, int sequence, String baseSystemPrompt, int maxTokens,
+                     String providerName, CancellationToken cancellationToken) {
+        this(role, provider, tools, sharedSessions, model, maxIterations, sessionId, sequence,
+                baseSystemPrompt, maxTokens, providerName, cancellationToken, null);
+    }
+
+    public RoleAgent(AgentRole role, LLMProvider provider, ToolRegistry tools,
+                     SessionManager sharedSessions, String model, int maxIterations,
+                     String sessionId, int sequence, String baseSystemPrompt, int maxTokens,
+                     String providerName, CancellationToken cancellationToken,
+                     AgentExecutionContext agentExecutionContext) {
         this.agentId = "collab-" + sessionId + "-" + sequence;
         this.role = role;
         this.sessionManager = sharedSessions;
         this.sessionKey = "collab:" + agentId;
         this.baseSystemPrompt = baseSystemPrompt;
+        this.cancellationToken = cancellationToken;
 
         // 使用角色指定的模型，如果没有则使用默认模型（最后兜底避免空字符串）
         String effectiveModel = (role.getModel() != null && !role.getModel().isBlank())
@@ -74,6 +97,15 @@ public class RoleAgent {
 
         this.reActExecutor = new ReActExecutor(provider, effectiveTools, sessionManager,
                 effectiveModel, providerName, maxIterations, maxTokens);
+        if (agentExecutionContext != null) {
+            reActExecutor.setExecutionContext(agentExecutionContext);
+            reActExecutor.setModelContextWindow(agentExecutionContext.modelContextWindow());
+            reActExecutor.setThinkingEnabled(agentExecutionContext.thinkingEnabled());
+            reActExecutor.setTemperature(agentExecutionContext.temperature());
+            reActExecutor.setMaxParallelToolCalls(agentExecutionContext.maxParallelToolCalls());
+            reActExecutor.setHookDispatcher(agentExecutionContext.hookDispatcher());
+            reActExecutor.setTokenUsageStore(agentExecutionContext.tokenUsageStore());
+        }
     }
     
     /**
@@ -85,9 +117,9 @@ public class RoleAgent {
     public String speak(SharedContext context) {
         List<Message> messages = buildMessages(context);
         try {
-            return reActExecutor.execute(messages, sessionKey);
+            return executeBudgeted(context, messages, () -> reActExecutor.execute(messages, sessionKey, cancellationToken));
         } catch (Exception e) {
-            return "执行失败: " + e.getMessage();
+            throw new IllegalStateException("Role agent execution failed", e);
         }
     }
     
@@ -101,9 +133,9 @@ public class RoleAgent {
     public String speak(SharedContext context, String customPrompt) {
         List<Message> messages = buildMessages(context, customPrompt);
         try {
-            return reActExecutor.execute(messages, sessionKey);
+            return executeBudgeted(context, messages, () -> reActExecutor.execute(messages, sessionKey, cancellationToken));
         } catch (Exception e) {
-            return "执行失败: " + e.getMessage();
+            throw new IllegalStateException("Role agent execution failed", e);
         }
     }
 
@@ -136,9 +168,9 @@ public class RoleAgent {
             // 将 LLM 的流式 CONTENT chunk 转换为 COLLABORATE_AGENT_CHUNK 事件
             LLMProvider.StreamCallback chunkRelay = chunk ->
                     callback.onEvent(StreamEvent.collaborateAgentChunk(role.getRoleName(), chunk));
-            return reActExecutor.executeStream(messages, sessionKey, chunkRelay);
+            return executeBudgeted(context, messages, () -> reActExecutor.executeStream(messages, sessionKey, chunkRelay, cancellationToken));
         } catch (Exception e) {
-            return "执行失败: " + e.getMessage();
+            throw new IllegalStateException("Role agent execution failed", e);
         }
     }
 
@@ -153,9 +185,22 @@ public class RoleAgent {
         messages.add(new Message("system", buildSystemPrompt(null)));
         messages.add(new Message("user", userMessage));
         try {
-            return reActExecutor.execute(messages, sessionKey);
+            return reActExecutor.execute(messages, sessionKey, cancellationToken);
         } catch (Exception e) {
-            return "执行失败: " + e.getMessage();
+            throw new IllegalStateException("Role agent execution failed", e);
+        }
+    }
+
+    /** Executes a task answer against the shared collaboration budget. */
+    public String answer(SharedContext context, String userMessage) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(new Message("system", buildSystemPrompt(null)));
+        messages.add(new Message("user", userMessage));
+        try {
+            return executeBudgeted(context, messages,
+                    () -> reActExecutor.execute(messages, sessionKey, cancellationToken));
+        } catch (Exception e) {
+            throw new IllegalStateException("Role agent execution failed", e);
         }
     }
 
@@ -171,9 +216,9 @@ public class RoleAgent {
         messages.add(new Message("system", buildSystemPrompt(null)));
         messages.add(new Message("user", userMessage));
         try {
-            return reActExecutor.executeStream(messages, sessionKey, callback);
+            return reActExecutor.executeStream(messages, sessionKey, callback, cancellationToken);
         } catch (Exception e) {
-            return "执行失败: " + e.getMessage();
+            throw new IllegalStateException("Role agent execution failed", e);
         }
     }
     
@@ -274,6 +319,26 @@ public class RoleAgent {
     public void abort() {
         if (reActExecutor != null) {
             reActExecutor.abort();
+        }
+    }
+
+    /** Budget every role model call at the boundary where SharedContext is available. */
+    private String executeBudgeted(SharedContext context, List<Message> messages,
+                                   Callable<String> call) throws Exception {
+        long estimated = Math.max(256, Math.min(4096,
+                messages.stream().mapToLong(m -> m.getContent() == null ? 0 : m.getContent().length()).sum() / 4 + 1024));
+        if (!context.tryReserveTokens(estimated)) {
+            throw new IllegalStateException("协作 Token 预算已耗尽 (BUDGET_EXCEEDED)");
+        }
+        try {
+            String result = call.call();
+            LLMResponse.UsageInfo usage = reActExecutor.getLastUsage();
+            long actual = usage == null ? estimated : usage.getTotalTokens();
+            context.settleTokenReservation(estimated, actual);
+            return result;
+        } catch (Exception e) {
+            context.settleTokenReservation(estimated, 0);
+            throw e;
         }
     }
     

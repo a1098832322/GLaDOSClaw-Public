@@ -1,32 +1,92 @@
 <!-- Plugin Management 页面 -->
-<div id="page-plugins" class="page">
-    <div class="section">
-        <div class="section-header-with-action">
-            <div>
-                <h2 class="section-title">插件管理</h2>
-                <p class="page-desc">管理和配置 OpenClaw 兼容插件</p>
+<div id="page-plugins" class="page plugins-page">
+    <section class="plugin-section plugin-local-section">
+        <div class="plugin-section-header">
+            <div class="plugin-section-heading">
+                <span class="plugin-section-kicker">WORKSPACE</span>
+                <h2 class="section-title">本地插件</h2>
+                <p class="page-desc">管理已安装的 OpenClaw 兼容插件，并控制它们的运行状态。</p>
             </div>
-            <div style="display:flex;gap:8px;">
-                <button class="btn btn-secondary" id="scanPluginsBtn">🔄 扫描插件</button>
+            <div class="plugin-section-tools">
+                <div class="plugin-summary" aria-live="polite">
+                    <span><strong id="pluginTotalCount">0</strong> 个插件</span>
+                    <span class="plugin-summary-divider"></span>
+                    <span class="plugin-summary-success"><strong id="pluginEnabledCount">0</strong> 已启用</span>
+                </div>
+                <button class="btn btn-secondary plugin-scan-btn" id="scanPluginsBtn" type="button">
+                    <span class="plugin-button-icon" aria-hidden="true">↻</span><span>扫描插件</span>
+                </button>
             </div>
         </div>
 
-        <!-- 插件列表表格 -->
-        <div class="sessions-table-container">
-            <table class="sessions-table">
+        <div class="plugin-table-shell">
+            <div class="plugin-loading-overlay" id="pluginsLoadingOverlay" role="status" aria-live="polite" hidden>
+                <span class="plugin-loading-spinner" aria-hidden="true"></span>
+                <span>正在加载本地插件…</span>
+            </div>
+            <table class="sessions-table plugin-table">
+                <colgroup>
+                    <col class="plugin-name-column">
+                    <col class="plugin-version-column">
+                    <col class="plugin-type-column">
+                    <col class="plugin-status-column">
+                    <col class="plugin-action-column">
+                </colgroup>
                 <thead>
                     <tr>
-                        <th class="col-name">插件名称</th>
-                        <th class="col-version">版本</th>
-                        <th class="col-type">类型</th>
-                        <th class="col-status">状态</th>
-                        <th class="col-action">操作</th>
+                        <th class="plugin-name-column">插件名称</th>
+                        <th class="plugin-version-column">版本</th>
+                        <th class="plugin-type-column">类型</th>
+                        <th class="plugin-status-column">状态</th>
+                        <th class="plugin-action-column">操作</th>
                     </tr>
                 </thead>
                 <tbody id="pluginsTableBody">
-                    <tr><td colspan="5" class="empty-state">正在加载...</td></tr>
+                    <tr><td colspan="5" class="empty-state plugin-empty-state">正在加载本地插件…</td></tr>
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
+
+    <section class="plugin-section plugin-market-section" id="clawHubPluginMarket" hidden>
+        <div class="plugin-section-header plugin-market-header">
+            <div class="plugin-section-heading">
+                <span class="plugin-section-kicker">COMMUNITY MARKET</span>
+                <h2 class="section-title">ClawHub 插件市场</h2>
+                <p class="page-desc">从当前选择的 ClawHub 市场下载插件，安装后可在本地列表中启用。</p>
+            </div>
+            <div class="plugin-market-tools">
+                <label class="plugin-search-field" for="clawHubPluginSearch">
+                    <span aria-hidden="true">⌕</span>
+                    <input class="form-control" id="clawHubPluginSearch" placeholder="搜索插件" autocomplete="off">
+                </label>
+                <button class="btn btn-secondary plugin-refresh-btn" id="refreshClawHubPluginsBtn" type="button">
+                    <span class="plugin-button-icon" aria-hidden="true">↻</span><span>刷新</span>
+                </button>
+            </div>
+        </div>
+        <div class="plugin-table-shell plugin-market-table-shell">
+            <div class="plugin-loading-overlay" id="clawHubPluginsLoadingOverlay" role="status" aria-live="polite" hidden>
+                <span class="plugin-loading-spinner" aria-hidden="true"></span>
+                <span id="clawHubPluginsLoadingText">正在加载 ClawHub 插件…</span>
+            </div>
+            <div class="plugin-install-progress" id="clawHubPluginInstallProgress" role="progressbar"
+                 aria-label="ClawHub 插件安装进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+                <div class="plugin-install-progress-label" id="clawHubPluginInstallProgressText">准备安装插件…</div>
+                <div class="plugin-install-progress-track"><div class="plugin-install-progress-fill" id="clawHubPluginInstallProgressFill"></div></div>
+            </div>
+            <table class="sessions-table plugin-table plugin-market-table">
+                <colgroup>
+                    <col class="plugin-market-name-column">
+                    <col class="plugin-market-version-column">
+                    <col class="plugin-market-author-column">
+                    <col class="plugin-market-action-column">
+                </colgroup>
+                <thead><tr><th class="plugin-market-name-column">插件名称</th><th class="plugin-market-version-column">版本</th><th class="plugin-market-author-column">作者</th><th class="plugin-market-action-column">操作</th></tr></thead>
+                <tbody id="clawHubPluginsTableBody">
+                    <tr><td colspan="4" class="empty-state plugin-empty-state">正在加载 ClawHub 插件…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>

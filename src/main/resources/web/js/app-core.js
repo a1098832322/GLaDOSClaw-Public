@@ -7,9 +7,13 @@ class GLaDOSConsole {
         this.chatSessionId = localStorage.getItem('glados_chat_session') || 'web:default';
         this.allSessions = [];
         this.currentSessionPage = 1;
-        this.authToken = localStorage.getItem('glados_token') || null;
+        this._botHistoryRefreshTimer = null;
+        this._botHistoryRefreshKey = null;
+        this._botHistoryRefreshSignature = '';
+        this._botHistoryRefreshInFlight = false;
         this.init();
     }
     pendingFiles = [];
     currentAbortController = null;
+    activeChatSessionId = null;
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.util.AtomicJsonStore;
 import com.zl.ai.gladosclaw.util.StringUtils;
 
 import java.io.IOException;
@@ -14,6 +15,10 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -54,6 +59,9 @@ public class MemoryStore {
     /** 每条记忆的最大 token 数 */
     private static final int MAX_SINGLE_ENTRY_TOKENS = 256;
 
+    /** Bound the hot in-memory index; lower-value entries are retained in the archive. */
+    private static final int MAX_STRUCTURED_ENTRIES = 2_000;
+
     /** 相关性匹配的权重倍数 */
     private static final double RELEVANCE_BOOST_MULTIPLIER = 2.0;
 
@@ -70,6 +78,8 @@ public class MemoryStore {
 
     /** 内存中的结构化记忆缓存，线程安全 */
     private final CopyOnWriteArrayList<MemoryEntry> entries;
+    private final ExecutorService persistenceExecutor;
+    private final AtomicBoolean asyncSaveQueued = new AtomicBoolean();
 
     public MemoryStore(String workspace) {
         this.workspace = workspace;
@@ -85,6 +95,12 @@ public class MemoryStore {
         this.objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
         this.entries = new CopyOnWriteArrayList<>();
+        ThreadFactory persistenceThreadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "memory-persistence");
+            thread.setDaemon(true);
+            return thread;
+        };
+        this.persistenceExecutor = Executors.newSingleThreadExecutor(persistenceThreadFactory);
 
         ensureDirectoryExists(Paths.get(memoryDir));
         ensureDirectoryExists(Paths.get(topicsDir));
@@ -106,6 +122,7 @@ public class MemoryStore {
         try {
             MemoryEntry entry = new MemoryEntry(content, importance, tags, source);
             entries.add(entry);
+            archiveOverflowLocked();
             saveEntries();
             logger.debug("Added memory entry", Map.of(
                     "source", source,
@@ -133,6 +150,7 @@ public class MemoryStore {
             if (newEntries != null) {
                 entries.addAll(newEntries);
             }
+            archiveOverflowLocked();
             saveEntries();
             logger.info("Replaced all memory entries", Map.of("count", entries.size()));
         } finally {
@@ -362,29 +380,43 @@ public class MemoryStore {
      * @return 格式化的记忆上下文
      */
     public String getMemoryContext(String currentMessage, int tokenBudget) {
+        return getMemoryContext(currentMessage, tokenBudget, "", "");
+    }
+
+    /** Builds memory visible to one channel/session. External sessions are strictly isolated. */
+    public String getMemoryContext(String currentMessage, int tokenBudget,
+                                   String channel, String chatId) {
         if (tokenBudget <= 0) {
             tokenBudget = DEFAULT_MEMORY_TOKEN_BUDGET;
         }
 
+        boolean isolatedExternalSession = StringUtils.isNotBlank(chatId)
+                && (isExternalChannel(channel) || isExternalSessionKey(chatId));
+
         List<String> keywords = extractKeywords(currentMessage);
         List<String> parts = new ArrayList<>();
 
-        // 索引层：始终注入，不计入预算
-        String indexContent = readIndex();
-        if (StringUtils.isNotBlank(indexContent)) {
-            parts.add(indexContent);
+        // 外部会话不加载全局索引/主题文件，其中可能包含其他会话内容。
+        if (!isolatedExternalSession) {
+            String indexContent = readIndex();
+            if (StringUtils.isNotBlank(indexContent)) {
+                parts.add(indexContent);
+            }
         }
 
         // 主题文件：按关键词匹配，占 50% 预算
-        int topicsBudget = (int) (tokenBudget * TOPICS_TOKEN_RATIO);
-        String topicsSection = buildTopicsSection(keywords, topicsBudget);
-        if (StringUtils.isNotBlank(topicsSection)) {
-            parts.add(topicsSection);
+        if (!isolatedExternalSession) {
+            int topicsBudget = (int) (tokenBudget * TOPICS_TOKEN_RATIO);
+            String topicsSection = buildTopicsSection(keywords, topicsBudget);
+            if (StringUtils.isNotBlank(topicsSection)) {
+                parts.add(topicsSection);
+            }
         }
 
         // 结构化记忆：按评分排序，占 50% 预算
         int structuredBudget = (int) (tokenBudget * STRUCTURED_MEMORY_TOKEN_RATIO);
-        String structuredSection = buildStructuredMemorySection(keywords, structuredBudget);
+        String structuredSection = buildStructuredMemorySection(
+                keywords, structuredBudget, isolatedExternalSession ? chatId : null);
         if (StringUtils.isNotBlank(structuredSection)) {
             parts.add(structuredSection);
         }
@@ -394,6 +426,22 @@ public class MemoryStore {
         }
 
         return String.join("\n\n---\n\n", parts);
+    }
+
+    private boolean isExternalChannel(String channel) {
+        return StringUtils.isNotBlank(channel)
+                && !"cli".equalsIgnoreCase(channel)
+                && !"web".equalsIgnoreCase(channel)
+                && !"system".equalsIgnoreCase(channel);
+    }
+
+    private boolean isExternalSessionKey(String sessionKey) {
+        return sessionKey.contains(":")
+                && !sessionKey.startsWith("web:")
+                && !sessionKey.startsWith("cli:")
+                && !sessionKey.startsWith("cron-")
+                && !sessionKey.startsWith("heartbeat:")
+                && !sessionKey.startsWith("system:");
     }
 
     /**
@@ -487,12 +535,13 @@ public class MemoryStore {
     /**
      * 构建结构化记忆部分。按综合得分排序选取。
      */
-    private String buildStructuredMemorySection(List<String> keywords, int tokenBudget) {
+    private String buildStructuredMemorySection(List<String> keywords, int tokenBudget, String sessionKey) {
         if (entries.isEmpty() || tokenBudget <= 0) {
             return "";
         }
 
         List<ScoredEntry> scoredEntries = entries.stream()
+                .filter(entry -> sessionKey == null || isForSession(entry, sessionKey))
                 .map(entry -> {
                     double baseScore = entry.computeScore();
                     int relevance = entry.computeRelevance(keywords);
@@ -533,7 +582,8 @@ public class MemoryStore {
             return "";
         }
 
-        int totalEntries = entries.size();
+        int totalEntries = sessionKey == null ? entries.size()
+                : (int) entries.stream().filter(entry -> isForSession(entry, sessionKey)).count();
         if (selectedCount < totalEntries) {
             section.append(String.format("\n_(%d of %d memories shown, filtered by relevance and importance)_\n",
                     selectedCount, totalEntries));
@@ -541,6 +591,14 @@ public class MemoryStore {
 
         saveEntriesAsync();
         return section.toString();
+    }
+
+    private boolean isForSession(MemoryEntry entry, String sessionKey) {
+        if (entry == null || entry.getTags() == null || StringUtils.isBlank(sessionKey)) {
+            return false;
+        }
+        String expected = "session_key:" + sessionKey;
+        return entry.getTags().stream().anyMatch(expected::equals);
     }
 
     // ==================== 关键词提取 ====================
@@ -621,27 +679,48 @@ public class MemoryStore {
     }
 
     private void saveEntriesAsync() {
-        Thread saveThread = new Thread(() -> {
+        if (!asyncSaveQueued.compareAndSet(false, true)) return;
+        persistenceExecutor.execute(() -> {
             try {
-                saveEntries();
+                writeLock.lock();
+                try {
+                    saveEntries();
+                } finally {
+                    writeLock.unlock();
+                }
             } catch (Exception e) {
                 logger.warn("Async save failed: " + e.getMessage());
+            } finally {
+                asyncSaveQueued.set(false);
             }
         });
-        saveThread.setDaemon(true);
-        saveThread.start();
+    }
+
+    private void archiveOverflowLocked() {
+        int overflow = entries.size() - MAX_STRUCTURED_ENTRIES;
+        if (overflow <= 0) return;
+
+        List<MemoryEntry> toArchive = entries.stream()
+                .sorted(Comparator.comparingDouble(MemoryEntry::computeScore))
+                .limit(overflow)
+                .collect(Collectors.toList());
+        List<MemoryEntry> archived = loadEntriesFromFile(archiveJsonFile);
+        archived.addAll(toArchive);
+        saveEntriesToFile(archiveJsonFile, archived);
+        entries.removeAll(toArchive);
+        logger.info("Archived memory entries to enforce capacity", Map.of(
+                "archived", toArchive.size(), "maxEntries", MAX_STRUCTURED_ENTRIES));
     }
 
     private List<MemoryEntry> loadEntriesFromFile(String filePath) {
         try {
             Path path = Paths.get(filePath);
             if (Files.exists(path)) {
-                String json = Files.readString(path);
-                if (StringUtils.isNotBlank(json)) {
-                    return objectMapper.readValue(json, new TypeReference<List<MemoryEntry>>() {});
-                }
+                List<MemoryEntry> loaded = AtomicJsonStore.readJsonOrNull(
+                        path, objectMapper, new TypeReference<List<MemoryEntry>>() {});
+                if (loaded != null) return loaded;
             }
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             logger.warn("Failed to load entries from " + filePath + ": " + e.getMessage());
         }
         return new ArrayList<>();
@@ -650,7 +729,7 @@ public class MemoryStore {
     private void saveEntriesToFile(String filePath, List<MemoryEntry> entriesToSave) {
         try {
             String json = objectMapper.writeValueAsString(entriesToSave);
-            Files.writeString(Paths.get(filePath), json);
+            AtomicJsonStore.write(Paths.get(filePath), json);
         } catch (IOException e) {
             logger.error("Failed to save entries to " + filePath, Map.of("error", e.getMessage()));
         }

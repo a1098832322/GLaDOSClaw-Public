@@ -34,6 +34,13 @@ public class EvolutionConfig {
         SELF_REFINE
     }
 
+    // ==================== 进化调度配置 ====================
+
+    /**
+     * 进化周期执行间隔（小时），由 EvolutionScheduler 独立调度，与心跳解耦。
+     */
+    private int evolutionIntervalHours = 6;
+
     // ==================== 反馈收集配置 ====================
 
     /**
@@ -124,6 +131,14 @@ public class EvolutionConfig {
     private ReflectionConfig reflection = new ReflectionConfig();
 
     // ==================== Getters & Setters ====================
+
+    public int getEvolutionIntervalHours() {
+        return evolutionIntervalHours;
+    }
+
+    public void setEvolutionIntervalHours(int evolutionIntervalHours) {
+        this.evolutionIntervalHours = Math.max(1, evolutionIntervalHours);
+    }
 
     public boolean isFeedbackEnabled() {
         return feedbackEnabled;

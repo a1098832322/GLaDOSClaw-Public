@@ -25,8 +25,8 @@ async function showConfirm(message, title = '确认操作', confirmText = '确�
     if (typeof app !== 'undefined' && app.customConfirm) {
         return await app.customConfirm(message, title, confirmText, cancelText);
     }
-    // 降级方案：使用原生 confirm
-    return window.confirm(message);
+    // 应用正常运行时由 GLaDOSConsole 提供实现；未初始化时保持安全的取消结果。
+    return false;
 }
 
 /**
@@ -40,8 +40,8 @@ function showAlert(message, title = '提示', okText = '确定', type = 'info') 
     if (typeof app !== 'undefined' && app.customAlert) {
         app.customAlert(message, title, okText, type);
     } else {
-        // 降级方案：使用原生 alert
-        window.alert(message);
+        // 应用未初始化时不阻塞页面，保留日志供调试。
+        GLaDOSLogger.warn(message);
     }
 }
 
@@ -58,8 +58,8 @@ async function showPrompt(message, defaultValue = '', title = '输入', confirmT
     if (typeof app !== 'undefined' && app.customPrompt) {
         return await app.customPrompt(message, defaultValue, title, confirmText, cancelText);
     }
-    // 降级方案：使用原生 prompt
-    return window.prompt(message, defaultValue);
+    // 应用未初始化时无法收集输入，按取消处理。
+    return null;
 }
 
 /**
@@ -78,7 +78,7 @@ function showDialog(options) {
     if (typeof app !== 'undefined' && app.customDialog) {
         app.customDialog(options);
     } else {
-        console.error('Dialog not supported. Please update the application.');
+        GLaDOSLogger.error('Dialog not supported. Please update the application.');
     }
 }
 

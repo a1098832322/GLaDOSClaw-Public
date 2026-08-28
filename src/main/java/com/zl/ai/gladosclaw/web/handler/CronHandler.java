@@ -53,7 +53,7 @@ public class CronHandler {
                 handleCreateCron(exchange, corsOrigin);
 
             } else if (path.matches(WebUtils.API_CRON + "/[^/]+")
-                    && (WebUtils.HTTP_METHOD_DELETE.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+                    && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
                 String id = path.substring(WebUtils.API_CRON.length() + 1);
                 boolean removed = cronService.removeJob(id);
                 if (removed) {
@@ -63,7 +63,7 @@ public class CronHandler {
                 }
 
             } else if (path.matches(WebUtils.API_CRON + "/[^/]+/enable")
-                    && (WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method))) {
+                    && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 String id = path.substring(WebUtils.API_CRON.length() + 1).replace("/enable", "");
                 String body = WebUtils.readRequestBodyLimited(exchange);
                 JsonNode json = WebUtils.MAPPER.readTree(body);
@@ -81,7 +81,7 @@ public class CronHandler {
             }
         } catch (Exception e) {
             logger.error("Cron API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
     }
 
@@ -126,7 +126,18 @@ public class CronHandler {
         if (json.has("cron")) {
             schedule = CronSchedule.cron(json.get("cron").asText());
         } else if (json.has("everySeconds")) {
-            schedule = CronSchedule.every(json.get("everySeconds").asLong() * 1000);
+            JsonNode everySecondsNode = json.get("everySeconds");
+            if (!everySecondsNode.isIntegralNumber() || !everySecondsNode.canConvertToLong()) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson("everySeconds 必须是整数"), corsOrigin);
+                return;
+            }
+            long everySeconds = everySecondsNode.longValue();
+            if (everySeconds < 1 || everySeconds > 31_536_000L) {
+                WebUtils.sendJson(exchange, 400,
+                        WebUtils.errorJson("everySeconds 必须在 1 到 31536000 之间"), corsOrigin);
+                return;
+            }
+            schedule = CronSchedule.every(Math.multiplyExact(everySeconds, 1000L));
         } else {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Missing schedule"), corsOrigin);
             return;

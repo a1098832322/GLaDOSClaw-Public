@@ -41,7 +41,7 @@ public final class AgentConstants {
 
     /**
      * 触发摘要的消息数量阈值（仅统计 user/assistant 消息）。
-     * 设为 200 条，避免普通会话频繁触发摘要导致历史丢失。
+     * 设为 50 条，作为未配置时的保守默认值。
      */
     public static final int SUMMARIZE_MESSAGE_THRESHOLD = 50;
 

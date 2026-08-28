@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.security;
 
+import com.zl.ai.gladosclaw.config.AgentSecurityConfig;
+
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
 import java.io.IOException;
@@ -30,10 +32,41 @@ public class SecurityGuard {
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("security");
     
     private final String workspace;
-    private boolean restrictToWorkspace;
+    private volatile SandboxMode sandboxMode;
+    private volatile boolean allowWorkspaceOutsideAccess;
+    private volatile AgentSecurityConfig.ApplicationFallback applicationFallback;
+    private volatile AgentSecurityConfig.SandboxBackend sandboxBackend = AgentSecurityConfig.SandboxBackend.AUTO;
+    private volatile boolean requireApprovalForDangerFullAccess = true;
+    private volatile boolean requireApprovalForSensitiveOperations = true;
     private volatile List<Pattern> commandBlacklist;
     private final List<Path> protectedPaths;
     private boolean commandBlacklistEnabled;
+
+    /**
+     * workspace 限制开启时禁止的"解释器内联执行"向量（P0-03 加固）。
+     *
+     * <p>命令黑名单只能匹配关键词，无法解释参数内的任意代码（如
+     * {@code python -c 'open(...)'}、{@code powershell -Command "Get-Content C:\secret"}）。
+     * 这些向量可在不经过路径解析的参数里读写 workspace 外部资源。
+     * 因此当 {@code restrictToWorkspace} 开启时，直接拦截以下组合：</p>
+     *
+     * <ul>
+     *   <li>{@code python/python3/py -c|-C|-e}、{@code node -e}、{@code perl -e}、
+     *       {@code ruby -e}、{@code php -r}</li>
+     *   <li>{@code powershell/pwsh -Command|-EncodedCommand}</li>
+     *   <li>{@code bash/sh/zsh/ksh/dash -c}、{@code cmd /c|/k}（嵌套 shell 逃逸）</li>
+     * </ul>
+     */
+    private static final Pattern INTERPRETER_INLINE_EXEC_PATTERN = Pattern.compile(
+            "(?i)\\b("
+            + "python(?:\\d+(?:\\.\\d+)*)?|py|python3|perl|ruby|node|php|powershell(?:\\.exe)?|pwsh|"
+            + "bash|sh|zsh|ksh|dash|cmd(?:\\.exe)?"
+            + ")\\b\\s+"
+            + "("
+            + "-(?:[a-z0-9]*[cCeE]|[a-z0-9]*Command|EncodedCommand)|"
+            + "/[cCkK]|"
+            + "--command|--eval|--execute|--exec"
+            + ")");
 
     /**
      * 构造函数 - 使用默认命令黑名单
@@ -54,8 +87,38 @@ public class SecurityGuard {
      */
     public SecurityGuard(String workspace, boolean restrictToWorkspace,
                         List<String> customBlacklist, boolean commandBlacklistEnabled) {
+        this(workspace,
+                restrictToWorkspace ? SandboxMode.WORKSPACE_WRITE : SandboxMode.DANGER_FULL_ACCESS,
+                customBlacklist, commandBlacklistEnabled,
+                AgentSecurityConfig.ApplicationFallback.BLOCK_EXEC);
+    }
+
+    /** Creates a guard from the unified environment security configuration. */
+    public SecurityGuard(String workspace, AgentSecurityConfig securityConfig) {
+        this(workspace,
+                securityConfig == null ? SandboxMode.WORKSPACE_WRITE : securityConfig.getEffectiveSandboxMode(),
+                securityConfig == null ? null : securityConfig.getApplicationGuard().getCommandBlacklist(),
+                securityConfig == null || securityConfig.getApplicationGuard().isCommandBlacklistEnabled(),
+                securityConfig == null ? AgentSecurityConfig.ApplicationFallback.BLOCK_EXEC
+                        : securityConfig.getApplicationFallback());
+        this.sandboxBackend = securityConfig == null ? AgentSecurityConfig.SandboxBackend.AUTO
+                : securityConfig.getSandboxBackend();
+        if (securityConfig != null) {
+            this.requireApprovalForDangerFullAccess = securityConfig.isRequireApprovalForDangerFullAccess();
+            this.requireApprovalForSensitiveOperations = securityConfig.isRequireApprovalForSensitiveOperations();
+            this.allowWorkspaceOutsideAccess = securityConfig.isAllowWorkspaceOutsideAccess();
+        }
+    }
+
+    private SecurityGuard(String workspace, SandboxMode sandboxMode,
+                          List<String> customBlacklist, boolean commandBlacklistEnabled,
+                          AgentSecurityConfig.ApplicationFallback applicationFallback) {
         this.workspace = normalizeWorkspacePath(workspace);
-        this.restrictToWorkspace = restrictToWorkspace;
+        this.sandboxMode = sandboxMode == SandboxMode.READ_ONLY
+                ? SandboxMode.WORKSPACE_WRITE
+                : (sandboxMode == null ? SandboxMode.WORKSPACE_WRITE : sandboxMode);
+        this.applicationFallback = applicationFallback == null
+                ? AgentSecurityConfig.ApplicationFallback.BLOCK_EXEC : applicationFallback;
         this.commandBlacklist = (customBlacklist != null && !customBlacklist.isEmpty())
                 ? buildCommandBlacklist(customBlacklist) : buildDefaultCommandBlacklist();
         this.protectedPaths = buildDefaultProtectedPaths();
@@ -63,7 +126,8 @@ public class SecurityGuard {
 
         logger.info("SecurityGuard initialized", Map.of(
             "workspace", this.workspace,
-            "restrictToWorkspace", restrictToWorkspace,
+            "sandboxMode", this.sandboxMode,
+            "applicationFallback", this.applicationFallback,
             "blacklistRules", commandBlacklist.size(),
             "blacklistEnabled", commandBlacklistEnabled,
             "protectedPaths", protectedPaths.size()
@@ -93,7 +157,7 @@ public class SecurityGuard {
                 return protectedError;
             }
             
-            if (!restrictToWorkspace) {
+            if (!isRestrictToWorkspace()) {
                 return null; // 无 workspace 限制，且不是受保护文件，放行
             }
             
@@ -169,8 +233,27 @@ public class SecurityGuard {
      * @return 如果被阻止则返回错误消息，允许则返回 null
      */
     public String checkCommand(String command) {
+        return checkCommand(command, false);
+    }
+
+    /**
+     * 检查命令是否允许执行。
+     *
+     * @param command 待检查的 shell 命令
+     * @param sensitiveApproved 本次调用是否已通过敏感操作审批（仅绕过可审批的黑名单规则）
+     * @return 如果被阻止则返回错误消息，允许则返回 null
+     */
+    public String checkCommand(String command, boolean sensitiveApproved) {
         if (command == null || command.isEmpty()) {
             return "Command is required";
+        }
+
+        // P0-03：workspace 限制开启时，禁止解释器内联执行向量（独立于命令黑名单开关，不可被审批绕过）。
+        // 黑名单无法解释参数内的任意代码，这类向量可绕过路径校验读写 workspace 外部资源。
+        if (isRestrictToWorkspace() && INTERPRETER_INLINE_EXEC_PATTERN.matcher(command).find()) {
+            logger.warn("Command blocked: inline interpreter execution under workspace restriction", Map.of(
+                    "command", command));
+            return "Command blocked: 工作空间限制开启时禁止解释器内联执行（如 python -c / powershell -Command / bash -c），请改用工作空间内的脚本文件。";
         }
 
         // 用户关闭了命令黑名单，放行所有命令
@@ -189,6 +272,14 @@ public class SecurityGuard {
                     ));
                     continue;
                 }
+                // 敏感操作审批仅绕过可审批的高危规则；不可审批的规则（如磁盘操作、fork 炸弹）仍然硬拦截
+                if (sensitiveApproved && !isNeverApprovable(pattern)) {
+                    logger.info("Command allowed by sensitive-operation approval", Map.of(
+                        "command", command,
+                        "pattern", pattern.pattern()
+                    ));
+                    continue;
+                }
                 logger.warn("Command blocked by blacklist", Map.of(
                     "command", command,
                     "pattern", pattern.pattern()
@@ -199,10 +290,39 @@ public class SecurityGuard {
                 );
             }
         }
-        
+
         return null; // 允许执行
     }
-    
+
+    /**
+     * 判断命令命中的黑名单规则是否可通过敏感操作审批放行。
+     *
+     * <p>当命令确实会被黑名单拦截（非 workspace 内豁免），且命中规则不属于
+     * "不可审批"集合时，返回该规则的展示文本（用于审批理由）；否则返回
+     * {@code null}（表示应保持硬拦截，或命令本就允许）。</p>
+     *
+     * <p>不变量：返回值非 {@code null} 当且仅当 {@code checkCommand(command, true)} 返回 {@code null}。</p>
+     */
+    public String matchApprovableSensitiveCommand(String command) {
+        if (command == null || command.isEmpty()) return null;
+        // 内联解释器向量不可审批
+        if (isRestrictToWorkspace() && INTERPRETER_INLINE_EXEC_PATTERN.matcher(command).find()) return null;
+        // 黑名单已关闭，命令不受限，无需审批
+        if (!commandBlacklistEnabled) return null;
+        // 任一不可审批规则命中 → 不可审批获胜，整体硬拦截
+        for (Pattern pattern : commandBlacklist) {
+            if (pattern.matcher(command).find() && isNeverApprovable(pattern)) return null;
+        }
+        // 返回首个非豁免的可审批匹配规则
+        for (Pattern pattern : commandBlacklist) {
+            if (pattern.matcher(command).find()) {
+                if (isWorkspaceExemptPattern(pattern) && isCommandWithinWorkspace(command)) continue;
+                return pattern.pattern();
+            }
+        }
+        return null;
+    }
+
     /**
      * 判断该黑名单规则是否属于"workspace 内可豁免"类型。
      *
@@ -219,6 +339,28 @@ public class SecurityGuard {
             || patternStr.contains("\\Qdel ")     // del 系列命令
             || patternStr.contains("\\Qdel\\E")   // 单独的 del
             || patternStr.contains("\\Qrmdir");   // rmdir 系列命令
+    }
+
+    /**
+     * 不可通过敏感操作审批放行的黑名单规则。
+     *
+     * 磁盘操作、内核模块、fork 炸弹、环境变量篡改等即使经用户审批也不应放行，
+     * 始终硬拦截。其余黑名单规则（sudo、shutdown、rm 等）可由用户一次性批准。
+     */
+    private static final List<String> NEVER_APPROVE_KEYWORDS = List.of(
+            ":(){ :|:& };:",   // fork 炸弹
+            "LD_PRELOAD",      // 环境变量篡改
+            "chattr",          // 属性篡改
+            "insmod", "rmmod", "modprobe", // 内核模块
+            "format", "mkfs", "diskpart", "fdisk", "dd if=" // 磁盘操作
+    );
+
+    private boolean isNeverApprovable(Pattern pattern) {
+        String patternStr = pattern.pattern();
+        for (String keyword : NEVER_APPROVE_KEYWORDS) {
+            if (patternStr.contains("\\Q" + keyword + "\\E")) return true;
+        }
+        return false;
     }
     
     /**
@@ -298,7 +440,7 @@ public class SecurityGuard {
      * @return 如果被阻止则返回错误消息，允许则返回 null
      */
     public String checkWorkingDir(String workingDir) {
-        if (!restrictToWorkspace) {
+        if (!isRestrictToWorkspace()) {
             return null; // 无限制
         }
         
@@ -320,14 +462,115 @@ public class SecurityGuard {
      * 检查是否启用了工作空间限制
      */
     public boolean isRestrictToWorkspace() {
-        return restrictToWorkspace;
+        return !allowWorkspaceOutsideAccess && sandboxMode != SandboxMode.DANGER_FULL_ACCESS;
     }
 
     public void setRestrictToWorkspace(boolean restrictToWorkspace) {
-        this.restrictToWorkspace = restrictToWorkspace;
+        setAllowWorkspaceOutsideAccess(!restrictToWorkspace);
+        setSandboxMode(restrictToWorkspace ? SandboxMode.WORKSPACE_WRITE : SandboxMode.DANGER_FULL_ACCESS);
         logger.info("SecurityGuard workspace restriction updated", Map.of(
             "restrictToWorkspace", restrictToWorkspace
         ));
+    }
+
+    public SandboxMode getSandboxMode() {
+        return sandboxMode;
+    }
+
+    public void setSandboxMode(SandboxMode sandboxMode) {
+        this.sandboxMode = sandboxMode == SandboxMode.READ_ONLY
+                ? SandboxMode.WORKSPACE_WRITE
+                : (sandboxMode == null ? SandboxMode.WORKSPACE_WRITE : sandboxMode);
+        logger.info("SecurityGuard sandbox mode updated", Map.of("sandboxMode", this.sandboxMode));
+    }
+
+    public boolean isAllowWorkspaceOutsideAccess() { return allowWorkspaceOutsideAccess; }
+
+    public void setAllowWorkspaceOutsideAccess(boolean value) {
+        this.allowWorkspaceOutsideAccess = value;
+        if (value) this.sandboxMode = SandboxMode.DANGER_FULL_ACCESS;
+        else if (this.sandboxMode == SandboxMode.DANGER_FULL_ACCESS) this.sandboxMode = SandboxMode.WORKSPACE_WRITE;
+        logger.info("SecurityGuard outside-workspace access updated",
+                Map.of("allowWorkspaceOutsideAccess", value));
+    }
+
+    public AgentSecurityConfig.ApplicationFallback getApplicationFallback() {
+        return applicationFallback;
+    }
+
+    public void setApplicationFallback(AgentSecurityConfig.ApplicationFallback fallback) {
+        this.applicationFallback = fallback == null
+                ? AgentSecurityConfig.ApplicationFallback.BLOCK_EXEC : fallback;
+    }
+
+    public AgentSecurityConfig.SandboxBackend getSandboxBackend() {
+        return sandboxBackend;
+    }
+
+    public void setSandboxBackend(AgentSecurityConfig.SandboxBackend backend) {
+        this.sandboxBackend = backend == null ? AgentSecurityConfig.SandboxBackend.AUTO : backend;
+    }
+
+    public boolean requiresApproval(SandboxMode requestedMode) {
+        return requestedMode == SandboxMode.DANGER_FULL_ACCESS && requireApprovalForDangerFullAccess;
+    }
+
+    public void setApprovalRequirements(boolean dangerFullAccess) {
+        this.requireApprovalForDangerFullAccess = dangerFullAccess;
+    }
+
+    public boolean isRequireApprovalForSensitiveOperations() { return requireApprovalForSensitiveOperations; }
+
+    public void setRequireApprovalForSensitiveOperations(boolean value) {
+        this.requireApprovalForSensitiveOperations = value;
+        logger.info("SecurityGuard sensitive-operation approval updated", Map.of(
+            "requireApprovalForSensitiveOperations", value
+        ));
+    }
+
+    public String checkWorkingDir(String workingDir, SandboxMode mode) {
+        if (mode == null || mode == SandboxMode.DANGER_FULL_ACCESS) return null;
+        if (workingDir == null || workingDir.isEmpty()) return null;
+        try {
+            Path resolved = resolveRealPath(Paths.get(workingDir));
+            Path root = resolveRealPath(Paths.get(workspace));
+            return resolved.startsWith(root) ? null
+                    : String.format("Access denied: Path '%s' is outside workspace '%s'", workingDir, workspace);
+        } catch (Exception e) {
+            return "Invalid working directory: " + e.getMessage();
+        }
+    }
+
+    /** Checks a path that will be modified, including the READ_ONLY policy. */
+    public String checkWritePath(String filePath) {
+        return checkFilePath(filePath);
+    }
+
+    /** Path check used after a matching external-access approval. */
+    public String checkFilePath(String filePath, boolean approvedExternalAccess) {
+        if (approvedExternalAccess && isPathOutsideWorkspace(filePath)) {
+            try {
+                Path resolved = resolveRealPath(Paths.get(filePath));
+                String protectedError = checkProtectedPath(resolved, filePath);
+                if (protectedError != null) return protectedError;
+                return null;
+            } catch (Exception e) {
+                return "Invalid file path: " + e.getMessage();
+            }
+        }
+        return checkFilePath(filePath);
+    }
+
+    public String checkWritePath(String filePath, boolean approvedExternalAccess) {
+        return checkFilePath(filePath, approvedExternalAccess);
+    }
+
+    public boolean isPathOutsideWorkspace(String filePath) {
+        try {
+            return !resolveRealPath(Paths.get(filePath)).startsWith(resolveRealPath(Paths.get(workspace)));
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /**

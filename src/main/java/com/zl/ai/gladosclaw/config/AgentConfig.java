@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.config;
 
 import com.zl.ai.gladosclaw.evolution.EvolutionConfig;
+import com.zl.ai.gladosclaw.agent.AgentConstants;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,6 +63,19 @@ public class AgentConfig {
     private int maxToolIterations;
 
     /**
+     * 最大并行工具调用数
+     * <p>单轮内同时执行的工具调用数上限，默认 1 = 串行（等价改造前行为）。
+     * 仅显式配置 &gt; 1 才启用工具并行执行。</p>
+     */
+    private int maxParallelToolCalls = 1;
+
+    /**
+     * 同一 Agent 任务中两次 LLM 请求之间的最小间隔（毫秒）。
+     * 0 表示不施加客户端固定限速，默认由提供商的实际限流响应决定退避。
+     */
+    private long llmRequestIntervalMillis = 0;
+
+    /**
      * 心跳检测开关
      * <p>启用后 Agent 会定期发送心跳信号，默认关闭</p>
      */
@@ -108,6 +122,12 @@ public class AgentConfig {
     /** 是否启用命令黑名单，默认 true */
     private boolean commandBlacklistEnabled = true;
 
+    /** Unified sandbox and application fallback policy. */
+    private AgentSecurityConfig security = new AgentSecurityConfig();
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean securityExplicit;
+
     /** LLM 读取超时时间（秒），默认 300（5 分钟） */
     private int readTimeoutSeconds = 300;
 
@@ -120,11 +140,23 @@ public class AgentConfig {
     /** Node.js 插件桥接超时（秒），默认 30 */
     private int pluginBridgeTimeoutSeconds = 30;
 
+    /** Node.js executable file path; empty uses node from the current process PATH. */
+    private String nodeExecutablePath = "";
+
+    /** Python executable path; empty uses python from the current process PATH. */
+    private String pythonExecutablePath = "";
+
     /** MCP 工具调用默认超时（秒），默认 30 */
     private int mcpToolTimeoutSeconds = 30;
 
     /** 对话压缩后保留的最近消息条数，默认 40 */
     private int compressRetainCount = 40;
+
+    /** 自动压缩触发的历史消息数，默认 50。 */
+    private int compressMessageThreshold = AgentConstants.SUMMARIZE_MESSAGE_THRESHOLD;
+
+    /** 自动压缩触发的历史 Token 占上下文窗口的百分比，默认 60。 */
+    private int compressTokenPercentage = AgentConstants.SUMMARIZE_TOKEN_PERCENTAGE;
 
     /** 识图模型名称（用于多模态文件预处理），为空则不启用 */
     @com.fasterxml.jackson.annotation.JsonProperty("visionModel")
@@ -183,6 +215,7 @@ public class AgentConfig {
         this.teamEconomyMode = true;
         this.thinkingEnabled = false;
         this.commandBlacklist = buildDefaultCommandBlacklist();
+        this.security.getApplicationGuard().setCommandBlacklist(this.commandBlacklist);
         this.evolution = new EvolutionConfig();
         this.collaboration = new CollaborationSettings();
         this.multiAgent = new MultiAgentSettings();
@@ -297,6 +330,32 @@ public class AgentConfig {
     }
 
     /**
+     * 获取最大并行工具调用数。
+     *
+     * @return 最大并行度（>=1）
+     */
+    public int getMaxParallelToolCalls() {
+        return maxParallelToolCalls > 0 ? maxParallelToolCalls : 1;
+    }
+
+    /**
+     * 设置最大并行工具调用数。
+     *
+     * @param maxParallelToolCalls 最大并行度，非法值（<=0）自动归一为 1
+     */
+    public void setMaxParallelToolCalls(int maxParallelToolCalls) {
+        this.maxParallelToolCalls = Math.max(1, maxParallelToolCalls);
+    }
+
+    public long getLlmRequestIntervalMillis() {
+        return Math.max(0, llmRequestIntervalMillis);
+    }
+
+    public void setLlmRequestIntervalMillis(long llmRequestIntervalMillis) {
+        this.llmRequestIntervalMillis = Math.max(0, llmRequestIntervalMillis);
+    }
+
+    /**
      * 检查心跳检测是否启用
      *
      * @return 启用时返回 true
@@ -348,6 +407,12 @@ public class AgentConfig {
      */
     public void setRestrictToWorkspace(boolean restrictToWorkspace) {
         this.restrictToWorkspace = restrictToWorkspace;
+        if (!securityExplicit) {
+            this.security.setAllowWorkspaceOutsideAccess(!restrictToWorkspace);
+            this.security.setSandboxMode(restrictToWorkspace
+                    ? com.zl.ai.gladosclaw.security.SandboxMode.WORKSPACE_WRITE
+                    : com.zl.ai.gladosclaw.security.SandboxMode.DANGER_FULL_ACCESS);
+        }
     }
 
     /**
@@ -424,6 +489,7 @@ public class AgentConfig {
      */
     public void setCommandBlacklist(List<String> commandBlacklist) {
         this.commandBlacklist = commandBlacklist;
+        this.security.getApplicationGuard().setCommandBlacklist(getCommandBlacklist());
     }
 
     public boolean isCommandBlacklistEnabled() {
@@ -432,6 +498,26 @@ public class AgentConfig {
 
     public void setCommandBlacklistEnabled(boolean commandBlacklistEnabled) {
         this.commandBlacklistEnabled = commandBlacklistEnabled;
+        this.security.getApplicationGuard().setCommandBlacklistEnabled(commandBlacklistEnabled);
+    }
+
+    /** Returns the unified security policy used by runtime components. */
+    public AgentSecurityConfig getSecurity() {
+        if (security == null) security = new AgentSecurityConfig();
+        return security;
+    }
+
+    /**
+     * New security settings take precedence over legacy flat fields.  Legacy
+     * fields remain serialized/readable so existing config files and clients
+     * continue to work during migration.
+     */
+    public void setSecurity(AgentSecurityConfig security) {
+        this.securityExplicit = true;
+        this.security = security == null ? new AgentSecurityConfig() : security;
+        this.restrictToWorkspace = this.security.isRestricted();
+        this.commandBlacklistEnabled = this.security.getApplicationGuard().isCommandBlacklistEnabled();
+        this.commandBlacklist = this.security.getApplicationGuard().getCommandBlacklist();
     }
 
     public int getReadTimeoutSeconds() {
@@ -463,6 +549,22 @@ public class AgentConfig {
         this.pluginBridgeTimeoutSeconds = pluginBridgeTimeoutSeconds;
     }
 
+    public String getNodeExecutablePath() {
+        return nodeExecutablePath == null ? "" : nodeExecutablePath.trim();
+    }
+
+    public void setNodeExecutablePath(String nodeExecutablePath) {
+        this.nodeExecutablePath = nodeExecutablePath == null ? "" : nodeExecutablePath.trim();
+    }
+
+    public String getPythonExecutablePath() {
+        return pythonExecutablePath == null ? "" : pythonExecutablePath.trim();
+    }
+
+    public void setPythonExecutablePath(String pythonExecutablePath) {
+        this.pythonExecutablePath = pythonExecutablePath == null ? "" : pythonExecutablePath.trim();
+    }
+
     public int getMcpToolTimeoutSeconds() {
         return mcpToolTimeoutSeconds > 0 ? mcpToolTimeoutSeconds : 30;
     }
@@ -475,6 +577,24 @@ public class AgentConfig {
     }
     public void setCompressRetainCount(int compressRetainCount) {
         this.compressRetainCount = compressRetainCount;
+    }
+
+    public int getCompressMessageThreshold() {
+        return compressMessageThreshold > 0
+                ? compressMessageThreshold : AgentConstants.SUMMARIZE_MESSAGE_THRESHOLD;
+    }
+
+    public void setCompressMessageThreshold(int compressMessageThreshold) {
+        this.compressMessageThreshold = compressMessageThreshold;
+    }
+
+    public int getCompressTokenPercentage() {
+        return compressTokenPercentage > 0 && compressTokenPercentage <= 100
+                ? compressTokenPercentage : AgentConstants.SUMMARIZE_TOKEN_PERCENTAGE;
+    }
+
+    public void setCompressTokenPercentage(int compressTokenPercentage) {
+        this.compressTokenPercentage = compressTokenPercentage;
     }
 
     public String getVisionModel() { return visionModel != null ? visionModel : ""; }
@@ -550,15 +670,6 @@ public class AgentConfig {
      */
     public void setMultiAgent(MultiAgentSettings multiAgent) {
         this.multiAgent = multiAgent;
-    }
-
-    /**
-     * 检查是否启用多智能体功能。
-     *
-     * @return 启用时返回 true
-     */
-    public boolean isMultiAgentEnabled() {
-        return multiAgent != null && multiAgent.isEnabled();
     }
 
     /**
@@ -868,16 +979,12 @@ public class AgentConfig {
      * <p>
      * 定义持久化智能体和团队的存储与行为参数，包括：
      * <ul>
-     *   <li>功能开关 - 控制是否启用多智能体/多团队功能</li>
      *   <li>存储目录 - 智能体和团队 JSON 文件的相对路径</li>
      *   <li>消息队列 - 智能体间消息队列配置</li>
      * </ul>
      * </p>
      */
     public static class MultiAgentSettings {
-
-        /** 多智能体功能开关，默认关闭 */
-        private boolean enabled = true;
 
         /** 智能体定义存储目录（相对于工作空间），默认 "agents" */
         private String agentsDir = "agents";
@@ -893,9 +1000,6 @@ public class AgentConfig {
 
         /** 消息队列最大深度，默认 500 */
         private int maxQueueSize = 500;
-
-        public boolean isEnabled() { return enabled; }
-        public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
         public String getAgentsDir() { return agentsDir; }
         public void setAgentsDir(String agentsDir) { this.agentsDir = agentsDir; }

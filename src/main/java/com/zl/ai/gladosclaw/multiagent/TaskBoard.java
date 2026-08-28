@@ -3,11 +3,14 @@ package com.zl.ai.gladosclaw.multiagent;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.zl.ai.gladosclaw.util.AtomicJsonStore;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -16,6 +19,8 @@ import java.util.stream.Collectors;
  * <p>追踪团队长任务的执行状态，持久化到 {@code <teamsDir>/<teamId>-tasks.json}。
  */
 public class TaskBoard {
+
+    private static final int MAX_AUDIT_EVENTS = 200;
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -31,6 +36,7 @@ public class TaskBoard {
         public String assignedName;   // agent 名称
         public String waitingFor;     // 当前阻塞在哪个 agent
         public String waitingName;
+        public String blockedReason;
         public String createdBy;
         public long createdAt;
         public long lastActivityAt;
@@ -49,7 +55,107 @@ public class TaskBoard {
         }
     }
 
+    /**
+     * A task event persisted with the board before it is offered to the agent
+     * queue. Keeping it in the same file makes a crash recoverable without a
+     * cross-file transaction.
+     */
+    public static class OutboxEvent {
+        public String id;
+        public String taskId;
+        public String senderId;
+        public String targetAgentId;
+        public String content;
+        public int hopCount;
+        public Map<String, String> metadata = new HashMap<>();
+        public String state = "PENDING";
+        public int attempts;
+        public long createdAt;
+        public long deliveredAt;
+        public long lastAttemptAt;
+
+        public OutboxEvent() {}
+
+        public OutboxEvent(String taskId, String senderId, String targetAgentId, String content,
+                           int hopCount, Map<String, String> metadata) {
+            this.id = UUID.randomUUID().toString().substring(0, 12);
+            this.taskId = taskId;
+            this.senderId = senderId;
+            this.targetAgentId = targetAgentId;
+            this.content = content;
+            this.hopCount = hopCount;
+            if (metadata != null) this.metadata.putAll(metadata);
+            this.createdAt = System.currentTimeMillis();
+        }
+
+        public boolean isPending() { return "PENDING".equals(state); }
+    }
+
+    /** A compact, persisted lifecycle trail for operator diagnosis. */
+    public static class AuditEvent {
+        public long timestamp;
+        public String taskId;
+        public String type;
+        public String detail;
+
+        public AuditEvent() {}
+
+        AuditEvent(String taskId, String type, String detail) {
+            this.timestamp = System.currentTimeMillis();
+            this.taskId = taskId;
+            this.type = type;
+            this.detail = detail;
+        }
+    }
+
     public List<Task> tasks = new ArrayList<>();
+    public List<OutboxEvent> outboxEvents = new ArrayList<>();
+    public List<AuditEvent> auditEvents = new ArrayList<>();
+
+    /** Returns a detached snapshot suitable for reads outside the board lock. */
+    public TaskBoard copy() {
+        TaskBoard copy = new TaskBoard();
+        for (Task source : tasks) {
+            Task target = new Task();
+            target.id = source.id;
+            target.title = source.title;
+            target.status = source.status;
+            target.assignedTo = source.assignedTo;
+            target.assignedName = source.assignedName;
+            target.waitingFor = source.waitingFor;
+            target.waitingName = source.waitingName;
+            target.blockedReason = source.blockedReason;
+            target.createdBy = source.createdBy;
+            target.createdAt = source.createdAt;
+            target.lastActivityAt = source.lastActivityAt;
+            copy.tasks.add(target);
+        }
+        for (OutboxEvent source : outboxEvents == null ? List.<OutboxEvent>of() : outboxEvents) {
+            OutboxEvent target = new OutboxEvent();
+            target.id = source.id;
+            target.taskId = source.taskId;
+            target.senderId = source.senderId;
+            target.targetAgentId = source.targetAgentId;
+            target.content = source.content;
+            target.hopCount = source.hopCount;
+            target.metadata = new HashMap<>(source.metadata == null ? Map.of() : source.metadata);
+            target.state = source.state;
+            target.attempts = source.attempts;
+            target.createdAt = source.createdAt;
+            target.deliveredAt = source.deliveredAt;
+            target.lastAttemptAt = source.lastAttemptAt;
+            copy.outboxEvents.add(target);
+        }
+        for (AuditEvent source : auditEvents == null ? List.<AuditEvent>of() : auditEvents) {
+            AuditEvent target = new AuditEvent();
+            target.timestamp = source.timestamp;
+            target.taskId = source.taskId;
+            target.type = source.type;
+            target.detail = source.detail;
+            copy.auditEvents.add(target);
+        }
+        return copy;
+    }
 
     // -------------------------------------------------------------------------
     // 工厂方法
@@ -57,13 +163,12 @@ public class TaskBoard {
 
     static TaskBoard load(File file) {
         if (!file.exists()) return new TaskBoard();
-        try { return MAPPER.readValue(file, TaskBoard.class); }
-        catch (IOException e) { return new TaskBoard(); }
+        TaskBoard board = AtomicJsonStore.readJsonOrNull(file.toPath(), MAPPER, TaskBoard.class);
+        return board != null ? board : new TaskBoard();
     }
 
     void save(File file) throws IOException {
-        file.getParentFile().mkdirs();
-        MAPPER.writeValue(file, this);
+        AtomicJsonStore.write(file.toPath(), MAPPER.writeValueAsString(this));
     }
 
     // -------------------------------------------------------------------------
@@ -73,7 +178,22 @@ public class TaskBoard {
     public Task addTask(String title, String assignedTo, String assignedName, String createdBy) {
         Task t = new Task(title, assignedTo, assignedName, createdBy);
         tasks.add(t);
+        addAudit(t.id, "TASK_CREATED", "assigned to " + (assignedName == null ? assignedTo : assignedName));
         return t;
+    }
+
+    public OutboxEvent addOutboxEvent(String taskId, String senderId, String targetAgentId, String content,
+                                      int hopCount, Map<String, String> metadata) {
+        OutboxEvent event = new OutboxEvent(taskId, senderId, targetAgentId, content, hopCount, metadata);
+        outboxEvents.add(event);
+        addAudit(taskId, "OUTBOX_CREATED", String.valueOf(metadata == null ? "" : metadata.get("eventType")));
+        return event;
+    }
+
+    public void addAudit(String taskId, String type, String detail) {
+        if (auditEvents == null) auditEvents = new ArrayList<>();
+        auditEvents.add(new AuditEvent(taskId, type, detail));
+        while (auditEvents.size() > MAX_AUDIT_EVENTS) auditEvents.remove(0);
     }
 
     /** 将任务标记为进行中 */
@@ -82,6 +202,7 @@ public class TaskBoard {
             if (t.id.equals(taskId) && t.status == Status.PENDING) {
                 t.status = Status.IN_PROGRESS;
                 t.lastActivityAt = System.currentTimeMillis();
+                addAudit(taskId, "TASK_STARTED", "task marked in progress");
                 return true;
             }
         }
@@ -94,6 +215,7 @@ public class TaskBoard {
             if (t.id.equals(taskId) && t.status != Status.DONE && t.status != Status.CANCELLED) {
                 t.status = Status.CANCELLED;
                 t.lastActivityAt = System.currentTimeMillis();
+                addAudit(taskId, "TASK_CANCELLED", "task cancelled");
                 return true;
             }
         }
@@ -106,6 +228,7 @@ public class TaskBoard {
             if (t.id.equals(taskId) && t.status != Status.DONE) {
                 t.status = Status.DONE;
                 t.lastActivityAt = System.currentTimeMillis();
+                addAudit(taskId, "TASK_DONE", "task marked done");
                 return true;
             }
         }
@@ -119,6 +242,7 @@ public class TaskBoard {
                 t.waitingFor = agentId;
                 t.waitingName = agentName;
                 t.lastActivityAt = System.currentTimeMillis();
+                addAudit(taskId, "TASK_WAITING", "waiting for " + (agentName == null ? agentId : agentName));
                 return;
             }
         }
@@ -158,6 +282,7 @@ public class TaskBoard {
         for (Task t : active) {
             String icon = t.status == Status.IN_PROGRESS ? "🔄" : "⏳";
             sb.append("- ").append(icon).append(" **").append(t.title).append("**");
+            sb.append("（任务ID: `").append(t.id).append("`）");
             sb.append("  → 当前在 ").append(t.waitingName);
             if (showRelativeTime && t.status == Status.IN_PROGRESS) {
                 long min = (System.currentTimeMillis() - t.lastActivityAt) / 60000;

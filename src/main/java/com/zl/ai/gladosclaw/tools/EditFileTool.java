@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
+import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,11 +38,13 @@ import java.util.Map;
  * - 如果 old_text 出现多次，需要提供更多上下文使其唯一
  * - 建议先用 read_file 查看文件内容，再进行编辑
  */
-public class EditFileTool implements Tool {
+public class EditFileTool implements Tool, SecurityApprovalAware {
     
     private final SecurityGuard securityGuard;
     // 已废弃：使用 SecurityGuard 代替
     private final String allowedDir;
+    private volatile SecurityApprovalService approvalService;
+    private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
     
     /**
      * 创建无目录限制的编辑工具
@@ -144,7 +148,8 @@ public class EditFileTool implements Tool {
 
         // 使用 SecurityGuard 进行安全检查（推荐）
         if (securityGuard != null) {
-            String error = securityGuard.checkFilePath(resolvedPathString);
+            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
+                    approvalSessionKey.get(), resolvedPathString, true);
             if (error != null) {
                 throw new SecurityException(error);
             }
@@ -192,6 +197,10 @@ public class EditFileTool implements Tool {
             throw new ToolException("写入文件失败: " + e.getMessage(), e);
         }
     }
+
+    @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
+    @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
     
     /**
      * 计算子字符串在文本中出现的次数

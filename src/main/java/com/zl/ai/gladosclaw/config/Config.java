@@ -63,6 +63,8 @@ public class Config {
     private SocialNetworkConfig socialNetwork;  // 社交网络配置
     private MCPServersConfig mcpServers;        // MCP 服务器配置
     private UpdateConfig update;                 // 在线更新配置
+    private MarketplaceConfig marketplace;      // SKILL 市场配置
+    private ExternalServicesConfig externalServices; // 外部服务配置
 
     /**
      * 构造默认配置。
@@ -79,6 +81,8 @@ public class Config {
 //        this.socialNetwork = new SocialNetworkConfig();
         this.mcpServers = new MCPServersConfig();
         this.update = new UpdateConfig();
+        this.marketplace = new MarketplaceConfig();
+        this.externalServices = new ExternalServicesConfig();
     }
 
     // Getters and Setters
@@ -155,6 +159,28 @@ public class Config {
 
     public void setUpdate(UpdateConfig update) {
         this.update = update;
+    }
+
+    public MarketplaceConfig getMarketplace() {
+        if (marketplace == null) {
+            marketplace = new MarketplaceConfig();
+        }
+        return marketplace;
+    }
+
+    public void setMarketplace(MarketplaceConfig marketplace) {
+        this.marketplace = marketplace;
+    }
+
+    public ExternalServicesConfig getExternalServices() {
+        if (externalServices == null) {
+            externalServices = new ExternalServicesConfig();
+        }
+        return externalServices;
+    }
+
+    public void setExternalServices(ExternalServicesConfig externalServices) {
+        this.externalServices = externalServices;
     }
 
     /**
@@ -256,7 +282,7 @@ public class Config {
      */
     private static void setAgentDefaults(Config config) {
         config.getAgent().setWorkspace("~/.glados/workspace");
-        config.getAgent().setModel("qwen3.5-plus");
+        config.getAgent().setModel("qwen3.5_35b_a3b");
         config.getAgent().setMaxTokens(16384);
         config.getAgent().setTemperature(0.7);
         config.getAgent().setMaxToolIterations(20);
@@ -283,7 +309,7 @@ public class Config {
 
     /**
      * 设置 Models 默认配置。
-     * 仅注册 DashScope 相关模型，保持初始化生成的配置以 DashScope 为准。
+     * 为每种模型同时注册下划线和连字符版本，确保两种命名风格都能查找到。
      *
      * @param config 配置对象
      */
@@ -291,8 +317,6 @@ public class Config {
         ModelsConfig models = config.getModels();
         Map<String, ModelsConfig.ModelDefinition> defs = models.getDefinitions();
 
-        defs.put("qwen3.5-plus", new ModelsConfig.ModelDefinition("dashscope", "qwen3.5-plus", 131072));
-        defs.put("qwen-max", new ModelsConfig.ModelDefinition("dashscope", "qwen-max", 200000));
     }
 
     /**

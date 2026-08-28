@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.multiagent;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.zl.ai.gladosclaw.util.AtomicJsonStore;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,12 +32,19 @@ public class AgentRating {
         public double score;         // 0-10，保留两位小数
         public String comment;
         public String context;
+        /** Frozen score round this entry belongs to; null is a legacy historical entry. */
+        public String roundId;
         public long timestamp;
 
         public RatingEntry() {}
 
         public RatingEntry(String fromAgentId, String fromName, String toAgentId,
                            double score, String comment, String context) {
+            this(fromAgentId, fromName, toAgentId, score, comment, context, null);
+        }
+
+        public RatingEntry(String fromAgentId, String fromName, String toAgentId,
+                           double score, String comment, String context, String roundId) {
             this.id = UUID.randomUUID().toString().substring(0, 8);
             this.fromAgentId = fromAgentId;
             this.fromName = fromName;
@@ -44,6 +52,7 @@ public class AgentRating {
             this.score = Math.max(0, Math.min(10, round2(score)));
             this.comment = comment;
             this.context = context;
+            this.roundId = roundId;
             this.timestamp = System.currentTimeMillis();
         }
 
@@ -55,7 +64,12 @@ public class AgentRating {
     /** 添加一条评分 */
     public void addEntry(String fromId, String fromName, String toId,
                          double score, String comment, String context) {
-        entries.add(new RatingEntry(fromId, fromName, toId, score, comment, context));
+        addEntry(fromId, fromName, toId, score, comment, context, null);
+    }
+
+    public void addEntry(String fromId, String fromName, String toId,
+                         double score, String comment, String context, String roundId) {
+        entries.add(new RatingEntry(fromId, fromName, toId, score, comment, context, roundId));
     }
 
     /** 获取指定 agent 收到的所有评分 */
@@ -74,6 +88,18 @@ public class AgentRating {
         return round2(sum / list.size());
     }
 
+    public List<RatingEntry> getRatingsForRound(String agentId, String roundId) {
+        return entries.stream()
+                .filter(e -> agentId.equals(e.toAgentId) && java.util.Objects.equals(roundId, e.roundId))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    public double getAverageFor(String agentId, String roundId) {
+        List<RatingEntry> list = getRatingsForRound(agentId, roundId);
+        if (list.isEmpty()) return 0;
+        return round2(list.stream().mapToDouble(entry -> entry.score).average().orElse(0));
+    }
+
     /** 统计来自指定评分方的数量（队长/captain 评分是否已完成） */
     public boolean hasRatingFrom(String fromAgentId) {
         return entries.stream().anyMatch(e -> fromAgentId.equals(e.fromAgentId));
@@ -87,6 +113,14 @@ public class AgentRating {
                 .orElse(null);
     }
 
+    public RatingEntry getLatestFrom(String fromAgentId, String toAgentId, String roundId) {
+        return entries.stream()
+                .filter(e -> fromAgentId.equals(e.fromAgentId) && toAgentId.equals(e.toAgentId)
+                        && java.util.Objects.equals(roundId, e.roundId))
+                .reduce((first, second) -> second)
+                .orElse(null);
+    }
+
     private static double round2(double v) {
         return Math.round(v * 100.0) / 100.0;
     }
@@ -95,15 +129,11 @@ public class AgentRating {
 
     static AgentRating load(File file) {
         if (!file.exists()) return new AgentRating();
-        try {
-            return MAPPER.readValue(file, AgentRating.class);
-        } catch (IOException e) {
-            return new AgentRating();
-        }
+        AgentRating rating = AtomicJsonStore.readJsonOrNull(file.toPath(), MAPPER, AgentRating.class);
+        return rating != null ? rating : new AgentRating();
     }
 
     void save(File file) throws IOException {
-        file.getParentFile().mkdirs();
-        MAPPER.writeValue(file, this);
+        AtomicJsonStore.write(file.toPath(), MAPPER.writeValueAsString(this));
     }
 }

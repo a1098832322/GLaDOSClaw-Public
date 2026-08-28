@@ -8,6 +8,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -172,10 +174,11 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
     private void executeTasksInParallel(List<TeamTask> tasks, Map<String, RoleAgent> agentMap,
                                         SharedContext context) {
         List<CompletableFuture<Void>> futures = new ArrayList<>();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
 
         for (TeamTask task : tasks) {
             CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-                executeTask(task, agentMap, context);
+                executeTask(task, agentMap, context, timedOut);
             }, executor);
             futures.add(future);
         }
@@ -183,12 +186,24 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
         try {
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
                     .get(TASK_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (TimeoutException e) {
+            timedOut.set(true);
+            futures.forEach(future -> future.cancel(true));
+            for (TeamTask task : tasks) {
+                task.markCancelled("任务执行超时");
+            }
+            logger.error("任务执行超时", Map.of("timeoutMinutes", TASK_TIMEOUT_MINUTES));
         } catch (Exception e) {
             logger.error("任务执行超时或异常", Map.of("error", e.getMessage()));
         }
     }
 
-    private void executeTask(TeamTask task, Map<String, RoleAgent> agentMap, SharedContext context) {
+    private void executeTask(TeamTask task, Map<String, RoleAgent> agentMap, SharedContext context,
+                             AtomicBoolean timedOut) {
+        if (timedOut.get()) {
+            task.markCancelled("任务执行超时");
+            return;
+        }
         task.markStarted();
 
         AgentRole assignee = task.getAssignee();
@@ -208,9 +223,16 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
 
         try {
             String taskPrompt = buildTaskPrompt(task, context);
-            String result = agent.answer(taskPrompt);
+            String result = agent.answer(context, taskPrompt);
 
-            task.markCompleted(result);
+            if (result == null || result.startsWith("Error:")) {
+                task.markFailed(result == null ? "Agent returned no result" : result);
+                return;
+            }
+
+            if (timedOut.get() || !task.markCompleted(result)) {
+                return;
+            }
 
             synchronized (context) {
                 context.addMessage(agent.getAgentId(), agent.getRoleName(),
@@ -222,7 +244,9 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
                     "executionTime", task.getExecutionTime()
             ));
         } catch (Exception e) {
-            task.markFailed(e.getMessage());
+            if (!timedOut.get()) {
+                task.markFailed(e.getMessage());
+            }
             logger.error("任务执行失败", Map.of("taskId", task.getTaskId(), "error", e.getMessage()));
         }
     }
@@ -342,11 +366,14 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
                                                        Map<String, String> lowerResults) {
         Map<String, String> results = new ConcurrentHashMap<>();
         List<CompletableFuture<Void>> futures = new ArrayList<>();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
 
         for (RoleAgent agent : agents) {
             CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
                 String result = executeLevelAgent(agent, context, levelIndex, aggregationPrompt, lowerResults);
-                results.put(agent.getRoleName(), result);
+                if (!timedOut.get() && result != null) {
+                    results.put(agent.getRoleName(), result);
+                }
             }, executor);
             futures.add(future);
         }
@@ -354,6 +381,10 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
         try {
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
                     .get(LEVEL_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (TimeoutException e) {
+            timedOut.set(true);
+            futures.forEach(future -> future.cancel(true));
+            logger.error("层级执行超时", Map.of("level", levelIndex, "timeoutMinutes", LEVEL_TIMEOUT_MINUTES));
         } catch (Exception e) {
             logger.error("层级执行超时或异常", Map.of("level", levelIndex, "error", e.getMessage()));
         }
@@ -377,7 +408,7 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
             return result;
         } catch (Exception e) {
             logger.error("Agent执行失败", Map.of("agent", agent.getRoleName(), "error", e.getMessage()));
-            return "执行失败: " + e.getMessage();
+            return null;
         }
     }
 

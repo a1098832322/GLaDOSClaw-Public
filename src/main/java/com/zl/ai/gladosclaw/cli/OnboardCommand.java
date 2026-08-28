@@ -182,7 +182,7 @@ public class OnboardCommand extends CliCommand {
         System.out.println();
         System.out.println("配置 Gateway 访问认证:");
         System.out.println("  - 用户名默认: admin");
-        System.out.println("  - 密码默认: gladosclaw");
+        System.out.println("  - 密码至少 12 个字符，不提供默认值");
         System.out.println();
         
         // 输入用户名
@@ -193,11 +193,12 @@ public class OnboardCommand extends CliCommand {
         }
         
         // 输入密码
-        System.out.print("请输入 Gateway 密码 [如：gladosclaw]: ");
-        String password = scanner.nextLine().trim();
-        if (password.isEmpty()) {
-            password = "gladosclaw";
-        }
+        String password;
+        do {
+            System.out.print("请输入 Gateway 密码（至少 12 个字符）: ");
+            password = scanner.nextLine().trim();
+            if (password.length() < 12) System.out.println("  密码至少需要 12 个字符。");
+        } while (password.length() < 12);
         
         // 设置到配置中
         config.getGateway().setUsername(username);

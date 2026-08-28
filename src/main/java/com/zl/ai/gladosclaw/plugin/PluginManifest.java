@@ -28,6 +28,8 @@ public class PluginManifest {
     private String version;
     /** 配置 JSON Schema */
     private Map<String, Object> configSchema;
+    /** Per-channel setup metadata and JSON Schemas from OpenClaw's channelConfigs. */
+    private Map<String, ChannelConfig> channelConfigs;
     /** 激活策略 */
     private Activation activation;
     /** 能力契约 */
@@ -96,6 +98,20 @@ public class PluginManifest {
         public void setSetupCommand(String v) { this.setupCommand = v; }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ChannelConfig {
+        private String label;
+        private String description;
+        private Map<String, Object> schema;
+
+        public String getLabel() { return label; }
+        public void setLabel(String v) { this.label = v; }
+        public String getDescription() { return description; }
+        public void setDescription(String v) { this.description = v; }
+        public Map<String, Object> getSchema() { return schema; }
+        public void setSchema(Map<String, Object> v) { this.schema = v; }
+    }
+
     // ---- 工厂方法 ----
 
     public static PluginManifest load(Path manifestPath) throws IOException {
@@ -153,6 +169,18 @@ public class PluginManifest {
     public void setVersion(String v) { this.version = v; }
     public Map<String, Object> getConfigSchema() { return configSchema; }
     public void setConfigSchema(Map<String, Object> v) { this.configSchema = v; }
+    public Map<String, ChannelConfig> getChannelConfigs() { return channelConfigs; }
+    public void setChannelConfigs(Map<String, ChannelConfig> v) { this.channelConfigs = v; }
+
+    /**
+     * Returns the schema declared for one channel, if the plugin manifest has
+     * the official channelConfigs descriptor.
+     */
+    public Map<String, Object> getChannelConfigSchema(String channelId) {
+        if (channelConfigs == null || channelId == null) return null;
+        ChannelConfig descriptor = channelConfigs.get(channelId);
+        return descriptor == null ? null : descriptor.getSchema();
+    }
     public Activation getActivation() { return activation; }
     public void setActivation(Activation v) { this.activation = v; }
     public Contracts getContracts() { return contracts; }

@@ -5,15 +5,26 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.config.MarketplaceConfig;
+import com.zl.ai.gladosclaw.marketplace.ClawHubClient;
+import com.zl.ai.gladosclaw.marketplace.MarketplaceArchiveInstaller;
+import com.zl.ai.gladosclaw.marketplace.MarketplaceItem;
 import com.zl.ai.gladosclaw.plugin.PluginEntry;
 import com.zl.ai.gladosclaw.plugin.PluginManager;
+import com.zl.ai.gladosclaw.plugin.NodeDependencyInstaller;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -26,11 +37,19 @@ public class PluginHandler {
     private final Config config;
     private final SecurityMiddleware security;
     private final PluginManager pluginManager;
+    private final Path workspacePluginDir;
+    private final ClawHubClient clawHubClient;
 
     public PluginHandler(Config config, SecurityMiddleware security, PluginManager pluginManager) {
+        this(config, security, pluginManager, config.getWorkspacePath());
+    }
+
+    public PluginHandler(Config config, SecurityMiddleware security, PluginManager pluginManager, String workspace) {
         this.config = config;
         this.security = security;
         this.pluginManager = pluginManager;
+        this.workspacePluginDir = Paths.get(workspace, "plugins");
+        this.clawHubClient = new ClawHubClient();
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -41,10 +60,31 @@ public class PluginHandler {
 
         try {
             String apiPath = "/api/plugins";
-            if (apiPath.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
+            if (path.equals(apiPath + "/marketplace") && WebUtils.HTTP_METHOD_GET.equals(method)) {
+                handleClawHubList(exchange, corsOrigin);
+            } else if (path.startsWith(apiPath + "/marketplace/install/")
+                    && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String id = URLDecoder.decode(path.substring((apiPath + "/marketplace/install/").length()),
+                        StandardCharsets.UTF_8);
+                handleClawHubInstall(exchange, corsOrigin, id);
+            } else if (path.startsWith(apiPath + "/marketplace/install-stream/")
+                    && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String id = URLDecoder.decode(path.substring((apiPath + "/marketplace/install-stream/").length()),
+                        StandardCharsets.UTF_8);
+                handleClawHubInstallStream(exchange, corsOrigin, id);
+            } else if (path.startsWith(apiPath + "/marketplace/uninstall/")
+                    && WebUtils.HTTP_METHOD_DELETE.equals(method)) {
+                String id = URLDecoder.decode(path.substring((apiPath + "/marketplace/uninstall/").length()),
+                        StandardCharsets.UTF_8);
+                handleClawHubUninstall(exchange, corsOrigin, id);
+            } else if (apiPath.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 handleListPlugins(exchange, corsOrigin);
             } else if ((apiPath + "/scan").equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 handleScan(exchange, corsOrigin);
+            } else if (WebUtils.HTTP_METHOD_DELETE.equals(method) && isLocalPluginDeletePath(exchange, apiPath)) {
+                String rawId = exchange.getRequestURI().getRawPath().substring((apiPath + "/").length());
+                handleLocalPluginDelete(exchange, corsOrigin,
+                        URLDecoder.decode(rawId, StandardCharsets.UTF_8));
             } else if (path.startsWith(apiPath + "/")) {
                 String rest = path.substring(apiPath.length() + 1);
                 handlePluginAction(exchange, corsOrigin, rest, method);
@@ -53,8 +93,254 @@ public class PluginHandler {
             }
         } catch (Exception e) {
             logger.error("Plugin API error", Map.of("error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
         }
+    }
+
+    private void requireClawHub() throws IOException {
+        if (!MarketplaceConfig.CLAWHUB.equals(config.getMarketplace().getSource())) {
+            throw new IOException("当前市场选择不是 clawhub");
+        }
+    }
+
+    private void handleClawHubList(HttpExchange exchange, String corsOrigin) throws IOException {
+        requireClawHub();
+        String query = queryParam(exchange, "q");
+        List<MarketplaceItem> items = clawHubClient.list("plugins", query);
+        ArrayNode result = WebUtils.MAPPER.createArrayNode();
+        for (MarketplaceItem item : items) {
+            ObjectNode node = WebUtils.MAPPER.createObjectNode();
+            node.put("id", item.getId());
+            node.put("name", item.getName());
+            node.put("version", item.getVersion());
+            node.put("description", item.getDescription());
+            node.put("author", item.getAuthor());
+            node.put("downloadUrl", item.getDownloadUrl());
+            node.set("tags", WebUtils.MAPPER.valueToTree(item.getTags()));
+            PluginEntry installed = findInstalledPlugin(item);
+            node.put("installed", installed != null);
+            node.put("localVersion", installed == null ? "" : installed.getVersion());
+            node.put("localName", installed == null ? "" : installed.getDisplayName());
+            node.put("localDescription", installed == null || installed.getManifest() == null
+                    || installed.getManifest().getDescription() == null
+                    ? "" : installed.getManifest().getDescription());
+            result.add(node);
+        }
+        WebUtils.sendJson(exchange, 200, result, corsOrigin);
+    }
+
+    private void handleClawHubInstall(HttpExchange exchange, String corsOrigin, String id) throws IOException {
+        requireClawHub();
+        MarketplaceItem item = clawHubClient.get("plugins", id);
+        item.setKind("plugins");
+        Path archive = null;
+        try {
+            archive = clawHubClient.download(item);
+            String installName = safePluginName(item.getId(), id);
+            Path target = MarketplaceArchiveInstaller.extractAndInstall(
+                    archive, workspacePluginDir, installName, "openclaw.plugin.json");
+            installNodeDependencies(target, null);
+            pluginManager.refresh();
+            WebUtils.sendJson(exchange, 200,
+                    WebUtils.successJson("插件 " + target.getFileName() + " 安装成功，请在插件列表中启用"), corsOrigin);
+        } catch (Exception e) {
+            if (archive != null) Files.deleteIfExists(archive);
+            logger.error("ClawHub plugin install failed", Map.of("id", id, "error", e.getMessage()));
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+        }
+    }
+
+    private void handleClawHubInstallStream(HttpExchange exchange, String corsOrigin, String id) throws IOException {
+        requireClawHub();
+        exchange.getResponseHeaders().set(WebUtils.HEADER_CONTENT_TYPE, WebUtils.CONTENT_TYPE_SSE);
+        exchange.getResponseHeaders().set(WebUtils.HEADER_CACHE_CONTROL, WebUtils.HEADER_NO_CACHE);
+        exchange.getResponseHeaders().set(WebUtils.HEADER_CONNECTION, WebUtils.HEADER_KEEP_ALIVE);
+        exchange.getResponseHeaders().set(WebUtils.HEADER_CORS, corsOrigin);
+        exchange.sendResponseHeaders(200, 0);
+
+        Path archive = null;
+        OutputStream output = exchange.getResponseBody();
+        try {
+            writeInstallEvent(output, "progress", "lookup", 5, "正在获取插件信息…");
+            MarketplaceItem item = clawHubClient.get("plugins", id);
+            item.setKind("plugins");
+            writeInstallEvent(output, "progress", "metadata", 12, "插件信息已获取，准备下载…");
+            archive = clawHubClient.download(item, (downloaded, total) -> {
+                int percent = total > 0 ? 12 + (int) Math.min(60, downloaded * 60 / total) : 20;
+                writeInstallEvent(output, "progress", "download", percent,
+                        total > 0 ? "正在下载插件包… " + percent + "%" : "正在下载插件包…");
+            });
+            writeInstallEvent(output, "progress", "extract", 78, "下载完成，正在解压安装…");
+            String installName = safePluginName(item.getId(), id);
+            Path target = MarketplaceArchiveInstaller.extractAndInstall(
+                    archive, workspacePluginDir, installName, "openclaw.plugin.json");
+            archive = null;
+            writeInstallEvent(output, "progress", "dependencies", 80, "正在安装插件依赖（npm install）…");
+            installNodeDependencies(target, line -> {
+                String message = line == null ? "" : line.trim();
+                if (message.length() > 180) message = message.substring(0, 180) + "…";
+                if (!message.isBlank()) {
+                    try {
+                        writeInstallEvent(output, "progress", "dependencies", 84, "npm: " + message);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
+            });
+            writeInstallEvent(output, "progress", "refresh", 94, "依赖安装完成，正在刷新插件列表…");
+            pluginManager.refresh();
+            writeInstallEvent(output, "complete", "complete", 100,
+                    "插件 " + target.getFileName() + " 安装成功，请在插件列表中启用");
+            output.write(WebUtils.SSE_DONE.getBytes(StandardCharsets.UTF_8));
+            output.flush();
+        } catch (Exception e) {
+            if (archive != null) Files.deleteIfExists(archive);
+            logger.error("ClawHub plugin install stream failed", Map.of("id", id, "error", e.getMessage()));
+            try {
+                writeInstallEvent(output, "error", "failed", 0,
+                        "ClawHub 插件安装失败，请查看服务端日志");
+                output.write(WebUtils.SSE_DONE.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+            } catch (IOException ignored) {
+                // The browser may have disconnected after receiving the failure.
+            }
+        } finally {
+            try { output.close(); } catch (IOException ignored) {}
+            exchange.close();
+        }
+    }
+
+    private void writeInstallEvent(OutputStream output, String type, String stage,
+                                   int progress, String message) throws IOException {
+        ObjectNode event = WebUtils.MAPPER.createObjectNode();
+        event.put("type", type);
+        event.put("stage", stage);
+        event.put("progress", Math.max(0, Math.min(100, progress)));
+        event.put("message", message == null ? "" : message);
+        output.write((WebUtils.SSE_PREFIX + event + WebUtils.SSE_SUFFIX).getBytes(StandardCharsets.UTF_8));
+        output.flush();
+    }
+
+    private void installNodeDependencies(Path pluginDir,
+                                         java.util.function.Consumer<String> output) throws IOException {
+        try {
+            NodeDependencyInstaller.Result result = NodeDependencyInstaller.install(
+                    pluginDir, pluginManager.getNodeExecutablePath(), output);
+            if (!result.success()) throw new IOException(result.message());
+            logger.info("Plugin dependencies installed", Map.of(
+                    "plugin", pluginDir.getFileName().toString(), "message", result.message()));
+        } catch (java.io.UncheckedIOException e) {
+            throw e.getCause();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("npm install 被中断", e);
+        }
+    }
+
+    private void handleClawHubUninstall(HttpExchange exchange, String corsOrigin, String id) throws IOException {
+        requireClawHub();
+        String installName = safePluginName(id, id);
+        Path target = workspacePluginDir.resolve(installName).normalize();
+        if (!target.getParent().equals(workspacePluginDir.toAbsolutePath().normalize())
+                && !target.getParent().equals(workspacePluginDir.normalize())) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("插件名称非法"), corsOrigin);
+            return;
+        }
+        if (!Files.exists(target)) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("插件未找到"), corsOrigin);
+            return;
+        }
+        pluginManager.disable(id);
+        pluginManager.removePersistedState(id);
+        MarketplaceArchiveInstaller.deleteRecursively(target);
+        pluginManager.refresh();
+        WebUtils.sendJson(exchange, 200, WebUtils.successJson("插件已卸载"), corsOrigin);
+    }
+
+    /** 判断 DELETE /api/plugins/{id}，使用 raw path 以保留 scoped plugin id 中的 %2F。 */
+    private boolean isLocalPluginDeletePath(HttpExchange exchange, String apiPath) {
+        String rawPath = exchange.getRequestURI().getRawPath();
+        String prefix = apiPath + "/";
+        String suffix = rawPath.startsWith(prefix) ? rawPath.substring(prefix.length()) : "";
+        return !suffix.isBlank() && suffix.indexOf('/') < 0;
+    }
+
+    /** 删除已发现的本地插件及其完整目录（包括 node_modules）。 */
+    private void handleLocalPluginDelete(HttpExchange exchange, String corsOrigin, String id) throws IOException {
+        PluginEntry entry = pluginManager.get(id);
+        if (entry == null) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("插件未找到"), corsOrigin);
+            return;
+        }
+
+        Path target = entry.getPluginDir().toAbsolutePath().normalize();
+        if (!isSafeInstalledPluginDirectory(target)) {
+            logger.warn("Refusing to delete plugin outside known plugin directories: " + target);
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("插件目录不在允许删除的插件目录中"), corsOrigin);
+            return;
+        }
+        if (!Files.exists(target)) {
+            pluginManager.uninstall(id);
+            pluginManager.refresh();
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("插件目录未找到"), corsOrigin);
+            return;
+        }
+
+        if (!pluginManager.disable(id)) {
+            WebUtils.sendJson(exchange, 500, WebUtils.errorJson("插件停止失败，未删除插件"), corsOrigin);
+            return;
+        }
+
+        try {
+            MarketplaceArchiveInstaller.deleteRecursively(target);
+            pluginManager.removePersistedState(id);
+            pluginManager.uninstall(id);
+            pluginManager.refresh();
+            WebUtils.sendJson(exchange, 200,
+                    WebUtils.successJson("插件已删除（包含插件目录及其依赖）"), corsOrigin);
+        } catch (IOException e) {
+            logger.error("Local plugin delete failed", Map.of("id", id, "path", target.toString(),
+                    "error", String.valueOf(e.getMessage())));
+            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+        }
+    }
+
+    /**
+     * 插件发现器只扫描这些目录的直接子目录。删除时同样只允许删除直接子目录，
+     * 不允许删除根目录本身或根目录之外的路径。
+     */
+    private boolean isSafeInstalledPluginDirectory(Path target) {
+        Path workspace = workspacePluginDir.toAbsolutePath().normalize();
+        List<Path> roots = new ArrayList<>();
+        roots.add(workspace);
+        roots.add(workspace.getParent().resolve(".openclaw").resolve("extensions").toAbsolutePath().normalize());
+        roots.add(Paths.get(System.getProperty("user.home"), ".openclaw", "extensions")
+                .toAbsolutePath().normalize());
+        roots.add(Paths.get(System.getProperty("user.home"), ".qclaw", "plugins")
+                .toAbsolutePath().normalize());
+        roots.add(Paths.get(System.getProperty("user.home"), ".glados", "plugins")
+                .toAbsolutePath().normalize());
+        return roots.stream().anyMatch(root -> target.getParent() != null && target.getParent().equals(root));
+    }
+
+    private String safePluginName(String value, String fallback) throws IOException {
+        try {
+            return MarketplaceArchiveInstaller.safeInstallName(value, fallback);
+        } catch (IOException e) {
+            throw new IOException("插件名称非法: " + (value == null ? fallback : value), e);
+        }
+    }
+
+    private String queryParam(HttpExchange exchange, String wanted) {
+        String raw = exchange.getRequestURI().getRawQuery();
+        if (raw == null) return null;
+        for (String pair : raw.split("&")) {
+            String[] parts = pair.split("=", 2);
+            if (parts.length == 2 && wanted.equals(parts[0])) {
+                return URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+            }
+        }
+        return null;
     }
 
     /** GET /api/plugins */
@@ -90,24 +376,24 @@ public class PluginHandler {
             if (p == null) { WebUtils.sendNotFound(exchange, corsOrigin); return; }
             WebUtils.sendJson(exchange, 200, buildPluginJson(p), corsOrigin);
 
-        } else if ((WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) && "enable".equals(action)) {
+        } else if (WebUtils.HTTP_METHOD_PUT.equals(method) && "enable".equals(action)) {
             boolean ok = pluginManager.enable(pluginId);
             PluginEntry entry = pluginManager.get(pluginId);
             String errMsg = (entry != null && entry.getError() != null) ? entry.getError() : "Failed to enable";
             WebUtils.sendJson(exchange, ok ? 200 : 500,
                     ok ? WebUtils.successJson("插件已启用") : WebUtils.errorJson(errMsg), corsOrigin);
 
-        } else if ((WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) && "disable".equals(action)) {
+        } else if (WebUtils.HTTP_METHOD_PUT.equals(method) && "disable".equals(action)) {
             boolean ok = pluginManager.disable(pluginId);
             WebUtils.sendJson(exchange, ok ? 200 : 500,
                     ok ? WebUtils.successJson("插件已禁用") : WebUtils.errorJson("禁用失败"), corsOrigin);
 
-        } else if ((WebUtils.HTTP_METHOD_PUT.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) && "reload".equals(action)) {
+        } else if (WebUtils.HTTP_METHOD_POST.equals(method) && "reload".equals(action)) {
             boolean ok = pluginManager.reload(pluginId);
             WebUtils.sendJson(exchange, ok ? 200 : 500,
                     ok ? WebUtils.successJson("插件已重载") : WebUtils.errorJson("重载失败"), corsOrigin);
 
-        } else if ((WebUtils.HTTP_METHOD_DELETE.equals(method) || WebUtils.HTTP_METHOD_POST.equals(method)) && action.isEmpty()) {
+        } else if (WebUtils.HTTP_METHOD_DELETE.equals(method) && action.isEmpty()) {
             boolean ok = pluginManager.uninstall(pluginId);
             WebUtils.sendJson(exchange, ok ? 200 : 404,
                     ok ? WebUtils.successJson("插件已卸载") : WebUtils.errorJson("插件未找到"), corsOrigin);
@@ -133,5 +419,18 @@ public class PluginHandler {
             node.put("error", p.getError());
         }
         return node;
+    }
+
+    /** ClawHub 使用 npm scoped id，而本地清单通常使用 channel id（例如 qqbot）。 */
+    private PluginEntry findInstalledPlugin(MarketplaceItem item) {
+        if (item == null) return null;
+        return pluginManager.listAll().stream().filter(plugin -> {
+            String marketId = item.getId() == null ? "" : item.getId();
+            String pluginId = plugin.getId() == null ? "" : plugin.getId();
+            String displayName = plugin.getDisplayName() == null ? "" : plugin.getDisplayName();
+            return marketId.equals(pluginId)
+                    || marketId.endsWith("/" + pluginId)
+                    || (item.getName() != null && item.getName().equals(displayName));
+        }).findFirst().orElse(null);
     }
 }

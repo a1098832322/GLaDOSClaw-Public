@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.zl.ai.gladosclaw.extension.ExtensionHealth;
 
 /**
  * MCP 服务器信息
@@ -19,6 +20,7 @@ public class MCPServerInfo {
     private List<ToolInfo> tools;
     private List<ResourceInfo> resources;
     private List<PromptInfo> prompts;
+    private ExtensionHealth health = ExtensionHealth.unknown();
     
     public MCPServerInfo() {
         this.capabilities = new HashMap<>();
@@ -83,6 +85,11 @@ public class MCPServerInfo {
     
     public void setPrompts(List<PromptInfo> prompts) {
         this.prompts = prompts;
+    }
+
+    public ExtensionHealth getHealth() { return health; }
+    public void setHealth(ExtensionHealth health) {
+        this.health = health == null ? ExtensionHealth.unknown() : health;
     }
     
     /**

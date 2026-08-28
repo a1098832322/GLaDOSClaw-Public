@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.mcp;
 
 import java.io.IOException;
 import java.util.Map;
+import com.zl.ai.gladosclaw.runtime.CancellationToken;
 
 /**
  * MCP 客户端接口
@@ -24,6 +25,13 @@ public interface MCPClient {
      * @return 响应消息
      */
     MCPMessage sendRequest(String method, Map<String, Object> params) throws Exception;
+
+    /** Cancellation-aware request boundary; transports may override for native cancellation. */
+    default MCPMessage sendRequest(String method, Map<String, Object> params,
+                                   CancellationToken cancellationToken) throws Exception {
+        if (cancellationToken != null) cancellationToken.throwIfCancelled();
+        return sendRequest(method, params);
+    }
 
     /**
      * 发送 JSON-RPC 通知（无需响应）

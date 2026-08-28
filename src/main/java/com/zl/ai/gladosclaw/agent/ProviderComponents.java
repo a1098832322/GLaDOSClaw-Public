@@ -5,7 +5,11 @@ import com.zl.ai.gladosclaw.evolution.FeedbackManager;
 import com.zl.ai.gladosclaw.evolution.PromptOptimizer;
 import com.zl.ai.gladosclaw.evolution.reflection.*;
 import com.zl.ai.gladosclaw.memory.MemoryEvolver;
+import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.tools.TokenUsageStore;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Provider 切换时一次性创建的组件集合。
@@ -16,6 +20,7 @@ import com.zl.ai.gladosclaw.tools.TokenUsageStore;
  */
 class ProviderComponents {
 
+    final LLMProvider provider;
     final ReActExecutor reActExecutor;
     final SessionSummarizer summarizer;
     final MemoryEvolver memoryEvolver;
@@ -37,7 +42,13 @@ class ProviderComponents {
     final ReflectionEngine reflectionEngine;
     final RepairApplier repairApplier;
 
+    private final AtomicInteger activeExecutions = new AtomicInteger();
+    private final AtomicBoolean retired = new AtomicBoolean();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile Runnable onIdle;
+
     ProviderComponents(
+            LLMProvider provider,
             ReActExecutor reActExecutor,
             SessionSummarizer summarizer,
             MemoryEvolver memoryEvolver,
@@ -52,6 +63,7 @@ class ProviderComponents {
             PatternMiner patternMiner,
             ReflectionEngine reflectionEngine,
             RepairApplier repairApplier) {
+        this.provider = provider;
         this.reActExecutor = reActExecutor;
         this.summarizer = summarizer;
         this.memoryEvolver = memoryEvolver;
@@ -66,5 +78,38 @@ class ProviderComponents {
         this.patternMiner = patternMiner;
         this.reflectionEngine = reflectionEngine;
         this.repairApplier = repairApplier;
+    }
+
+    void retainExecution() {
+        if (retired.get()) throw new IllegalStateException("Provider generation is retiring");
+        activeExecutions.incrementAndGet();
+        if (retired.get()) {
+            releaseExecution();
+            throw new IllegalStateException("Provider generation is retiring");
+        }
+    }
+
+    void releaseExecution() {
+        if (activeExecutions.decrementAndGet() < 0) {
+            throw new IllegalStateException("Provider generation released too many times");
+        }
+        closeWhenIdle();
+    }
+
+    void retire(Runnable closeAction) {
+        onIdle = closeAction;
+        retired.set(true);
+        closeWhenIdle();
+    }
+
+    boolean markClosed() {
+        return closed.compareAndSet(false, true);
+    }
+
+    private void closeWhenIdle() {
+        Runnable action = onIdle;
+        if (retired.get() && activeExecutions.get() == 0 && action != null && markClosed()) {
+            action.run();
+        }
     }
 }
