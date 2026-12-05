@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' glados-pet:; style-src 'self' 'unsafe-inline'; img-src 'self' glados-pet: data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>GLaDOS 桌宠</title>
+    <link rel="stylesheet" href="pet.css">
+</head>
+<body>
+    <main id="petRoot" data-role="pet" aria-label="GLaDOS 桌宠">
+        <div id="statusBadge" role="status" aria-live="polite"></div>
+        <div id="spriteViewport" aria-hidden="true"><canvas id="spriteCanvas" width="160" height="176"></canvas><div id="missingEngine">未安装桌宠引擎</div></div>
+        <div id="bubble" hidden></div>
+        <section id="chatPanel" hidden aria-label="桌宠快捷对话">
+            <header><strong>桌宠对话</strong><button id="closeChat" type="button" aria-label="收起对话">×</button></header>
+            <div id="history" role="log" aria-live="polite"></div>
+            <form id="composer"><textarea id="message" maxlength="4000" aria-label="消息" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea><button type="submit">发送</button><button id="stop" type="button" hidden>停止</button></form>
+            <footer><button id="openMain" type="button">在主窗口查看</button><span id="error" role="alert"></span></footer>
+        </section>
+    </main>
+    <script src="pet-engine-loader.js"></script>
+    <script src="pet.js"></script>
+</body>
+</html>

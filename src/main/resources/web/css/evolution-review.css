@@ -159,6 +159,13 @@
     margin-bottom: 12px;
 }
 
+.evolution-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
 .evolution-section-heading h3 {
     margin-bottom: 3px;
     font-size: 18px;
@@ -195,13 +202,81 @@
     vertical-align: middle;
 }
 
+/* 摘要保留两行再省略，完整原文通过“详情”查看，不再按字符数硬截断。
+   两点约束（都实测验证过）：
+   1. 不能写 max-width: 0——那是 nowrap 省略号的表格技巧，配合 -webkit-box
+      会把内容盒压成零宽，文字逐字竖排。
+   2. display: -webkit-box 不能直接放在 td 上——td 会脱离 table-cell
+      （computed display 变 flow-root），table-layout: fixed 的列宽随之错乱。
+      因此两行截断由单元格内的 .evolution-copy-text 承担，td 只负责溢出裁剪。 */
 .evolution-table td.evolution-copy {
-    max-width: 0;
+    overflow: hidden;
+}
+
+.evolution-table td.evolution-copy .evolution-copy-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
     color: var(--text-secondary);
     line-height: 1.55;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* 详情弹窗：完整变更与风险并排可读，并可直接复制原文 */
+.evolution-detail-section + .evolution-detail-section {
+    margin-top: 20px;
+}
+
+.evolution-detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.evolution-detail-header h4 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.evolution-detail-body {
+    margin: 0;
+    padding: 14px 16px;
+    max-height: 40vh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.evolution-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.evolution-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.evolution-detail-actions .btn {
+    min-height: 40px;
 }
 
 .evolution-proposals-section .evolution-table th:nth-child(1),

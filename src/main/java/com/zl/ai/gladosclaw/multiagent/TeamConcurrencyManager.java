@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.multiagent;
 
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -167,6 +168,7 @@ public final class TeamConcurrencyManager {
     public static final class Permit implements AutoCloseable {
         private final State state;
         private final boolean queued;
+        @Getter
         private final String queueReason;
         private boolean closed;
 
@@ -178,7 +180,6 @@ public final class TeamConcurrencyManager {
 
         private static Permit unlimited() { return null; }
         public boolean wasQueued() { return queued; }
-        public String getQueueReason() { return queueReason; }
 
         @Override public void close() {
             if (closed || state == null) return;

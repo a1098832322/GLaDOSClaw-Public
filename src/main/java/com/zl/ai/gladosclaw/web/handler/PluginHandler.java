@@ -40,6 +40,16 @@ public class PluginHandler {
     private final Path workspacePluginDir;
     private final ClawHubClient clawHubClient;
 
+    /**
+     * 按插件 id 的操作锁（UX-01 / SAFE-03）。
+     *
+     * <p>同一插件的启用/禁用/重载/删除必须串行。这里用 {@code tryLock} 而不是
+     * 阻塞等待：拿不到锁说明该插件已有操作在跑，立即返回 409 让前端知道
+     * “已有操作在进行”，而不是把请求挂住到超时——挂住会让用户以为点击丢了。</p>
+     */
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>
+            pluginOperationLocks = new java.util.concurrent.ConcurrentHashMap<>();
+
     public PluginHandler(Config config, SecurityMiddleware security, PluginManager pluginManager) {
         this(config, security, pluginManager, config.getWorkspacePath());
     }
@@ -116,6 +126,8 @@ public class PluginHandler {
             node.put("description", item.getDescription());
             node.put("author", item.getAuthor());
             node.put("downloadUrl", item.getDownloadUrl());
+            node.put("source", item.getSource() == null ? "clawhub" : item.getSource());
+            node.put("external", item.isExternal());
             node.set("tags", WebUtils.MAPPER.valueToTree(item.getTags()));
             PluginEntry installed = findInstalledPlugin(item);
             node.put("installed", installed != null);
@@ -146,7 +158,12 @@ public class PluginHandler {
         } catch (Exception e) {
             if (archive != null) Files.deleteIfExists(archive);
             logger.error("ClawHub plugin install failed", Map.of("id", id, "error", e.getMessage()));
-            WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+            // 第三方托管等可说明的原因直接回显给前端，避免误导性的 500/HTTP 404。
+            if (e instanceof IOException && e.getMessage() != null && !e.getMessage().isBlank()) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            } else {
+                WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+            }
         }
     }
 
@@ -197,8 +214,11 @@ public class PluginHandler {
             if (archive != null) Files.deleteIfExists(archive);
             logger.error("ClawHub plugin install stream failed", Map.of("id", id, "error", e.getMessage()));
             try {
-                writeInstallEvent(output, "error", "failed", 0,
-                        "ClawHub 插件安装失败，请查看服务端日志");
+                // 第三方托管等可说明的原因直接回显给前端，避免误导性的"请查看服务端日志"。
+                String message = (e instanceof IOException && e.getMessage() != null
+                        && !e.getMessage().isBlank())
+                        ? e.getMessage() : "ClawHub 插件安装失败，请查看服务端日志";
+                writeInstallEvent(output, "error", "failed", 0, message);
                 output.write(WebUtils.SSE_DONE.getBytes(StandardCharsets.UTF_8));
                 output.flush();
             } catch (IOException ignored) {
@@ -267,6 +287,10 @@ public class PluginHandler {
 
     /** 删除已发现的本地插件及其完整目录（包括 node_modules）。 */
     private void handleLocalPluginDelete(HttpExchange exchange, String corsOrigin, String id) throws IOException {
+        withPluginOperationLock(exchange, corsOrigin, id, () -> doLocalPluginDelete(exchange, corsOrigin, id));
+    }
+
+    private void doLocalPluginDelete(HttpExchange exchange, String corsOrigin, String id) throws IOException {
         PluginEntry entry = pluginManager.get(id);
         if (entry == null) {
             WebUtils.sendJson(exchange, 404, WebUtils.errorJson("插件未找到"), corsOrigin);
@@ -308,8 +332,21 @@ public class PluginHandler {
     /**
      * 插件发现器只扫描这些目录的直接子目录。删除时同样只允许删除直接子目录，
      * 不允许删除根目录本身或根目录之外的路径。
+     *
+     * <p>目标已存在时先取真实路径再比对父目录：插件目录若是一个指向白名单外的
+     * 符号链接，词法上的父目录比对会通过，但真实删除的是链接指向的外部目录。</p>
      */
     private boolean isSafeInstalledPluginDirectory(Path target) {
+        Path candidate = target;
+        try {
+            if (Files.exists(target)) {
+                candidate = target.toRealPath();
+            }
+        } catch (IOException e) {
+            logger.warn("Unable to resolve plugin directory real path: " + target);
+            return false;
+        }
+        Path resolved = candidate;
         Path workspace = workspacePluginDir.toAbsolutePath().normalize();
         List<Path> roots = new ArrayList<>();
         roots.add(workspace);
@@ -320,7 +357,7 @@ public class PluginHandler {
                 .toAbsolutePath().normalize());
         roots.add(Paths.get(System.getProperty("user.home"), ".glados", "plugins")
                 .toAbsolutePath().normalize());
-        return roots.stream().anyMatch(root -> target.getParent() != null && target.getParent().equals(root));
+        return roots.stream().anyMatch(root -> resolved.getParent() != null && resolved.getParent().equals(root));
     }
 
     private String safePluginName(String value, String fallback) throws IOException {
@@ -377,30 +414,63 @@ public class PluginHandler {
             WebUtils.sendJson(exchange, 200, buildPluginJson(p), corsOrigin);
 
         } else if (WebUtils.HTTP_METHOD_PUT.equals(method) && "enable".equals(action)) {
-            boolean ok = pluginManager.enable(pluginId);
-            PluginEntry entry = pluginManager.get(pluginId);
-            String errMsg = (entry != null && entry.getError() != null) ? entry.getError() : "Failed to enable";
-            WebUtils.sendJson(exchange, ok ? 200 : 500,
-                    ok ? WebUtils.successJson("插件已启用") : WebUtils.errorJson(errMsg), corsOrigin);
+            withPluginOperationLock(exchange, corsOrigin, pluginId, () -> {
+                boolean ok = pluginManager.enable(pluginId);
+                PluginEntry entry = pluginManager.get(pluginId);
+                String errMsg = (entry != null && entry.getError() != null) ? entry.getError() : "Failed to enable";
+                WebUtils.sendJson(exchange, ok ? 200 : 500,
+                        ok ? WebUtils.successJson("插件已启用") : WebUtils.errorJson(errMsg), corsOrigin);
+            });
 
         } else if (WebUtils.HTTP_METHOD_PUT.equals(method) && "disable".equals(action)) {
-            boolean ok = pluginManager.disable(pluginId);
-            WebUtils.sendJson(exchange, ok ? 200 : 500,
-                    ok ? WebUtils.successJson("插件已禁用") : WebUtils.errorJson("禁用失败"), corsOrigin);
+            withPluginOperationLock(exchange, corsOrigin, pluginId, () -> {
+                boolean ok = pluginManager.disable(pluginId);
+                WebUtils.sendJson(exchange, ok ? 200 : 500,
+                        ok ? WebUtils.successJson("插件已禁用") : WebUtils.errorJson("禁用失败"), corsOrigin);
+            });
 
         } else if (WebUtils.HTTP_METHOD_POST.equals(method) && "reload".equals(action)) {
-            boolean ok = pluginManager.reload(pluginId);
-            WebUtils.sendJson(exchange, ok ? 200 : 500,
-                    ok ? WebUtils.successJson("插件已重载") : WebUtils.errorJson("重载失败"), corsOrigin);
+            withPluginOperationLock(exchange, corsOrigin, pluginId, () -> {
+                boolean ok = pluginManager.reload(pluginId);
+                WebUtils.sendJson(exchange, ok ? 200 : 500,
+                        ok ? WebUtils.successJson("插件已重载") : WebUtils.errorJson("重载失败"), corsOrigin);
+            });
 
         } else if (WebUtils.HTTP_METHOD_DELETE.equals(method) && action.isEmpty()) {
-            boolean ok = pluginManager.uninstall(pluginId);
-            WebUtils.sendJson(exchange, ok ? 200 : 404,
-                    ok ? WebUtils.successJson("插件已卸载") : WebUtils.errorJson("插件未找到"), corsOrigin);
+            withPluginOperationLock(exchange, corsOrigin, pluginId, () -> {
+                boolean ok = pluginManager.uninstall(pluginId);
+                WebUtils.sendJson(exchange, ok ? 200 : 404,
+                        ok ? WebUtils.successJson("插件已卸载") : WebUtils.errorJson("插件未找到"), corsOrigin);
+            });
 
         } else {
             WebUtils.sendNotFound(exchange, corsOrigin);
         }
+    }
+
+    /** 同一插件的副作用操作串行执行；已有操作在跑时返回 409 而不是排队等待。 */
+    private void withPluginOperationLock(HttpExchange exchange, String corsOrigin, String pluginId,
+                                         IOAction action) throws IOException {
+        java.util.concurrent.locks.ReentrantLock opLock =
+                pluginOperationLocks.computeIfAbsent(pluginId, key -> new java.util.concurrent.locks.ReentrantLock());
+        if (!opLock.tryLock()) {
+            WebUtils.sendJson(exchange, 409,
+                    WebUtils.errorJson("该插件有操作正在进行，请稍后重试"), corsOrigin);
+            return;
+        }
+        try {
+            action.run();
+        } finally {
+            opLock.unlock();
+            // 无竞争时移除，避免长时间运行后锁表按插件 id 无限增长。
+            if (!opLock.hasQueuedThreads()) pluginOperationLocks.remove(pluginId, opLock);
+        }
+    }
+
+    /** 可抛 IOException 的操作体。 */
+    @FunctionalInterface
+    private interface IOAction {
+        void run() throws IOException;
     }
 
     private ObjectNode buildPluginJson(PluginEntry p) {

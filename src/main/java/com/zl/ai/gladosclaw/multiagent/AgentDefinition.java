@@ -3,6 +3,8 @@ package com.zl.ai.gladosclaw.multiagent;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.zl.ai.gladosclaw.collaboration.AgentRole;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.*;
 
@@ -26,30 +28,43 @@ import java.util.*;
 public class AgentDefinition {
 
     /** 智能体唯一标识 */
+    @Getter
     @JsonProperty("id")
     private String id;
 
     /** 显示名称 */
+    @Getter
+    @Setter
     @JsonProperty("name")
     private String name;
 
     /** 描述信息 */
+    @Getter
+    @Setter
     @JsonProperty("description")
     private String description;
 
     /** LLM 提供商标识（为空时使用全局默认） */
+    @Getter
+    @Setter
     @JsonProperty("provider")
     private String provider;
 
     /** LLM 模型标识（为空时使用全局默认） */
+    @Getter
+    @Setter
     @JsonProperty("model")
     private String model;
 
     /** 系统提示词（即 SOUL 内容） */
+    @Getter
+    @Setter
     @JsonProperty("systemPrompt")
     private String systemPrompt;
 
     /** 工作空间路径（为空时自动生成） */
+    @Getter
+    @Setter
     @JsonProperty("workspacePath")
     private String workspacePath;
 
@@ -57,23 +72,41 @@ public class AgentDefinition {
     @JsonProperty("status")
     private String status;
 
+    /** 成员状态快照版本；每次状态切换递增，供双入口丢弃旧响应。 */
+    @JsonProperty("statusVersion")
+    private long statusVersion;
+
     /** 工具名称白名单（null = 全部工具可用，empty = 无工具） */
+    @Getter
     @JsonProperty("allowedTools")
     private List<String> allowedTools;
 
+    /** Default capability pack ids for expert conversations; no model/permission override. */
+    @Getter
+    @Setter
+    @JsonProperty("defaultCapabilityPacks")
+    private List<String> defaultCapabilityPacks = new ArrayList<>();
+
     /** 会话 Key（用于 SessionManager） */
+    @Getter
+    @Setter
     @JsonProperty("sessionKey")
     private String sessionKey;
 
     /** 创建时间戳 */
+    @Getter
+    @Setter
     @JsonProperty("createdAt")
     private long createdAt;
 
     /** 更新时间戳 */
+    @Getter
+    @Setter
     @JsonProperty("updatedAt")
     private long updatedAt;
 
     /** 扩展元数据 */
+    @Getter
     @JsonProperty("metadata")
     private Map<String, String> metadata;
 
@@ -81,6 +114,7 @@ public class AgentDefinition {
         this.allowedTools = new ArrayList<>();
         this.metadata = new HashMap<>();
         this.status = "idle";
+        this.statusVersion = 1L;
         this.createdAt = System.currentTimeMillis();
         this.updatedAt = System.currentTimeMillis();
     }
@@ -203,7 +237,58 @@ public class AgentDefinition {
         return allowedTools != null && !allowedTools.isEmpty();
     }
 
+    /** metadata 中存放专家标签的键（需求 §6.4 高级-标签）。 */
+    public static final String METADATA_TAGS = "tags";
+    /** 标签数量上限 */
+    public static final int MAX_TAGS = 12;
+    /** 单个标签长度上限 */
+    public static final int MAX_TAG_LENGTH = 24;
+
+    /**
+     * 专家标签（用于选择器搜索与卡片展示），存于 {@code metadata.tags}。
+     * 无标签时返回空列表，不返回 null。
+     *
+     * <p>{@code @JsonIgnore}：标签只走 metadata 持久化，避免在 JSON 中产生
+     * 第二个顶层字段（保持既有 Agent 文件格式不变）。</p>
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public List<String> getTags() {
+        String raw = metadata == null ? null : metadata.get(METADATA_TAGS);
+        if (raw == null || raw.isBlank()) return new ArrayList<>();
+        List<String> tags = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String tag = part.trim();
+            if (!tag.isEmpty()) tags.add(tag);
+        }
+        return tags;
+    }
+
+    /**
+     * 设置专家标签：去空白、去重，单标签超长丢弃，最多 {@link #MAX_TAGS} 个。
+     * 传入空列表等价于清空标签。
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public void setTags(List<String> tags) {
+        if (metadata == null) metadata = new HashMap<>();
+        List<String> normalized = new ArrayList<>();
+        if (tags != null) {
+            for (String tag : tags) {
+                if (tag == null) continue;
+                String trimmed = tag.trim();
+                if (trimmed.isEmpty() || trimmed.length() > MAX_TAG_LENGTH) continue;
+                if (!normalized.contains(trimmed)) normalized.add(trimmed);
+                if (normalized.size() >= MAX_TAGS) break;
+            }
+        }
+        if (normalized.isEmpty()) {
+            metadata.remove(METADATA_TAGS);
+        } else {
+            metadata.put(METADATA_TAGS, String.join(",", normalized));
+        }
+    }
+
     /** 连续响应失败次数（用于自动离线检测，不持久化） */
+    @Getter
     private transient int consecutiveFailures = 0;
 
     /**
@@ -220,11 +305,6 @@ public class AgentDefinition {
         this.consecutiveFailures = 0;
     }
 
-    /** 获取连续失败次数 */
-    public int getConsecutiveFailures() {
-        return consecutiveFailures;
-    }
-
     /**
      * 检查智能体配置是否有效（已配置模型和提供商）。
      * 配置无效的智能体在团队中不可用。
@@ -235,37 +315,25 @@ public class AgentDefinition {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
 
-    public String getId() { return id; }
     public void setId(String id) {
         this.id = id;
         if (this.sessionKey == null || this.sessionKey.isEmpty()) {
             this.sessionKey = "agent:" + id;
         }
+        if (this.statusVersion <= 0L) this.statusVersion = 1L;
     }
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-
-    public String getProvider() { return provider; }
-    public void setProvider(String provider) { this.provider = provider; }
-
-    public String getModel() { return model; }
-    public void setModel(String model) { this.model = model; }
-
-    public String getSystemPrompt() { return systemPrompt; }
-    public void setSystemPrompt(String systemPrompt) { this.systemPrompt = systemPrompt; }
-
-    public String getWorkspacePath() { return workspacePath; }
-    public void setWorkspacePath(String workspacePath) { this.workspacePath = workspacePath; }
-
     public synchronized String getStatus() { return status; }
-    public synchronized void setStatus(String status) { this.status = status; }
+    public synchronized long getStatusVersion() { return statusVersion; }
+    public synchronized void setStatus(String status) {
+        if (!Objects.equals(this.status, status)) {
+            this.status = status;
+            this.statusVersion = Math.max(1L, this.statusVersion + 1L);
+            this.updatedAt = System.currentTimeMillis();
+        }
+    }
 
     /**
      * Performs a guarded status transition.  Worker completion must not turn an
@@ -273,7 +341,7 @@ public class AgentDefinition {
      */
     public synchronized boolean transitionStatus(String expected, String next) {
         if (!Objects.equals(this.status, expected)) return false;
-        this.status = next;
+        setStatus(next);
         return true;
     }
 
@@ -282,21 +350,10 @@ public class AgentDefinition {
         return transitionStatus("busy", "idle");
     }
 
-    public List<String> getAllowedTools() { return allowedTools; }
     public void setAllowedTools(List<String> allowedTools) {
         this.allowedTools = allowedTools != null ? allowedTools : new ArrayList<>();
     }
 
-    public String getSessionKey() { return sessionKey; }
-    public void setSessionKey(String sessionKey) { this.sessionKey = sessionKey; }
-
-    public long getCreatedAt() { return createdAt; }
-    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
-
-    public long getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
-
-    public Map<String, String> getMetadata() { return metadata; }
     public void setMetadata(Map<String, String> metadata) {
         this.metadata = metadata != null ? metadata : new HashMap<>();
     }

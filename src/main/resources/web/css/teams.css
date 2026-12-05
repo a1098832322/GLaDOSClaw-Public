@@ -7,7 +7,7 @@
 .page-teams.active {
     display: flex !important;
     flex-direction: column;
-    height: calc(100vh - 110px);
+    height: var(--workspace-height);
 }
 
 /* --- Two-column Layout --- */
@@ -100,6 +100,13 @@
     overflow-y: auto;
     padding: 4px;
 }
+
+.team-plan-summary { padding: 10px 12px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; font-size: 12px; line-height: 1.4; }
+.team-plan-summary strong { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.team-plan-summary span { color: var(--text-secondary); }
+.team-plan-summary b { color: var(--text-secondary); font-weight: 500; }
+.team-plan-summary b.is-current { color: var(--primary); }
+.team-plan-inline { color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
 
 .team-list-item {
     padding: 12px 14px;
@@ -392,6 +399,94 @@ body.dark-theme .team-unread-badge {
     word-break: break-word;
 }
 
+/* 复制按钮：桌面 hover/focus 可显，触屏始终可点（UX-04）。 */
+.team-msg-copy {
+    margin-top: 6px;
+    background: transparent;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    color: inherit;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1;
+    padding: 3px 7px;
+    cursor: pointer;
+    opacity: 0.6;
+}
+.team-msg-copy:hover,
+.team-msg-copy:focus-visible { opacity: 1; }
+
+/* UX-03：折叠系统通知组 */
+.team-msg-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+.team-msg-group-toggle {
+    background: transparent;
+    border: none;
+    color: var(--primary, #4a90d9);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+}
+.team-msg-group-toggle:hover { opacity: 0.8; }
+
+/* TS-06：团队审计弹层内的操作/成员/时间明细 */
+.team-audit-detail {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+.team-audit-detail-row {
+    margin: 3px 0;
+    word-break: break-word;
+}
+.team-audit-detail-more {
+    margin-top: 2px;
+    color: var(--text-secondary);
+    opacity: 0.8;
+}
+
+/* TS-07：团队本轮临时授权列表 */
+.team-grant-section {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+.team-grant-title {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+.team-grant-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.team-grant-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+.team-grant-copy {
+    min-width: 0;
+    word-break: break-word;
+}
+/* TS-04：读取失败时的显式状态，与 .team-grant-item 同字号但用告警色区分"没有授权"。 */
+.team-grant-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--danger-color, #c0392b);
+    word-break: break-word;
+}
+
 /* 团队消息中用户上传的图片 */
 .team-msg-images {
     display: flex;
@@ -549,42 +644,79 @@ body.dark-theme .team-msg.system-msg { background: none; }
 
 /* --- Chat Input --- */
 .team-chat-input-area {
-    padding: 10px 16px;
-    border-top: 1px solid var(--border);
+    margin: 12px 16px 16px;
+    padding: 16px 18px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 24px;
     display: flex;
-    gap: 8px;
-    align-items: center;
-    background: var(--bg);
+    flex-direction: column;
+    gap: 12px;
+    background: var(--card-functional, var(--card));
     flex-shrink: 0;
+    min-width: 0;
+    position: relative;
+    --chat-control-height: 52px;
+    --chat-input-max-height: 104px;
 }
 
 .team-chat-input-area textarea {
-    flex: 1;
-    padding: 8px 12px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13px;
-    resize: none;
-    height: 38px;
-    min-height: 38px;
-    max-height: 100px;
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: var(--chat-control-height, 52px);
+    max-height: var(--chat-input-max-height);
+    overflow-y: auto;
 }
 
-.team-chat-input-area textarea:focus {
-    outline: none;
-    border-color: var(--primary);
+.team-chat-input-area:focus-within {
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border-input, var(--border)));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
-.team-chat-input-area .btn {
-    height: 38px;
+.team-chat-input-area textarea::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.72;
+}
+
+#teamUploadBtn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+}
+
+/* 团队没有主对话的停止态，发送按钮固定使用图标 + 文案的操作样式。 */
+.team-chat-input-area .btn-send {
+    width: auto;
+    min-width: 108px;
+    height: 52px;
+    min-height: 52px;
+    padding: 0 18px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: linear-gradient(135deg, #347fdb 0%, var(--primary) 100%);
+    color: var(--text-on-accent, #fff);
+}
+
+.team-chat-input-area .btn-send:hover {
+    background: linear-gradient(135deg, #2f70c6 0%, var(--primary-hover) 100%);
+}
+
+.team-chat-input-area .btn-send svg {
+    flex: 0 0 auto;
+}
+
+#teamChatStatus {
+    margin-left: 14px;
     white-space: nowrap;
 }
-
-#teamUploadBtn { width: 38px; min-width: 38px; padding: 0; }
-#teamChatStatus { margin-left: 14px; white-space: nowrap; }
 
 /* 团队输入区文件预览（上传前预览） */
 .team-file-preview {
@@ -751,6 +883,18 @@ body.dark-theme .team-msg.system-msg { background: none; }
     .team-chat-title-area { flex-basis: 100%; }
     .team-chat-actions { width: 100%; justify-content: flex-start; }
     .team-chat-action-group { max-width: 100%; overflow-x: auto; }
+    .team-chat-input-area { flex-wrap: wrap; }
+    /* 团队审批/审计入口：窄屏缩短文案（仅图标 + 三角），保留 aria-label/title 完整语义；
+       发送按钮始终可达、不越出输入面板（FR-01）。 */
+    .team-chat-composer-toolbar .security-trigger-text,
+    .team-chat-composer-toolbar .audit-trigger-text {
+        display: none;
+    }
+    .team-chat-composer-toolbar .security-trigger,
+    .team-chat-composer-toolbar .audit-trigger {
+        max-width: none;
+        min-width: 0;
+    }
 }
 
 /* Give the controls their own row before they become cramped in the chat pane. */
@@ -894,6 +1038,32 @@ body:not(.dark-theme) .team-rating-modal .rating-section { background: #f8fafc; 
     padding-top: 8px;
     border-top: 1px solid var(--border);
 }
+/* 图片/PDF 预览：两者都按视口高度设上限，避免大图或长文档把弹窗撑爆 */
+.ws-preview-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-height: 62vh;
+    overflow: auto;
+    padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+.ws-preview-image {
+    display: block;
+    max-width: 100%;
+    max-height: 58vh;
+    object-fit: contain;
+}
+.ws-preview-pdf {
+    display: block;
+    width: 100%;
+    height: 62vh;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+}
 .ws-ctx-menu {
     position: fixed;
     z-index: 99999;
@@ -908,3 +1078,6 @@ body:not(.dark-theme) .team-rating-modal .rating-section { background: #f8fafc; 
 .ws-ctx-item:hover { background: var(--bg-dark); }
 .ws-ctx-item.danger { color: var(--error); }
 .ws-ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+/* 成员右键菜单项（SEC-P3-02：hover 效果由 CSS :hover 实现，不用内联事件属性） */
+.ctx-menu-item { padding: 8px 16px; cursor: pointer; font-size: 13px; color: var(--text); transition: background 0.1s; }
+.ctx-menu-item:hover { background: var(--bg-dark); }

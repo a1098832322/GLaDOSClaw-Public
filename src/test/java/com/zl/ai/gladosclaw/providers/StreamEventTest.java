@@ -55,4 +55,20 @@ class StreamEventTest {
         assertEquals("unknown", node.get("contextSource").asText());
         assertEquals(10, node.get("requestPromptTokens").asInt());
     }
+
+    @Test
+    void subagentSseEnvelopeCarriesTheSameTerminalStateAndAttributionFields() throws Exception {
+        StreamEvent event = StreamEvent.subagentEnd("task-1", "failed", false,
+                "turn-root-1", "root-execution", "subagent:task-1", 7L);
+
+        JsonNode node = MAPPER.readTree(event.toJson());
+
+        assertEquals("SUBAGENT_END", node.get("type").asText());
+        assertEquals("FAILED", node.get("state").asText());
+        assertEquals("failed", node.get("phase").asText());
+        assertEquals("turn-root-1", node.get("rootExecutionId").asText());
+        assertEquals("root-execution", node.get("parentExecutionId").asText());
+        assertEquals("subagent:task-1", node.get("sessionId").asText());
+        assertEquals(7L, node.get("sequence").asLong());
+    }
 }

@@ -4,10 +4,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
 import com.zl.ai.gladosclaw.extension.ExtensionHealth;
+import lombok.RequiredArgsConstructor;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * 插件运行时条目，保存一个已发现插件的完整状态。
  */
+@RequiredArgsConstructor
 public class PluginEntry {
 
     public enum State {
@@ -25,46 +29,42 @@ public class PluginEntry {
         ERROR
     }
 
+    @Getter
     private final String id;
+    @Getter
     private final Path pluginDir;
+    @Getter
+    @Setter
     private volatile PluginManifest manifest;
+    @Getter
+    @Setter
     private volatile PluginCapability capability;
+    @Getter
     private volatile Map<String, Object> config;
+    @Getter
+    @Setter
     private volatile State state = State.DISCOVERED;
+    @Getter
+    @Setter
     private volatile Instant loadTime;
+    @Getter
+    @Setter
     private volatile String error;
     /** 是否为 Node.js 桥接插件 */
+    @Getter
+    @Setter
     private volatile boolean bridged;
     /** 桥接子进程 PID（仅 bridged 插件） */
+    @Getter
+    @Setter
     private volatile long bridgePid;
+    @Getter
     private volatile ExtensionHealth health = ExtensionHealth.unknown();
-
-    public PluginEntry(String id, Path pluginDir) {
-        this.id = id;
-        this.pluginDir = pluginDir;
-    }
 
     // ---- Getters/Setters ----
 
-    public String getId() { return id; }
-    public Path getPluginDir() { return pluginDir; }
-    public PluginManifest getManifest() { return manifest; }
-    public void setManifest(PluginManifest v) { this.manifest = v; }
-    public PluginCapability getCapability() { return capability; }
-    public void setCapability(PluginCapability v) { this.capability = v; }
-    public Map<String, Object> getConfig() { return config; }
     public void setConfig(Map<String, Object> v) { this.config = v; }
-    public State getState() { return state; }
-    public void setState(State v) { this.state = v; }
-    public Instant getLoadTime() { return loadTime; }
-    public void setLoadTime(Instant v) { this.loadTime = v; }
-    public String getError() { return error; }
-    public void setError(String v) { this.error = v; }
-    public boolean isBridged() { return bridged; }
-    public void setBridged(boolean v) { this.bridged = v; }
-    public long getBridgePid() { return bridgePid; }
-    public void setBridgePid(long v) { this.bridgePid = v; }
-    public ExtensionHealth getHealth() { return health; }
+
     public void setHealth(ExtensionHealth health) { this.health = health == null ? ExtensionHealth.unknown() : health; }
 
     /** 获取显示名称 */

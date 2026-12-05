@@ -40,16 +40,13 @@ public final class AgentConstants {
     // -------------------------------------------------------------------------
 
     /**
-     * 触发摘要的消息数量阈值（仅统计 user/assistant 消息）。
-     * 设为 50 条，作为未配置时的保守默认值。
-     */
-    public static final int SUMMARIZE_MESSAGE_THRESHOLD = 50;
-
-    /**
      * 触发摘要的 token 占比阈值（相对于上下文窗口）。
-     * 60%：消息数或 Token 使用量达到 60% 时自动触发压缩。
+     * 60%：Token 使用量达到上下文窗口的 60% 时自动触发压缩。
      */
     public static final int SUMMARIZE_TOKEN_PERCENTAGE = 60;
+
+    /** 对话压缩强度默认值。 */
+    public static final String DEFAULT_COMPRESSION_INTENSITY = "BALANCED";
 
     /**
      * 摘要后保留的最近消息条数，保持对话连贯性。

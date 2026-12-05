@@ -12,7 +12,7 @@
 }
 
 .config-card {
-    background: var(--card);
+    background: var(--card-reading, var(--card));
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 24px;
@@ -50,22 +50,127 @@
     margin-top: 0;
 }
 
-.llm-config-form {
-    max-width: 100%;
+/* 当前激活模型：主对话与子代理各成一组，共享同一张面板。
+   两组等宽并排，组内字段纵向排列，字段左右边界天然对齐；
+   保存状态与保存按钮放在两组下方统一操作区，不再挤占字段列。 */
+.model-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
+    align-items: start;
 }
 
-.llm-config-form .form-row {
+.model-group {
     display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+    margin: 0;
+}
+
+.model-group-title {
+    margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 22px;
+}
+
+.model-group .form-group {
+    margin-bottom: 0;
+}
+
+.model-advanced-details {
+    margin-top: 2px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+}
+
+.model-advanced-details > summary {
+    display: flex;
+    min-height: 36px;
+    align-items: center;
+    gap: 8px;
+    color: var(--primary);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    list-style: none;
+}
+
+.model-advanced-details > summary::-webkit-details-marker { display: none; }
+.model-advanced-details > summary::after {
+    content: '▸';
+    margin-left: auto;
+    transition: transform .18s ease;
+}
+.model-advanced-details[open] > summary::after { transform: rotate(90deg); }
+.model-advanced-summary { color: var(--text-secondary); font-weight: 400; }
+.model-advanced-body { display: grid; gap: 18px; padding: 4px 0 4px; }
+.model-advanced-details :is(input, select, button):focus-visible,
+.model-advanced-details > summary:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 2px;
+}
+
+/* 思考开关：说明文字在左、开关在右，与字段列同宽。 */
+.model-toggle-label {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
     gap: 16px;
-    align-items: flex-end;
+    min-height: 42px;
 }
 
-.llm-config-form .form-group {
+.model-config-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.model-config-status {
     flex: 1;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
 }
 
-.llm-config-form .form-group-btn {
-    flex: 0 0 auto;
+.model-config-status.is-dirty {
+    color: var(--warning-strong);
+}
+
+.model-config-status.is-error {
+    color: var(--error-strong);
+}
+
+.model-config-status.is-saved {
+    color: var(--success-strong);
+}
+
+.model-config-actions .btn {
+    min-height: 42px;
+}
+
+@media (max-width: 720px) {
+    .model-groups {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+
+    .model-config-actions {
+        flex-wrap: wrap;
+    }
+
+    .model-config-actions .btn {
+        width: 100%;
+    }
 }
 
 /* Provider Grid */
@@ -81,6 +186,13 @@
     border-radius: 12px;
     padding: 24px;
     transition: all 0.2s;
+}
+
+/* 亮色华丽主题给卡片加了 overflow: hidden（高光扫过装饰层），会把绝对定位的
+   "更多"菜单整块裁掉——菜单必须在卡片外完整可见，因此这里显式放开；装饰层
+   由 ::after 的 inset + border-radius 自行约束，不依赖 overflow: hidden。 */
+body:not(.dark-theme):not(.minimal-mode) .provider-card {
+    overflow: visible;
 }
 
 .provider-card:hover {
@@ -541,8 +653,8 @@ body.dark-theme .environment-search-match {
     border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
 }
 
-.environment-settings-panel .form-control:focus,
-.environment-toggle-row input[type="number"]:focus {
+.environment-settings-panel .form-control:focus:not(:focus-visible),
+.environment-toggle-row input[type="number"]:focus:not(:focus-visible) {
     outline: none;
     border-color: var(--primary);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
@@ -612,6 +724,7 @@ body.dark-theme .environment-search-match {
 
 .environment-toggle-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     min-height: 56px;
@@ -626,6 +739,7 @@ body.dark-theme .environment-search-match {
 
 .environment-dependent-row {
     display: none;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     min-height: 76px;
@@ -677,6 +791,20 @@ body.dark-theme .environment-search-match {
     line-height: 1.55;
 }
 
+.environment-metadata-help {
+    display: block;
+    flex: 0 1 100%;
+    width: 100%;
+    margin-top: 3px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.form-group > .environment-metadata-help {
+    grid-column: 1 / -1;
+}
+
 .environment-setting-name {
     color: var(--text);
     font-size: 14px;
@@ -717,14 +845,77 @@ body.dark-theme .environment-search-match {
 }
 
 .environment-security-heading {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 420px);
     align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    padding: 0 4px 18px;
-    margin-bottom: 18px;
+    column-gap: 32px;
+    row-gap: 12px;
+    min-width: 0;
+    padding: 0 4px 16px;
+    margin-bottom: 16px;
     border-bottom: 1px solid var(--border);
 }
+
+#environment-panel-security { width: 100%; max-width: 1120px; min-width: 0; }
+#environment-panel-security > * { min-width: 0; box-sizing: border-box; }
+.environment-security-group-title {
+    margin: 24px 4px 12px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+.environment-security-summary {
+    max-width: 78ch;
+    overflow-wrap: anywhere;
+}
+
+.environment-security-recommendation {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--success-strong, var(--primary));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--success, #10b981) 8%, var(--card));
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+.environment-security-recommendation strong { color: var(--text); white-space: nowrap; }
+.environment-security-heading > :is(select, .toggle-label) { grid-column: 2; justify-self: stretch; }
+.environment-security-heading .toggle-label { justify-self: end; }
+
+/* 审计模型连接测试结果：成功/失败用颜色区分。 */
+#auditAiTestResult.audit-probe-ok { color: var(--success-text, var(--success-strong)); }
+#auditAiTestResult.audit-probe-fail { color: var(--danger-text, var(--error-strong)); font-weight: 600; }
+
+.approval-preset-fieldset {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
+    margin: 0 0 18px;
+}
+.approval-preset-fieldset legend { padding: 0 6px; font-weight: 600; color: var(--text); }
+.approval-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: 10px; min-width: 0; }
+/* 两项的组（目录范围）保持与三项组相同的卡片宽度档位，避免卡片被拉得过宽。 */
+.approval-preset-grid-two { grid-template-columns: repeat(2, minmax(260px, 1fr)); }
+/* 组级说明文本（服务端元数据）单独占一行，不参与卡片内部布局。 */
+.approval-preset-fieldset > .environment-metadata-help { margin-top: 10px; }
+/* flex-wrap 必须开启：否则注入的说明文本（flex-basis 100%）会被压缩到与标题同一行，
+   把选项标题挤偏（见 UI 走查）。 */
+.approval-preset-card { display: flex; flex-wrap: wrap; gap: 9px; align-items: flex-start; min-width: 0; min-height: 112px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; cursor: pointer; }
+.approval-preset-card:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.approval-preset-card span { display: grid; gap: 4px; min-width: 0; flex: 1 1 160px; }
+.approval-preset-card > .environment-metadata-help { flex: 1 1 100%; margin-top: 6px; }
+.approval-preset-card strong, .approval-preset-card small { overflow-wrap: anywhere; }
+.approval-preset-card small { color: var(--text-secondary); line-height: 1.4; }
+.approval-preset-card-danger { border-color: color-mix(in srgb, var(--error, #dc2626) 42%, var(--border)); }
+.approval-preset-card-danger:has(input:checked) { border-color: var(--error, #dc2626); box-shadow: 0 0 0 1px var(--error, #dc2626); }
+.approval-preset-card-danger em { flex: 0 0 auto; color: var(--error-strong, var(--error, #dc2626)); font-size: 11px; font-style: normal; font-weight: 700; }
+.deep-link-highlight { animation: deep-link-pulse 1.8s ease-out; }
+@keyframes deep-link-pulse { 0%, 100% { box-shadow: none; } 20% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent); } }
 
 .environment-security-heading strong {
     display: block;
@@ -734,13 +925,29 @@ body.dark-theme .environment-search-match {
 }
 
 .environment-security-heading > div {
-    min-width: 0;
+    min-width: 204px;
 }
 
 .environment-security-heading .security-inline-select {
-    flex: 0 0 520px;
-    width: 520px;
+    width: 100%;
+    max-width: 420px;
+    min-width: 0;
     min-height: 42px;
+}
+
+@media (max-width: 1100px) {
+    .environment-security-heading { grid-template-columns: minmax(0, 1fr) minmax(0, min(340px, 42%)); column-gap: 24px; }
+    .approval-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .approval-preset-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 820px) {
+    .environment-security-heading { grid-template-columns: minmax(0, 1fr); align-items: start; }
+    .environment-security-heading > :is(select, .toggle-label) { grid-column: 1; justify-self: stretch; }
+    .environment-security-heading .toggle-label { justify-self: end; }
+    .environment-security-heading .security-inline-select { max-width: none; }
+    .environment-security-heading > div { min-width: 0; }
+    .approval-preset-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .environment-security-approval-options {
@@ -769,15 +976,57 @@ body.dark-theme .environment-search-match {
     font-weight: 500;
 }
 
-#cfgCommandBlacklist {
-    min-height: 260px;
-    resize: vertical;
+/* 命令审批规则列表与编辑器（v3 四组配置之一） */
+.command-rules-list {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 16px;
 }
-
-#blacklistHint {
+.command-rule-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-width: 0;
+}
+.command-rule-copy { display: grid; gap: 3px; min-width: 0; }
+.command-rule-copy strong { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.command-rule-copy span { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.command-rule-actions { display: flex; gap: 6px; }
+.command-rule-editor,
+.command-rule-test {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
     margin: 0 0 14px;
-    color: var(--warning-strong);
+    display: grid;
+    gap: 10px;
 }
+.command-rule-editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.command-rule-test { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.command-rule-test .form-hint { grid-column: 1 / -1; margin: 0; }
+#ruleTestResult,
+#auditAiTestResult { overflow-wrap: anywhere; }
+
+/* 审计记录时间线（§9.2） */
+.security-audit-timeline { display: grid; gap: 6px; margin-top: 8px; }
+.security-audit-entry {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-width: 0;
+}
+.security-audit-entry-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.security-audit-entry-head strong { color: var(--text); font-size: 13px; }
+.security-audit-entry-head span { color: var(--text-secondary); font-size: 12px; }
+.security-audit-entry-detail { color: var(--text-secondary); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+#cfgAuditAiModel.input-invalid,
+#rulePatternInput.input-invalid { border-color: var(--danger, var(--warning-strong)); }
 
 .environment-runtime-check {
     display: flex;
@@ -811,6 +1060,120 @@ body.dark-theme .environment-search-match {
     padding: 12px 16px 0;
 }
 
+.environment-save-status {
+    flex: 1;
+    align-self: center;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.environment-save-status.is-dirty {
+    color: var(--warning-strong);
+}
+
+.environment-save-status.is-error {
+    color: var(--error-strong);
+}
+
+.environment-save-status.is-saved {
+    color: var(--success-strong);
+}
+
+/* 已保存态：中性描边禁用样式，不用大块绿色成功按钮（EC-05/EC-08） */
+#saveAgentConfigBtn.is-saved-state {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid color-mix(in srgb, var(--border) 80%, var(--text-secondary));
+    cursor: default;
+}
+
+/* 环境面板统一表单契约（EC-04）：字号/控件高度来自统一档位 */
+.environment-settings-panel { font-size: 14px; }
+.environment-settings-panel .form-group > label { font-size: 14px; }
+.environment-settings-panel .form-hint,
+.environment-setting-copy > span { font-size: 13px; }
+.environment-settings-panel .form-control,
+.environment-toggle-row input[type="number"] {
+    height: 42px;
+    min-height: 42px;
+}
+.environment-security-group-title {
+    margin: 22px 4px 10px;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+}
+
+/* 安全面板摘要条（EC-09）：当前审批模式与拦截状态常显 */
+.environment-security-summary {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 85%, var(--text-secondary));
+    border-left: 3px solid var(--primary);
+    border-radius: 6px;
+    background: var(--surface-subtle, var(--bg));
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* 安全面板高级配置折叠（EC-09） */
+.environment-security-details {
+    margin: 12px 0 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.environment-security-details summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    color: var(--primary);
+    cursor: pointer;
+    user-select: none;
+    font-weight: 600;
+    font-size: 14px;
+    list-style: none;
+}
+.environment-security-details summary::-webkit-details-marker { display: none; }
+.environment-security-details summary::after {
+    content: '▸';
+    margin-left: auto;
+    transition: transform .18s ease;
+}
+.environment-security-details[open] summary::after { transform: rotate(90deg); }
+.environment-security-details-body { padding: 4px 12px 14px; }
+.environment-security-details-hint {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 400;
+}
+.security-audit-link-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 12px;
+    border-top: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+.security-audit-link-panel .btn { flex: 0 0 auto; }
+
+/* 环境面板控件焦点环统一（EC-07），三主题共用 --focus-ring 令牌 */
+.environment-settings-panel :is(input, select, textarea, button):focus-visible,
+.environment-settings-nav:focus-visible,
+.environment-form-actions .btn:focus-visible,
+.environment-security-details summary:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 2px;
+}
+
 @keyframes environment-panel-enter {
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
@@ -835,16 +1198,25 @@ body.dark-theme .environment-search-match {
     #agentConfigForm.environment-settings-shell { display: block; height: auto; min-height: 0; padding: 10px; overflow: visible; }
     .environment-settings-sidebar { position: static; display: block; height: auto; max-height: none; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--border); margin-bottom: 10px; overflow: visible; }
     .environment-settings-brand { display: none; }
-    .environment-settings-menu { display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 6px; }
+    .environment-settings-menu {
+        display: flex;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 6px;
+        /* 两侧渐隐提示可横向滚动：mask 不参与布局，不产生页面级横向溢出 */
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+    }
     .environment-settings-group-label { flex: 0 0 auto; margin: 0 2px 0 8px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--border); }
     .environment-settings-group-label:first-child { margin-left: 2px; padding-left: 0; border-left: 0; }
-    .environment-settings-nav { width: auto; min-width: max-content; white-space: nowrap; }
+    .environment-settings-nav { width: auto; min-width: max-content; min-height: 44px; padding: 10px 14px; white-space: nowrap; }
     .environment-settings-no-results { flex: 1 0 max-content; }
     .environment-settings-detail { height: auto; min-height: 0; padding: 18px 8px 8px; overflow: visible; }
     .environment-settings-shell + .environment-form-actions { padding: 16px 0 0; }
     .environment-security-approval-heading { align-items: flex-start; flex-direction: column; }
     .environment-security-approval-options { width: 100%; justify-content: flex-end; }
-    .environment-security-heading { align-items: stretch; flex-direction: column; }
+    .environment-security-heading { align-items: stretch; }
     .environment-field-grid-three,
     .environment-field-grid-four,
     .environment-field-grid-two { grid-template-columns: minmax(0, 1fr); }
@@ -855,7 +1227,189 @@ body.dark-theme .environment-search-match {
     .environment-toggle-row .toggle-sub-item { align-self: flex-end; }
     .environment-dependent-row { align-items: stretch; flex-direction: column; padding-left: 14px; }
     .environment-dependent-row .form-control { flex-basis: auto; width: 100%; }
-    .environment-security-heading .security-inline-select { flex-basis: 100%; width: 100%; }
-    .environment-form-actions { justify-content: stretch; padding-top: 16px; }
-    .environment-form-actions .btn { width: 100%; }
+    .environment-security-heading .security-inline-select { width: 100%; }
+    /* R-02：授权模式三列在窄屏逐字断行，改为单列单选列表，
+       单选点、标题、说明保持同一横向结构，热区不低于 44px */
+    .approval-preset-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .approval-preset-card { align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; }
+    .environment-form-actions { justify-content: flex-end; gap: 10px; padding-top: 16px; }
+    .environment-form-actions .btn { width: auto; padding: 0 18px; }
+}
+
+@media (max-width: 420px) {
+    #environment-panel-security,
+    #environment-panel-security .approval-preset-fieldset,
+    #environment-panel-security .environment-security-details { box-sizing: border-box; max-width: 100%; }
+    #environment-panel-security .approval-preset-fieldset { padding: 10px; }
+    #environment-panel-security .environment-security-heading { padding-left: 0; padding-right: 0; }
+    #environment-panel-security select,
+    #environment-panel-security textarea,
+    #environment-panel-security .approval-preset-card { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+    #environment-panel-security :is(p, strong, small, code, summary) { overflow-wrap: anywhere; word-break: normal; }
+    #environment-panel-security .environment-security-heading .toggle-label { min-height: 44px; }
+    .environment-security-recommendation,
+    .security-audit-link-panel { align-items: flex-start; flex-direction: column; }
+    .security-audit-link-panel .btn { width: 100%; }
+}
+
+/* N-17：设置页临时授权聚合面板。 */
+.security-grants-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.security-grants-group {
+    margin-top: 12px;
+}
+
+.security-grants-group h4 {
+    margin: 0 0 4px;
+    font-size: 0.95rem;
+}
+
+.security-grants-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 8px;
+    margin-top: 6px;
+    background: var(--surface-subtle, transparent);
+}
+
+.security-grants-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.security-grants-meta {
+    font-size: 0.8rem;
+    opacity: 0.75;
+}
+
+.security-grants-row .btn {
+    flex: 0 0 auto;
+    min-height: 32px;
+}
+
+@media (max-width: 780px) {
+    .security-grants-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+/* N-13：提供商空配置引导、激活区前置说明与"更多"危险菜单。 */
+.provider-setup-guide {
+    margin: 12px 0 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 10px;
+    background: var(--surface-subtle, transparent);
+}
+
+.provider-setup-guide h3 {
+    margin: 0 0 8px;
+    font-size: 1rem;
+}
+
+.provider-setup-guide ol {
+    margin: 0 0 12px 18px;
+    padding: 0;
+}
+
+.provider-setup-guide li {
+    margin-bottom: 4px;
+    line-height: 1.6;
+}
+
+/* 空配置时激活区收起为前置说明，避免"先有提供商才能激活"的表单先出现。 */
+#activeModelSection.is-locked .model-groups,
+#activeModelSection.is-locked .model-config-actions {
+    display: none;
+}
+
+.model-activate-prerequisite {
+    display: none;
+}
+
+#activeModelSection.is-locked .model-activate-prerequisite {
+    display: block;
+}
+
+.provider-more {
+    position: relative;
+    display: inline-block;
+}
+
+/* "更多"弹出菜单。
+   主题契约：颜色一律走 --menu-* 令牌（见 base.css），不再用 #fff 兜底——
+   暗色/极简下固定白底正是"菜单是白的"的真实成因。 */
+.provider-more-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    /* 高于卡片装饰层与表格，仍低于全局 modal（z-index 9999） */
+    z-index: 40;
+    min-width: 220px;
+    max-width: min(320px, calc(100vw - 32px));
+    /* 窄屏/贴近底部时在菜单内部滚动，而不是溢出视口被裁 */
+    max-height: min(60vh, 420px);
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--menu-border);
+    border-radius: 8px;
+    background: var(--menu-bg);
+    color: var(--menu-text);
+    box-shadow: var(--menu-shadow);
+    text-align: left;
+}
+
+/* 空间不足时向上展开：由 JS 根据触发按钮矩形加类，不靠 z-index 掩盖裁剪。 */
+.provider-more-menu.opens-up {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+/* 亮色华丽档：菜单与卡片同族的毛玻璃，而不是纯白平板。 */
+body:not(.dark-theme):not(.minimal-mode) .provider-more-menu {
+    backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+    -webkit-backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+}
+
+.provider-more-menu .btn {
+    width: 100%;
+    justify-content: flex-start;
+    /* 菜单项最小热区 44px（触屏可达） */
+    min-height: 44px;
+    color: var(--menu-text);
+}
+
+.provider-more-menu .btn:hover,
+.provider-more-menu .btn:focus-visible {
+    background: color-mix(in srgb, var(--menu-text) 10%, transparent);
+}
+
+/* 删除是危险操作：在菜单里也保持危险色辨识度，不因菜单换皮而变普通项。 */
+.provider-more-menu .btn.btn-danger {
+    color: var(--menu-danger);
+}
+
+.provider-more-menu .btn.btn-danger:hover,
+.provider-more-menu .btn.btn-danger:focus-visible {
+    background: color-mix(in srgb, var(--menu-danger) 14%, transparent);
+}
+
+.provider-more-note {
+    margin: 6px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--menu-muted);
 }

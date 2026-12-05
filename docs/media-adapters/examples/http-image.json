@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "example-http-image",
+  "name": "通用图片 API 示例",
+  "version": "1.0.0",
+  "kind": "http",
+  "operations": {
+    "generate": {
+      "mediaType": "image",
+      "tasks": [
+        "t2i"
+      ],
+      "parameters": {
+        "prompt": {
+          "type": "string",
+          "title": "提示词",
+          "required": true
+        },
+        "count": {
+          "type": "integer",
+          "title": "数量",
+          "min": 1,
+          "max": 4,
+          "defaultValue": 1
+        }
+      },
+      "submit": {
+        "id": "submit",
+        "path": "/images/generations",
+        "body": {
+          "model": "${model}",
+          "prompt": "${input.prompt}",
+          "n": "${input.count}",
+          "response_format": "b64_json"
+        }
+      },
+      "outputsPath": "$.data[*].b64_json",
+      "outputEncoding": "base64"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+/* 启动页与登录页 */
+.auth-body { display: flex; flex-direction: column; height: 100vh; }
+.auth-drag { height: var(--titlebar-h); flex: none; }
+.auth-main { flex: 1; display: flex; align-items: safe center; justify-content: center; padding: var(--sp-5); overflow-y: auto; }
+.auth-card { width: min(380px, 100%); }
+.auth-brand { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-5); }
+.auth-brand img { width: 40px; height: 40px; }
+.auth-brand .name { font-size: var(--fs-title-lg); font-weight: 600; line-height: 1.2; }
+.auth-brand .sub { font-size: var(--fs-small); color: var(--text-secondary); }
+.auth-form { display: flex; flex-direction: column; gap: var(--sp-4); }
+.remember { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-small); color: var(--text-secondary); }
+.remember.disabled { opacity: .6; }
+.auth-link { display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 24px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-small); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.auth-link:hover { color: var(--text-primary); }
+.auth-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.auth-hint { margin: 0; color: var(--text-secondary); font-size: var(--fs-small); line-height: 1.5; }

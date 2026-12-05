@@ -1,7 +1,9 @@
 package com.zl.ai.gladosclaw.util;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 
 import java.io.IOException;
@@ -181,5 +183,65 @@ public final class AtomicJsonStore {
     /** 备份文件路径（同目录下 &lt;name&gt;.bak） */
     private static Path backupPath(Path target) {
         return target.resolveSibling(target.getFileName() + ".bak");
+    }
+
+    // ------------------------------------------------------------------
+    // 版本化持久文档（FR-X-R02）：持久状态文件携带 schemaVersion 字段，
+    // 旧版本数据可迁移或给出明确的迁移错误，避免静默误读。
+    // ------------------------------------------------------------------
+
+    /** 版本化 JSON 文件中的 schema 版本字段名。 */
+    public static final String SCHEMA_VERSION_FIELD = "schemaVersion";
+
+    /** 版本化读取结果：文件中的 schema 版本与还原后的数据对象。 */
+    public record VersionedRead<T>(int schemaVersion, T data) {}
+
+    /**
+     * 写入带 schemaVersion 字段的 JSON 文件（扁平字段，非信封包装）。
+     *
+     * <p>字段写入在文档顶层：{@code { "schemaVersion": N, ...原有字段... }}。
+     * 未识别该字段的老版本代码通常忽略未知字段，因此向后兼容。</p>
+     *
+     * @param target        目标文件
+     * @param mapper        Jackson mapper
+     * @param schemaVersion 当前 schema 版本
+     * @param value         数据对象（序列化为文档其余字段）
+     */
+    public static void writeVersioned(Path target, ObjectMapper mapper,
+                                      int schemaVersion, Object value) throws IOException {
+        ObjectNode node = mapper.valueToTree(value);
+        if (!node.isObject()) {
+            throw new IOException("版本化持久文档顶层必须是 JSON 对象: " + target);
+        }
+        node.put(SCHEMA_VERSION_FIELD, schemaVersion);
+        write(target, mapper.writeValueAsString(node));
+    }
+
+    /**
+     * 读取带 schemaVersion 的 JSON 文件并还原为数据对象。
+     *
+     * <ul>
+     *   <li>缺失 schemaVersion 的旧文件按版本 1 处理（兼容历史数据）；</li>
+     *   <li>文件版本高于 {@code maxSupportedVersion} 时抛出带明确指引的
+     *       IOException，绝不静默按错误 schema 解读。</li>
+     * </ul>
+     */
+    public static <T> VersionedRead<T> readVersioned(Path target, ObjectMapper mapper,
+                                                     int maxSupportedVersion, Class<T> type) throws IOException {
+        String json = read(target);
+        JsonNode root = mapper.readTree(json);
+        if (!root.isObject()) {
+            throw new IOException("持久文档顶层不是 JSON 对象: " + target);
+        }
+        int version = root.path(SCHEMA_VERSION_FIELD).asInt(1);
+        if (version > maxSupportedVersion) {
+            throw new IOException("持久文档 schema 版本过新（文件 v" + version
+                    + " > 支持上限 v" + maxSupportedVersion + "）: " + target
+                    + "。请升级程序或按迁移指引处理该文件，拒绝静默降级读取。");
+        }
+        ObjectNode copy = (ObjectNode) root;
+        copy.remove(SCHEMA_VERSION_FIELD);
+        T data = mapper.treeToValue(copy, type);
+        return new VersionedRead<>(version, data);
     }
 }

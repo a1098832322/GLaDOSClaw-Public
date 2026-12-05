@@ -1,0 +1,1226 @@
+/* GLaDOS Web Console - Knowledge Base Page Styles (2.6.x §6.6)
+ * 所有选择器均以 #page-knowledge-base 为作用域前缀，不改动全局类。
+ */
+
+/* ==================== 就绪状态条 §6.6.4 ==================== */
+
+#page-knowledge-base .kb-readiness-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+#page-knowledge-base .kb-readiness-item {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+}
+
+#page-knowledge-base .kb-readiness-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+#page-knowledge-base .kb-readiness-item.is-ready .kb-readiness-dot {
+    background: var(--success);
+}
+
+#page-knowledge-base .kb-readiness-item.is-error .kb-readiness-dot {
+    background: var(--error);
+}
+
+#page-knowledge-base .kb-readiness-name {
+    font-weight: 600;
+}
+
+#page-knowledge-base .kb-readiness-text {
+    color: var(--text-secondary);
+}
+
+#page-knowledge-base .kb-readiness-item.is-ready .kb-readiness-text {
+    color: var(--success);
+}
+
+#page-knowledge-base .kb-readiness-item.is-error .kb-readiness-text {
+    color: var(--error);
+}
+
+#page-knowledge-base .kb-readiness-link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--primary);
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* ==================== 配置区 §6.6.3 / §6.6.5 ==================== */
+
+/* 就地确认条（切换向量库类型）：绝不用 customConfirm/#modal（会抹掉当前表单），
+ * 样式对齐 app-models.js 的 renderSelfCheckConfirm 就地确认条写法。 */
+#page-knowledge-base .kb-switch-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 4px 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--warning-strong);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--warning) 8%, transparent);
+    color: var(--warning-text);
+}
+
+#page-knowledge-base .kb-switch-confirm[hidden] {
+    display: none;
+}
+
+#page-knowledge-base .kb-switch-confirm-text {
+    line-height: 1.6;
+}
+
+#page-knowledge-base .kb-switch-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+#page-knowledge-base .kb-store-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#page-knowledge-base .kb-capability-hints {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: -4px;
+}
+
+#page-knowledge-base .kb-capability-hints:empty {
+    display: none;
+}
+
+#page-knowledge-base .kb-capability-hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* ==================== 从向量库导入已有知识库 §4.12 ==================== */
+
+#page-knowledge-base .kb-discover-import {
+    margin-top: 12px;
+}
+
+#page-knowledge-base .kb-discover-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+    text-align: left;
+}
+
+#page-knowledge-base .kb-discover-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+#page-knowledge-base .kb-discover-row-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+#page-knowledge-base .kb-discover-physical-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#page-knowledge-base .kb-discover-dimension {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+#page-knowledge-base .kb-discover-kbid-input {
+    flex: 1 1 160px;
+    min-width: 120px;
+}
+
+#page-knowledge-base .kb-config-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+@media (max-width: 1100px) {
+    #page-knowledge-base .kb-config-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+#page-knowledge-base .kb-config-card h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+}
+
+#page-knowledge-base .kb-secret-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+#page-knowledge-base .kb-secret-row .form-control {
+    flex: 1;
+}
+
+#page-knowledge-base .kb-secret-toggle {
+    flex-shrink: 0;
+    min-height: 42px;
+}
+
+#page-knowledge-base .form-hint {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+}
+
+#page-knowledge-base .kb-config-footer {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+#page-knowledge-base .kb-test-result {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+}
+
+#page-knowledge-base .kb-test-result.is-success {
+    color: var(--success);
+}
+
+#page-knowledge-base .kb-test-result.is-error {
+    color: var(--error);
+}
+
+#page-knowledge-base .kb-config-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+/* ==================== 连接配置折叠区 ====================
+ * 连接配置属于低频操作：配置完成后折叠成一行，把首屏高度让给知识库列表。
+ * 折叠由 [hidden] 控制（不是只改高度），保证键盘与读屏不会进入被收起的面板。
+ */
+
+#page-knowledge-base .kb-config-section {
+    margin-bottom: 24px;
+}
+
+#page-knowledge-base .kb-config-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+#page-knowledge-base .kb-config-toggle:hover {
+    border-color: var(--primary);
+}
+
+#page-knowledge-base .kb-config-toggle:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+#page-knowledge-base .kb-config-toggle-caret {
+    flex-shrink: 0;
+    width: 0;
+    height: 0;
+    /* 用 CSS 三角形而不是字符，避免无衬线字体里 ▸ 旋转后仍像 ▸，状态看不出来。 */
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 7px solid var(--text-secondary);
+    transition: transform .18s ease;
+}
+
+#page-knowledge-base .kb-config-toggle.is-open .kb-config-toggle-caret {
+    transform: rotate(90deg);
+}
+
+#page-knowledge-base .kb-config-toggle-title {
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+#page-knowledge-base .kb-config-toggle-summary {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+#page-knowledge-base .kb-config-panel {
+    margin-top: 16px;
+}
+
+#page-knowledge-base .kb-config-panel[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #page-knowledge-base .kb-config-panel {
+        animation: kb-config-panel-in .18s ease-out;
+    }
+
+    @keyframes kb-config-panel-in {
+        from {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #page-knowledge-base .kb-config-toggle-caret {
+        transition: none;
+    }
+}
+
+/* ==================== 知识库管理区 §6.6.6 ==================== */
+
+#page-knowledge-base .section-header-with-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+#page-knowledge-base .kb-count-badge {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+#page-knowledge-base .kb-section-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+#page-knowledge-base .kb-base-card .card-body {
+    max-height: none;
+    overflow: visible;
+    text-overflow: initial;
+    display: block;
+    -webkit-line-clamp: unset;
+    -webkit-box-orient: unset;
+}
+
+#page-knowledge-base .kb-base-count {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+#page-knowledge-base .kb-base-count.is-error {
+    color: var(--error);
+}
+
+#page-knowledge-base .kb-base-card .card-footer {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+#page-knowledge-base .kb-base-card .card-footer .btn-danger {
+    margin-left: auto;
+}
+
+/* 空态/未就绪/加载中/失败面板整行铺满网格，而不是挤在第一列。 */
+#page-knowledge-base #kbBasesList > .data-state,
+#page-knowledge-base #kbBasesList > :not(.kb-base-card) {
+    grid-column: 1 / -1;
+}
+
+#page-knowledge-base .kb-base-card .card-header {
+    min-width: 0;
+}
+
+#page-knowledge-base .kb-base-card .card-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ==================== 弹窗内容（入库 / 检索） §6.6.7 ==================== */
+
+/* 弹窗挂在全局 #modal 下，不在 #page-knowledge-base 内，用 kb- 前缀 id/类限定。 */
+#kbNewNameError {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--error);
+}
+
+#kbNewNameError[hidden] {
+    display: none;
+}
+
+#page-knowledge-base-ingest-char-count,
+.kb-ingest-char-count {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-align: right;
+    margin-top: 4px;
+}
+
+.kb-search-toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    margin-bottom: 12px;
+}
+
+.kb-search-toolbar .form-group {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.kb-search-toolbar .kb-search-topk-group {
+    flex: 0 0 auto;
+}
+
+.kb-search-topk {
+    width: auto;
+    flex-shrink: 0;
+}
+
+/* 与输入框同高，底边对齐。 */
+.kb-search-toolbar > .btn {
+    flex-shrink: 0;
+    min-height: 42px;
+}
+
+.kb-search-result-expand[hidden] {
+    display: none;
+}
+
+.kb-search-results {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.kb-search-result-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+}
+
+.kb-search-result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.kb-search-result-score {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.kb-search-result-text {
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+}
+
+.kb-search-result-text.is-expanded {
+    -webkit-line-clamp: unset;
+    display: block;
+}
+
+.kb-search-result-expand {
+    background: none;
+    border: none;
+    padding: 4px 0 0;
+    color: var(--primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.kb-ingest-file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    min-width: 0;
+}
+
+.kb-ingest-file-row .btn {
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.kb-ingest-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* 原生文件框不可样式化：视觉隐藏但保留可聚焦/可读屏，由 label 触发选择。 */
+.kb-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.kb-ingest-file-row:focus-within .btn {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* ==================== 批量入库列表 §6.6.7 ==================== */
+
+.kb-ingest-batch {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    min-width: 0;
+}
+
+.kb-ingest-batch[hidden] {
+    display: none;
+}
+
+.kb-ingest-batch-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.kb-ingest-batch-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.kb-ingest-batch-header .btn {
+    flex-shrink: 0;
+}
+
+.kb-ingest-batch-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    min-width: 0;
+}
+
+.kb-ingest-batch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.kb-ingest-batch-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.kb-ingest-batch-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--text);
+}
+
+.kb-ingest-batch-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-ingest-batch-status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* pending 中性 / 进行中强调 / 成功绿色 / 失败红色；全部走主题变量。 */
+.kb-ingest-batch-status.is-pending {
+    color: var(--text-secondary);
+}
+
+.kb-ingest-batch-status.is-ingesting {
+    color: var(--accent);
+}
+
+.kb-ingest-batch-status.is-success {
+    color: var(--success-text);
+}
+
+.kb-ingest-batch-status.is-failed {
+    color: var(--danger-text);
+}
+
+.kb-ingest-batch-retry {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* ===== 索引同步检查 ===== */
+/* 复用项目既有主题变量：--card / --card-reading / --border / --text，
+   颜色一律走语义变量（--success-surface 等），保证亮暗两套主题都成立。 */
+
+.kb-sync-card .page-desc {
+    margin-bottom: 0;
+}
+
+.kb-sync-card {
+    /* 表格与表单属"阅读玻璃"，比普通卡片实一档，保证正文对比度 */
+    background: var(--card-reading, var(--card));
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+}
+
+.kb-sync-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+    margin: 16px 0 4px;
+}
+
+.kb-sync-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.kb-sync-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.kb-sync-interval {
+    display: flex;
+    gap: 8px;
+}
+.kb-sync-interval .form-control:first-child { max-width: 110px; }
+.kb-sync-interval .form-control:last-child { max-width: 104px; }
+
+.kb-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    user-select: none;
+}
+
+.kb-switch input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--primary);
+}
+
+.kb-sync-result { margin-top: 18px; }
+
+.kb-sync-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 16px;
+    padding: 11px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    border: 1px solid transparent;
+}
+
+/* 一致 / 不一致：用语义色变量，暗色下自动换成深底浅字 */
+.kb-sync-summary.is-ok {
+    background: var(--success-surface);
+    color: var(--success-text);
+    border-color: var(--success);
+}
+
+.kb-sync-summary.is-bad {
+    background: var(--warning-surface);
+    color: var(--warning-text);
+    border-color: var(--warning);
+}
+
+.kb-sync-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    color: var(--text);
+}
+
+.kb-sync-table th,
+.kb-sync-table td {
+    text-align: left;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.kb-sync-table th {
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+}
+
+.kb-sync-table tbody tr:last-child td { border-bottom: none; }
+
+.kb-sync-issue-type {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid transparent;
+}
+
+/* 问题类型一律用"语义底色 + 语义字色"，不写死浅色十六进制 */
+.kb-sync-issue-type[data-type="MISSING_IN_STORE"] {
+    background: var(--danger-surface);
+    color: var(--danger-text);
+    border-color: var(--error);
+}
+.kb-sync-issue-type[data-type="ORPHAN_IN_STORE"] {
+    background: var(--warning-surface);
+    color: var(--warning-text);
+    border-color: var(--warning);
+}
+.kb-sync-issue-type[data-type="CHUNK_MISMATCH"],
+.kb-sync-issue-type[data-type="INDEX_MISMATCH"] {
+    background: var(--primary-light);
+    color: var(--primary);
+    border-color: var(--primary);
+}
+.kb-sync-issue-type[data-type="CHECK_ERROR"] {
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    border-color: var(--border);
+}
+
+@media (max-width: 600px) {
+    .kb-sync-card { padding: 16px; }
+    .kb-sync-grid { grid-template-columns: 1fr; gap: 14px; }
+    .kb-sync-interval .form-control:first-child { max-width: 88px; }
+    .kb-sync-interval .form-control:last-child { max-width: 92px; }
+    .kb-sync-table { font-size: 12px; }
+    .kb-sync-table th,
+    .kb-sync-table td { padding: 8px 8px; }
+}
+
+/* 问题明细表：与统计表之间留出视觉间隔 */
+.kb-sync-table.kb-sync-issues { margin-top: 16px; }
+.kb-sync-col-type { width: 160px; }
+.kb-sync-col-kb { width: 180px; }
+.kb-sync-hint { margin-top: 10px; }
+
+/* ==================== 2.6.x 命名可读性 / 文档清单 / 批量队列补充 §6.6 ==================== */
+
+/* 卡片上的物理集合名与向量库类型：长集合名必须能截断，卡片是网格单元不能撑破。 */
+#page-knowledge-base .kb-base-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+#page-knowledge-base .kb-base-meta-label {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+}
+
+#page-knowledge-base .kb-physical-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--surface-subtle);
+    color: var(--text);
+}
+
+#page-knowledge-base .kb-base-copy-btn,
+#page-knowledge-base .kb-copy-btn {
+    flex-shrink: 0;
+}
+
+#page-knowledge-base .kb-base-store-type {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+/* 「尚未获取」是事实陈述，不是错误：用次要文字色，不用红色。 */
+#page-knowledge-base .kb-base-physical-missing {
+    color: var(--text-secondary);
+    font-style: italic;
+}
+
+/* 新建知识库弹窗里的命名预览（只读接口返回，绝不前端推算）。 */
+.kb-name-preview {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    min-width: 0;
+}
+
+.kb-name-preview[hidden] {
+    display: none;
+}
+
+.kb-name-preview-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-name-preview .kb-physical-name {
+    max-width: 100%;
+}
+
+.kb-name-preview-hints {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.kb-name-preview-hint {
+    font-size: 12px;
+}
+
+/* ==================== 文档清单弹窗（FR-C01 / FR-R03） ==================== */
+
+.kb-docs-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.kb-docs-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.kb-docs-search {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.kb-docs-total {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* 清单自带滚动区：几百篇文档时弹窗本体高度固定，不把确认按钮顶出视口。 */
+.kb-docs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 46vh;
+    overflow-y: auto;
+    min-width: 0;
+}
+
+.kb-doc-row {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    min-width: 0;
+}
+
+.kb-doc-main {
+    display: flex;
+    flex: 1 1 220px;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.kb-doc-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.kb-doc-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-doc-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-doc-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.kb-doc-delete {
+    white-space: nowrap;
+}
+
+.kb-doc-badge {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+}
+
+/* 旧登记没有稳定身份：用提示性描边而不是错误色，说明"能力受限"而非"出错了"。 */
+.kb-doc-badge-legacy {
+    border-color: var(--warning);
+    color: var(--text-secondary);
+}
+
+/* 就地确认条：不能用 customConfirm，它会抹掉整个清单弹窗。 */
+.kb-doc-confirm {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1 1 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    font-size: 12px;
+    color: var(--text);
+}
+
+.kb-doc-confirm-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.kb-doc-row.is-confirming {
+    border-color: var(--error);
+}
+
+.kb-docs-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-docs-pager[hidden] {
+    display: none;
+}
+
+.kb-docs-page-label {
+    white-space: nowrap;
+}
+
+/* ==================== 入库弹窗补充（来源范围 / 窗口分页 / 关闭守卫） ==================== */
+
+.kb-ingest-scope-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.kb-ingest-scope-row .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.kb-ingest-scope-row .btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.kb-ingest-scope-new {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    min-width: 0;
+}
+
+.kb-ingest-scope-new[hidden] {
+    display: none;
+}
+
+.kb-ingest-scope-new .form-control {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+
+.kb-ingest-batch-header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.kb-ingest-batch-window {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.kb-ingest-batch-window[hidden] {
+    display: none;
+}
+
+.kb-ingest-batch-window-hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kb-ingest-batch-size {
+    flex-shrink: 0;
+}
+
+/* 相对路径是"同内容不同路径 = 不同文档"的唯一可见依据，给等宽字体以示区别。 */
+.kb-ingest-batch-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.kb-ingest-row-action {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.kb-ingest-row-confirm {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    font-size: 12px;
+    color: var(--text);
+}
+
+.kb-ingest-row-confirm-text {
+    flex: 1 1 160px;
+    min-width: 0;
+}
+
+/* 新增状态：内容未变化 / 冲突 / 待核对 / 部分完成——四者语义不同，颜色必须不同。 */
+.kb-ingest-batch-status.is-skipped {
+    color: var(--text-secondary);
+}
+
+.kb-ingest-batch-status.is-conflict {
+    color: var(--warning-text);
+}
+
+.kb-ingest-batch-status.is-unknown {
+    color: var(--warning-text);
+}
+
+.kb-ingest-batch-status.is-partial {
+    color: var(--warning-text);
+}
+
+/* 关闭守卫确认条：贴在弹窗底部，说明"现在关闭会发生什么"再让用户决定。 */
+.kb-ingest-close-confirm {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--error);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    font-size: 13px;
+    color: var(--text);
+}
+
+.kb-ingest-close-confirm[hidden] {
+    display: none;
+}
+
+.kb-ingest-close-confirm-text {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.kb-ingest-close-confirm-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .kb-ingest-batch-header {
+        flex-wrap: wrap;
+    }
+    .kb-ingest-batch-header-actions {
+        width: 100%;
+    }
+    .kb-docs-list {
+        max-height: 52vh;
+    }
+    .kb-doc-main {
+        flex-basis: 100%;
+    }
+    .kb-ingest-close-confirm-actions {
+        width: 100%;
+    }
+}

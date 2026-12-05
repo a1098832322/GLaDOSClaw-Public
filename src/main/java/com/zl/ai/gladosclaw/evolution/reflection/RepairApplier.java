@@ -7,12 +7,14 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zl.ai.gladosclaw.agent.ContextBuilder;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import lombok.Getter;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -45,10 +47,11 @@ public class RepairApplier {
     private static final String DESCRIPTIONS_DIR = "tool-descriptions";
     private static final String VALIDATIONS_DIR = "validation-rules";
     private static final String FEW_SHOT_DIR = "few-shot";
-    private static final String PROPOSALS_FILE = "proposals.json";
+    private static final String PROPOSALS_LOG_FILE = "proposals.jsonl";
 
     private final Path repairsRoot;
     private final ObjectMapper mapper;
+    private final Object proposalPersistenceLock = new Object();
 
     /** 内存缓存：工具描述变体 (toolName -> description) */
     private final Map<String, String> descriptionOverrides = new ConcurrentHashMap<>();
@@ -60,6 +63,7 @@ public class RepairApplier {
     private final Map<String, String> fewShotExamples = new ConcurrentHashMap<>();
 
     /** 标记初始化是否成功完成（目录创建 + 历史数据加载） */
+    @Getter
     private volatile boolean initialized = false;
 
     public RepairApplier(String workspace) {
@@ -75,11 +79,6 @@ public class RepairApplier {
         } catch (Exception e) {
             logger.error("RepairApplier initialization failed, repairs disabled", Map.of("error", e.getMessage()));
         }
-    }
-
-    /** 初始化是否成功。若返回 false，apply/rollback 等操作将不可用。 */
-    public boolean isInitialized() {
-        return initialized;
     }
 
     /**
@@ -264,33 +263,18 @@ public class RepairApplier {
     // ==================== 持久化 ====================
 
     /**
-     * 持久化提案到 proposals.json（原子写入：先写临时文件再 rename）。
+     * 以追加日志持久化提案状态。每次只写一条记录，避免随着提案数量增长而
+     * 反复读取、重写整个 proposals 集合；每条记录仍是完整快照，便于以后重放。
      */
     private void persistProposal(RepairProposal proposal) {
-        try {
-            Path file = repairsRoot.resolve(PROPOSALS_FILE);
-            List<Map<String, Object>> existing = new ArrayList<>();
-            if (Files.exists(file)) {
-                String json = Files.readString(file);
-                if (json != null && !json.isBlank()) {
-                    existing = mapper.readValue(json, new TypeReference<>() {});
-                }
-            }
-
-            // 去重（同 proposalId 替换）
-            existing.removeIf(m -> proposal.getProposalId().equals(m.get("proposalId")));
-            existing.add(proposal.toMap());
-
-            // 原子写入：先写临时文件，再 rename 覆盖目标文件
-            Path tmpFile = Files.createTempFile(repairsRoot, ".proposals-", ".tmp");
+        synchronized (proposalPersistenceLock) {
             try {
-                Files.writeString(tmpFile, mapper.writeValueAsString(existing));
-                Files.move(tmpFile, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } finally {
-                Files.deleteIfExists(tmpFile);
+                Path file = repairsRoot.resolve(PROPOSALS_LOG_FILE);
+                Files.writeString(file, mapper.writeValueAsString(proposal.toMap()) + System.lineSeparator(),
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                logger.error("Failed to persist proposal", Map.of("error", e.getMessage()));
             }
-        } catch (IOException e) {
-            logger.error("Failed to persist proposal", Map.of("error", e.getMessage()));
         }
     }
 

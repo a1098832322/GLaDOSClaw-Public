@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
+import lombok.Getter;
+
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -167,10 +169,15 @@ public class PatternMiner {
             STACK_HASH
         }
 
+        @Getter
         private final Dimension dimension;
+        @Getter
         private final String clusterKey;
+        @Getter
         private final String toolName;
+        @Getter
         private int count;
+        @Getter
         private final List<ToolCallEvent> representativeSamples;
 
         public FailureCluster(Dimension dimension, String clusterKey, String toolName,
@@ -247,10 +254,5 @@ public class PatternMiner {
             return sb.toString();
         }
 
-        public Dimension getDimension() { return dimension; }
-        public String getClusterKey() { return clusterKey; }
-        public String getToolName() { return toolName; }
-        public int getCount() { return count; }
-        public List<ToolCallEvent> getRepresentativeSamples() { return representativeSamples; }
     }
 }

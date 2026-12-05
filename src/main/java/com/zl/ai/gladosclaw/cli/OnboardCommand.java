@@ -27,7 +27,7 @@ import java.util.Scanner;
  *   - memory/：记忆系统
  *     - MEMORY.md：记忆索引文件
  *     - topics/：主题记忆文件
- *     - HEARTBEAT.md：心跳上下文文件
+ *     - HEARTBEAT.md：AI 主动检查上下文文件（文件名保持兼容）
  *   - skills/：技能目录
  *   - sessions/：会话历史
  *   - cron/：定时任务配置
@@ -60,7 +60,7 @@ public class OnboardCommand extends CliCommand {
     private static final String FILE_IDENTITY = "IDENTITY.md"; // 身份信息文件
     private static final String FILE_PROFILE = "PROFILE.md";   // 配置文件
     private static final String FILE_MEMORY = "MEMORY.md";     // 记忆文件
-    private static final String FILE_HEARTBEAT = "HEARTBEAT.md"; // 心跳上下文文件
+    private static final String FILE_HEARTBEAT = "HEARTBEAT.md"; // AI 主动检查上下文文件
     
     @Override
     public String name() {
@@ -75,6 +75,9 @@ public class OnboardCommand extends CliCommand {
     @Override
     public int execute(String[] args) throws Exception {
         String configPath = getConfigPath();
+        if (java.util.Arrays.asList(args).contains("--desktop")) {
+            return initializeDesktop(configPath);
+        }
         
         // 检查配置是否存在并确认覆盖
         if (!confirmOverwriteIfExists(configPath)) {
@@ -96,6 +99,51 @@ public class OnboardCommand extends CliCommand {
         return 0;
     }
     
+    /** Desktop supplies credentials on stdin; never prompt, echo them, or replace an existing config. */
+    private int initializeDesktop(String configPath) throws IOException {
+        Path destination = Paths.get(configPath);
+        if (Files.exists(destination)) {
+            throw new IOException("配置已存在，请直接启动后端；桌面初始化不会覆盖已有配置。");
+        }
+        byte[] input = System.in.readNBytes(16385);
+        String username;
+        String password;
+        try {
+            if (input.length > 16384) throw new IllegalArgumentException();
+            var credentials = new com.fasterxml.jackson.databind.ObjectMapper().readTree(input);
+            if (credentials == null || !credentials.path("username").isTextual()
+                    || !credentials.path("password").isTextual()) throw new IllegalArgumentException();
+            username = credentials.path("username").asText().trim();
+            password = credentials.path("password").asText().trim();
+        } catch (Exception e) {
+            // Parser exceptions may quote the input, which includes a password.
+            throw new IOException("桌面初始化凭据格式无效。");
+        }
+        if (username.isEmpty() || username.length() > 128 || username.contains("\n") || username.contains("\r")
+                || password.length() < 12 || password.length() > 1024
+                || password.contains("\n") || password.contains("\r")) {
+            throw new IOException("请输入有效用户名（最多 128 字符）和密码（12 至 1024 字符）。");
+        }
+        Config config = Config.defaultConfig();
+        config.getGateway().setUsername(username);
+        config.getGateway().setPasswordHash(com.zl.ai.gladosclaw.web.PasswordHashing.hash(password));
+        Path workspace = Paths.get(config.getWorkspacePath());
+        for (String directory : new String[]{"", DIR_MEMORY, DIR_TOPICS, DIR_SKILLS, DIR_SESSIONS, DIR_CRON}) {
+            Files.createDirectories(workspace.resolve(directory));
+        }
+        createWorkspaceTemplates(workspace.toString());
+        for (String file : new String[]{FILE_AGENTS, FILE_SOUL, FILE_USER, FILE_IDENTITY, FILE_PROFILE,
+                DIR_MEMORY + "/" + FILE_MEMORY, DIR_MEMORY + "/" + FILE_HEARTBEAT}) {
+            if (!Files.isRegularFile(workspace.resolve(file))) {
+                throw new IOException("工作空间模板创建失败，请检查目录写入权限。");
+            }
+        }
+        // Save last so a failed workspace setup can be retried. CREATE_NEW also handles concurrent initialization.
+        ConfigLoader.saveNew(configPath, config);
+        System.out.println("桌面初始化完成，配置和工作空间已就绪。");
+        return 0;
+    }
+
     /**
      * 确认覆盖已存在的配置。
      * 
@@ -167,7 +215,8 @@ public class OnboardCommand extends CliCommand {
         System.out.println(LOGO + READY_MESSAGE);
         System.out.println();
         System.out.println("下一步：");
-        System.out.println("  1. 将你的 API 密钥添加到 " + configPath);
+        System.out.println("  1. 添加模型提供商：启动 Web 控制台或桌面端，在「设置 → 模型」中添加");
+        System.out.println("     Provider 及其 API Key，并登记要使用的模型（配置文件：" + configPath + "）");
         System.out.println("  2. 聊天：java -jar glados.jar agent -m \"Hello!\"");
     }
     
@@ -250,7 +299,7 @@ public class OnboardCommand extends CliCommand {
         // 创建记忆文件
         createMemoryFile(workspace);
         
-        // 创建心跳上下文文件
+        // 创建 AI 主动检查上下文文件
         createHeartbeatFile(workspace);
     }
     
@@ -808,8 +857,8 @@ public class OnboardCommand extends CliCommand {
      * @return 模板内容
      */
     private String buildHeartbeatTemplate() {
-        return "# 心跳检查\n\n" +
-                "此文件定义心跳服务的检查内容。保持简洁以降低 token 消耗。\n\n" +
+        return "# AI 主动检查\n\n" +
+                "此文件定义 AI 主动检查服务的检查内容。保持简洁以降低 token 消耗。\n\n" +
                 "## 日常检查\n\n" +
                 "- 确保今日日志 memory/YYYY-MM-DD.md 存在\n" +
                 "- 检查定时任务执行状态\n\n" +
@@ -817,13 +866,13 @@ public class OnboardCommand extends CliCommand {
                 "- 如果发现系统异常，主动报告\n" +
                 "- 如果有未完成的重要任务，继续推进\n\n" +
                 "## 注意事项\n\n" +
-                "- 心跳内容会在每个心跳周期被读取\n" +
+                "- 主动检查内容会在每个检查周期被读取\n" +
                 "- 保持内容简洁，避免过多 token 消耗\n" +
-                "- 定期任务应使用 cron 而非心跳\n";
+                "- 定期任务应使用 cron，而不是依赖主动检查\n";
     }
     
     /**
-     * 创建心跳上下文文件。
+     * 创建 AI 主动检查上下文文件。
      * 
      * @param workspace 工作空间路径
      */
@@ -840,7 +889,7 @@ public class OnboardCommand extends CliCommand {
             Files.writeString(heartbeatFile, heartbeatContent);
             System.out.println("  已创建 " + DIR_MEMORY + "/" + FILE_HEARTBEAT);
         } catch (IOException e) {
-            System.err.println("  创建心跳文件失败: " + e.getMessage());
+            System.err.println("  创建主动检查文件失败: " + e.getMessage());
         }
     }
     
@@ -848,7 +897,8 @@ public class OnboardCommand extends CliCommand {
     public void printHelp() {
         System.out.println(LOGO + " glados onboard - 初始化配置");
         System.out.println();
-        System.out.println("Usage: glados onboard");
+        System.out.println("Usage: glados onboard [--desktop]");
+        System.out.println("  --desktop：从标准输入读取 JSON 账号密码，仅初始化尚无配置的环境，不进行终端交互。");
         System.out.println();
         System.out.println("此命令将：");
         System.out.println("  - 在 ~/.glados/config.json 创建默认配置");

@@ -2,6 +2,63 @@
 
 /* ==================== 模型管理页面样式 ==================== */
 
+.model-setup-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface, var(--card));
+}
+
+.model-setup-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.model-setup-step > div {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.model-setup-step-index {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 50%;
+    background: var(--surface-subtle, var(--bg));
+    color: var(--accent, var(--primary));
+    font-weight: 700;
+}
+
+.model-setup-status {
+    display: block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.model-setup-status-ready { color: var(--success-text, var(--success-strong)); }
+.model-setup-status-warning { color: var(--warning-text, var(--warning-strong)); }
+.model-setup-status-error { color: var(--danger-text, var(--error-strong)); }
+.model-setup-arrow { color: var(--text-muted, var(--text-secondary)); }
+
+@media (max-width: 640px) {
+    .model-setup-summary { align-items: stretch; flex-direction: column; gap: 10px; }
+    .model-setup-arrow { transform: rotate(90deg); align-self: center; }
+}
+
 .section-header-with-action {
     display: flex;
     justify-content: space-between;
@@ -13,41 +70,65 @@
     flex: 1;
 }
 
+/* 列宽总和控制在 ~1100px：1440 视口（内容区约 1116px）可完整放下全部列，
+   不需要横向滚动；更窄视口才滚动并由 sticky 操作列保持可达。 */
 .col-name {
-    min-width: 150px;
+    min-width: 130px;
 }
 
 .col-provider {
-    min-width: 120px;
+    min-width: 100px;
 }
 
 .col-model {
-    min-width: 150px;
+    min-width: 130px;
 }
 
 .col-context {
-    min-width: 120px;
+    min-width: 90px;
     text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 数值/状态/操作列明确最小宽度，避免表头逐字竖排 */
+.col-limit {
+    min-width: 80px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 .col-status {
-    min-width: 100px;
+    min-width: 90px;
     text-align: center;
 }
 
 .col-think {
-    width: 60px;
+    width: 50px;
+    text-align: center;
+}
+
+.col-vision {
+    min-width: 60px;
     text-align: center;
 }
 
 .col-action {
-    min-width: 150px;
+    min-width: 140px;
     text-align: center;
 }
 
 .col-description {
-    min-width: 200px;
+    min-width: 150px;
     max-width: 300px;
+}
+
+/* 长模型名称最多两行摘要，完整值通过 title 可查、详情可复制 */
+.model-name-cell {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 240px;
 }
 
 .model-description-cell {
@@ -57,15 +138,100 @@
     white-space: nowrap;
 }
 
+/* 模型详情：被列的省略号截断的内容在这里完整可读、可复制 */
+.model-detail-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.model-detail-grid {
+    display: grid;
+    gap: 4px;
+}
+
+.model-detail-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.model-detail-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.model-detail-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.model-detail-value.is-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.model-detail-section {
+    margin-top: 20px;
+}
+
 .model-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     justify-content: center;
+}
+
+.model-probe-result {
+    display: block;
+    max-width: 260px;
+    margin: 6px auto 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.model-probe-pending { color: var(--text-secondary); }
+.model-probe-success { color: var(--success-text, var(--success-strong)); }
+.model-probe-error { color: var(--danger-text, var(--error-strong)); }
+
+.btn-probe {
+    color: var(--accent, var(--primary));
+    border: 1px solid var(--accent, var(--primary));
+    background: transparent;
+}
+
+.btn-probe:hover:not(:disabled) {
+    color: var(--button-text, #fff);
+    background: var(--accent, var(--primary));
 }
 
 .btn-sm {
     padding: 4px 12px;
     font-size: 13px;
+}
+
+/* 空态/错误态里的动作按钮（含生图 Tab 的"+ 添加模型"）满足 44×44 触屏热区，
+   并给出可见的 hover/focus-visible 反馈，避免"点了没反应"的观感。 */
+.data-state .data-state-action,
+.data-state .data-state-retry,
+.data-state .data-state-clear-filter {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px 18px;
+}
+
+.data-state .data-state-action:focus-visible,
+.data-state .data-state-retry:focus-visible,
+.data-state .data-state-clear-filter:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 2px;
 }
 
 .btn-edit {
@@ -77,6 +243,35 @@
 .btn-edit:hover {
     background: var(--primary);
     color: white;
+}
+
+/* 复制：与编辑/删除同一档操作按钮样式，但保持中性，不抢危险色的注意力。 */
+.btn-copy {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+.btn-copy:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+/* 操作区最窄列宽：详情/检测/复制/编辑/删除五个按钮可换行，不横向溢出。 */
+.model-actions .btn {
+    min-height: 36px;
+}
+
+/* 复制弹窗顶部的来源说明：中性提示块，不伪装成错误。 */
+.model-modal-notice {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary) 7%, transparent);
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
 }
 
 .btn-delete {
@@ -99,4 +294,340 @@
     border-radius: 10px;
     font-size: 12px;
     font-weight: 500;
+}
+
+/* ==================== 模型类型 Tab（OPT-IMG-001） ==================== */
+
+/* 文本模型 / 生图模型两个主 Tab：各看各的字段，列不再混杂。 */
+.model-type-tabs {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 12px;
+    padding: 4px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.22));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--primary) 5%, var(--card, transparent));
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+.model-type-tab {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 8px 16px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+.model-type-tab:hover,
+.model-type-tab:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, var(--primary) 10%, var(--card, transparent));
+    color: var(--text);
+}
+
+.model-type-tab.active {
+    background: color-mix(in srgb, var(--primary) 16%, var(--card, transparent));
+    color: var(--primary);
+    box-shadow: 0 2px 7px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.model-tab-panel[hidden] {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .model-type-tabs {
+        width: 100%;
+    }
+
+    .model-type-tab {
+        flex: 1 1 auto;
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+}
+
+/* ==================== 添加/编辑弹窗内部类型 Tab（OPT-IMG-001 弹窗部分） ==================== */
+
+.model-kind-tabs {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 12px;
+    padding: 3px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.22));
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--primary) 5%, var(--card, transparent));
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+.model-kind-tab {
+    flex: 1 1 0;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .18s ease, color .18s ease;
+}
+
+.model-kind-tab:hover,
+.model-kind-tab:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, var(--primary) 10%, var(--card, transparent));
+    color: var(--text);
+}
+
+.model-kind-tab.active {
+    background: color-mix(in srgb, var(--primary) 16%, var(--card, transparent));
+    color: var(--primary);
+}
+
+.model-kind-hint {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--primary) 7%, transparent);
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+/* §6.1 异步执行方式的醒目提示 / §6.2 复制异步模型的配置提示。
+   用 warning 令牌而不是硬编码颜色，三主题下都保持一致对比度。 */
+.image-exec-warning,
+.model-modal-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    border-left-width: 3px;
+    border-radius: 8px;
+    background: var(--warning-surface, rgba(245, 158, 11, 0.14));
+    color: var(--warning-text, #92400e);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.image-exec-warning-icon,
+.model-modal-warning-icon {
+    flex-shrink: 0;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+/* display:flex 会盖过 UA 的 [hidden]{display:none}：显式让 hidden 生效，
+   否则"切回同步即隐藏提示"这类状态切换在视觉上不生效。 */
+.image-exec-warning[hidden],
+.model-modal-warning[hidden] {
+    display: none;
+}
+
+/* ==================== 生命周期状态与分级自检（Phase 4） ==================== */
+
+/* col-status 只有 100px（plugins.css）：两个徽章并排会撑破表格，改为纵向堆叠。
+   横向滚动比"多一行高度"贵得多——12 列的生图表已经贴着容器上限。 */
+.model-status-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.model-status-badge {
+    font-size: 11px;
+    padding: 3px 9px;
+    white-space: nowrap;
+}
+
+/* 状态语义用颜色表达，圆点交给 .badge::before 会与"授权"徽章的圆点重复 */
+.model-status-badge.badge-draft {
+    background: var(--surface-subtle, var(--bg-dark));
+    color: var(--text-secondary);
+}
+
+.model-status-badge.badge-draft::before {
+    background: var(--text-secondary);
+}
+
+.model-status-badge.badge-verified {
+    background: var(--success-surface, #dcfce7);
+    color: var(--success-text, #166534);
+}
+
+.model-status-badge.badge-verified::before {
+    background: var(--success-text, #166534);
+}
+
+.model-status-badge.badge-enabled {
+    background: var(--primary-light, #e0e7ff);
+    color: var(--primary-hover, #4f46e5);
+}
+
+.model-status-badge.badge-enabled::before {
+    background: var(--primary, #6366f1);
+}
+
+/* 启用着却从未自检：真实风险，但不足以打断操作，用徽章尾巴上的警示点提示。
+   用 CSS 生成而非文本节点，徽章的可见文案才保持是干净的状态名。 */
+.model-status-badge.model-status-warn::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warning, #f59e0b);
+}
+
+.model-force-enable {
+    display: block;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    border-left-width: 3px;
+    border-radius: 8px;
+    background: var(--warning-surface, rgba(245, 158, 11, 0.14));
+    color: var(--warning-text, #92400e);
+    font-weight: 500;
+}
+
+/* display:block 会盖过 UA 的 [hidden]{display:none}（同 image-exec-warning 的坑） */
+.model-force-enable[hidden] {
+    display: none;
+}
+
+.model-status-hint,
+.model-schema-hint,
+.model-self-check-hint {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* ---------- 能力与参数声明 ---------- */
+
+.model-schema-summary {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle, var(--bg-dark));
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+/* 派生声明：读得懂，但不假装是厂商事实 */
+.model-schema-summary.model-schema-derived {
+    border-style: dashed;
+    color: var(--text-secondary);
+}
+
+.model-schema-line {
+    word-break: break-word;
+}
+
+.model-schema-warn {
+    margin-top: 4px;
+    color: var(--warning-text, #92400e);
+    font-weight: 500;
+}
+
+.model-schema-actions,
+.model-self-check-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* ---------- 分级自检 ---------- */
+
+.model-self-check-result {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.model-self-check-result[hidden] {
+    display: none;
+}
+
+.model-self-check-result.is-ok {
+    border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    background: var(--success-surface, #dcfce7);
+    color: var(--success-text, #166534);
+}
+
+.model-self-check-result.is-error {
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    background: var(--danger-surface, #fee4e2);
+    color: var(--danger-text, #b42318);
+}
+
+/* 结果无法确认（可能已计费）：比"失败"更需要人看一眼，用警示色而非错误色 */
+.model-self-check-result.is-unknown {
+    border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+    background: var(--warning-surface, #fef3c7);
+    color: var(--warning-text, #92400e);
+}
+
+.model-self-check-category {
+    font-weight: 600;
+}
+
+.model-self-check-message {
+    display: block;
+    margin-top: 2px;
+    word-break: break-word;
+}
+
+/* 就地确认条：与结果提示同一容器，但语义是"等你点头"，用警示色 */
+.model-self-check-result.is-confirm {
+    border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+    border-left-width: 3px;
+    background: var(--warning-surface, #fef3c7);
+    color: var(--warning-text, #92400e);
+}
+
+.model-self-check-cost {
+    display: block;
+    margin-top: 4px;
+    font-weight: 600;
+}
+
+/* 费用未知不是"0 元"，必须看起来像一句警告而不是一个数字 */
+.model-self-check-cost.is-unknown {
+    text-decoration: underline dotted;
+}
+
+.model-self-check-confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.model-self-check-network {
+    display: block;
+    margin-top: 2px;
+    opacity: 0.85;
 }

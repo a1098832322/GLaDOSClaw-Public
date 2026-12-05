@@ -25,6 +25,8 @@ public class ToolHealthAggregator {
 
     private static final int BUCKET_COUNT = 60;
     private static final long BUCKET_SIZE_MS = 60_000L;  // 1 分钟
+    private static final int MAX_TRACKED_TOOLS = 1_000;
+    private static final int MAX_ERROR_TYPES_PER_BUCKET = 64;
     /** 耗时直方图边界（毫秒） */
     private static final long[] LATENCY_BOUNDARIES = {10, 50, 100, 300, 800, 2000, 5000, 15000, Long.MAX_VALUE};
 
@@ -36,6 +38,7 @@ public class ToolHealthAggregator {
      */
     public void onEvent(ToolCallEvent event) {
         if (event == null || event.getToolName() == null) return;
+        if (!windows.containsKey(event.getToolName()) && windows.size() >= MAX_TRACKED_TOOLS) return;
         ToolWindow window = windows.computeIfAbsent(event.getToolName(), k -> new ToolWindow());
         window.record(event);
     }
@@ -174,7 +177,11 @@ public class ToolHealthAggregator {
             } else {
                 String key = event.getErrorType() != null
                         ? event.getErrorType().name() : "UNKNOWN_ERROR";
-                errorHist.computeIfAbsent(key, k -> new AtomicLong(0)).incrementAndGet();
+                if (errorHist.containsKey(key) || errorHist.size() < MAX_ERROR_TYPES_PER_BUCKET) {
+                    errorHist.computeIfAbsent(key, k -> new AtomicLong(0)).incrementAndGet();
+                } else {
+                    errorHist.computeIfAbsent("OTHER", k -> new AtomicLong(0)).incrementAndGet();
+                }
             }
             // 耗时直方图
             long d = Math.max(0, event.getDurationMs());

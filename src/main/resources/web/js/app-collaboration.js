@@ -16,19 +16,38 @@ GLaDOSConsole.prototype.loadCollaborations = async function () {
             refreshCollabBtn.onclick = () => this.loadCollaborations();
         }
         
+        const tbody = document.getElementById('collabTableBody');
+        if (tbody && !tbody.dataset.dataLoaded) this.renderTableState(tbody, 'loading', 6);
         try {
-            const response = await this.authFetch('/api/collaboration/list');
+            // ARC-02：列表请求按页面 key 串行化，重复进入/刷新时旧响应作废。
+            const response = await this.guardedRequest('collaboration:list', '/api/collaboration/list');
+            if (!response) return;
+            if (!response.ok) {
+                this.handleListLoadFailure(tbody, this.getHttpState(response), {
+                    colspan: 6,
+                    detail: await this.getResponseErrorMessage(response, '协同任务加载失败'),
+                    onRetry: () => this.loadCollaborations()
+                });
+                return;
+            }
             const data = await response.json();
-            
-            if (response.ok && data.records) {
+            if (Array.isArray(data.records)) {
                 this.renderCollabTable(data.records);
+                if (tbody && data.records.length) this.markListDataLoaded(tbody);
                 document.getElementById('totalCollabs').textContent = data.records.length;
             } else {
-                this.showToast('加载协同任务失败', 'error');
+                this.renderTableState(tbody, 'error', 6, {
+                    detail: '协同任务返回的数据格式无效。',
+                    onRetry: () => this.loadCollaborations()
+                });
             }
         } catch (error) {
             GLaDOSLogger.error('Failed to load collaborations:', error);
-            this.showToast('加载失败：' + error.message, 'error');
+            this.handleListLoadFailure(tbody, 'error', {
+                colspan: 6,
+                detail: error.message || '协同任务加载失败',
+                onRetry: () => this.loadCollaborations()
+            });
         }
 };
 
@@ -39,7 +58,10 @@ GLaDOSConsole.prototype.renderCollabTable = function (records) {
         const tbody = document.getElementById('collabTableBody');
         
         if (!records || records.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无协同任务</td></tr>';
+            this.renderTableState(tbody, 'empty', 6, {
+                emptyTitle: '暂无协同任务',
+                emptyDetail: '创建任务后会显示在这里。'
+            });
             return;
         }
 
@@ -108,7 +130,7 @@ GLaDOSConsole.prototype.showCollabDetailModal = function (detail) {
             detail.messages.forEach(msg => {
                 html += `
                     <div style="padding: 8px; margin: 8px 0; background: var(--bg); border-radius: 4px;">
-                        <strong>${this.escapeHtml(msg.agentRole || msg.agentId || 'Unknown')}</strong>
+                        <strong>${this.escapeHtml(msg.agentRole || msg.agentId || '未命名智能体')}</strong>
                         <div style="margin-top: 4px; white-space: pre-wrap;">${this.escapeHtml(msg.content || '')}</div>
                     </div>
                 `;
@@ -154,9 +176,35 @@ GLaDOSConsole.prototype.deleteCollab = async function (collabId) {
      * 显示新建协同任务模态框
      */
 GLaDOSConsole.prototype.showNewCollabModal = function () {
-        // TODO: 实现创建新协同任务的界面
-        // 目前协同任务是由 Agent 通过 collaborate 工具自动创建的
-        this.showToast('协同任务由 Agent 自动创建，请使用 collaborate 工具启动多Agent协同', 'info');
+        const html = `<form id="newCollabForm" class="form-grid" style="display:grid;gap:12px">
+            <label>任务标题<input class="form-control" name="title" maxlength="120" required></label>
+            <label>任务目标<textarea class="form-control" name="goal" rows="4" maxlength="10000" required></textarea></label>
+            <label>协作模式<select class="form-control" name="mode"><option value="DISCUSS">讨论</option><option value="TASKS">工程任务</option><option value="WORKFLOW">工作流</option></select></label>
+            <label>团队 ID<input class="form-control" name="teamId" maxlength="120" placeholder="team-id" required></label>
+            <label>参与 Agent ID（逗号分隔）<input class="form-control" name="participants" placeholder="agent-a,agent-b" required></label>
+            <label class="checkbox-label"><input type="checkbox" name="startAfterCreate"> 创建后进入审批流程</label>
+        </form>`;
+        this.showModal('新建协同任务', html, async () => {
+            const form = document.getElementById('newCollabForm');
+            const data = new FormData(form);
+            const participants = String(data.get('participants') || '').split(',').map(v => v.trim()).filter(Boolean);
+            const response = await this.authFetch('/api/collaboration', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    title: String(data.get('title') || '').trim(),
+                    goal: String(data.get('goal') || '').trim(),
+                    mode: data.get('mode'),
+                    teamId: String(data.get('teamId') || '').trim(),
+                    participants,
+                    startAfterCreate: data.get('startAfterCreate') === 'on',
+                    idempotencyKey: 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2)
+                })
+            });
+            if (!response.ok) throw new Error(await this.getResponseErrorMessage(response, '创建失败'));
+            this.showToast('协同任务已创建', 'success');
+            await this.loadCollaborations();
+        }, '创建');
 };
 
     /**
@@ -166,13 +214,12 @@ GLaDOSConsole.prototype._startCollabTimer = function () {
         if (this._collabTimer) {
             clearInterval(this._collabTimer);
         }
+        // 协作进度现在渲染在执行段的协作行内（this._collabRoundInfoEl），
+        // 计时器只负责刷新该行内的一行文本，不再操作独立卡片上的进度条。
         this._collabTimer = setInterval(() => {
             if (this._collabStartTime) {
-                const elapsed = Math.floor((Date.now() - this._collabStartTime) / 1000);
-                const timeInfo = document.getElementById('collabTimeInfo');
-                if (timeInfo) {
-                    timeInfo.textContent = `已用时: ${elapsed}s`;
-                }
+                this._collabElapsedSec = Math.floor((Date.now() - this._collabStartTime) / 1000);
+                this._updateCollabProgress();
             }
         }, 1000);
 };
@@ -191,19 +238,17 @@ GLaDOSConsole.prototype._stopCollabTimer = function () {
      * 更新协同进度
      */
 GLaDOSConsole.prototype._updateCollabProgress = function () {
-        const progressBar = document.getElementById('collabProgressBar');
-        const roundInfo = document.getElementById('collabRoundInfo');
-        
-        if (progressBar && this._collabMaxRounds > 0) {
-            const progress = (this._collabCurrentRound / this._collabMaxRounds) * 100;
-            progressBar.style.width = `${Math.min(progress, 100)}%`;
+        const roundInfo = this._collabRoundInfoEl;
+        if (!roundInfo) return;
+
+        const parts = [];
+        if (this._collabMaxRounds > 0) {
+            parts.push(`轮次: ${this._collabCurrentRound}/${this._collabMaxRounds}`);
+        } else if (this._collabCurrentRound > 0) {
+            parts.push(`当前轮次: ${this._collabCurrentRound}`);
         }
-        
-        if (roundInfo) {
-            if (this._collabMaxRounds > 0) {
-                roundInfo.textContent = `轮次: ${this._collabCurrentRound}/${this._collabMaxRounds}`;
-            } else {
-                roundInfo.textContent = `当前轮次: ${this._collabCurrentRound}`;
-            }
+        if (this._collabElapsedSec !== undefined) {
+            parts.push(`已用时: ${this._collabElapsedSec}s`);
         }
+        roundInfo.textContent = parts.length > 0 ? parts.join(' · ') : '准备中…';
 };

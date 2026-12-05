@@ -1,8 +1,13 @@
 package com.zl.ai.gladosclaw.harness;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.HashMap;
 import java.util.Map;
 
+@Getter
+@Setter
 /**
  * Harness 执行结果。
  */
@@ -37,6 +42,23 @@ public class HarnessResult {
         return r;
     }
 
+    /**
+     * 执行被中止的结果。
+     *
+     * <p>区别于 {@link #failed}：中止是调用方主动行为，不应被当作失败告警，
+     * 但同样**绝不能**用 {@link #completed} 上报（ARCH-P2-01 终态一致性）。</p>
+     */
+    public static HarnessResult aborted(String executionId, String output, long partialTokens) {
+        HarnessResult r = new HarnessResult();
+        r.status = HarnessStatus.ABORTED;
+        r.output = output;
+        r.executionId = executionId;
+        r.tokensUsed = partialTokens;
+        r.error = "执行已被中止";
+        r.completedAt = System.currentTimeMillis();
+        return r;
+    }
+
     public static HarnessResult submitted(String executionId, String message) {
         HarnessResult r = new HarnessResult();
         r.status = HarnessStatus.RUNNING;
@@ -48,22 +70,5 @@ public class HarnessResult {
 
     public HarnessResult() {}
 
-    public HarnessStatus getStatus() { return status; }
-    public void setStatus(HarnessStatus status) { this.status = status; }
-    public String getOutput() { return output; }
-    public void setOutput(String output) { this.output = output; }
-    public String getError() { return error; }
-    public void setError(String error) { this.error = error; }
-    public String getExecutionId() { return executionId; }
-    public void setExecutionId(String executionId) { this.executionId = executionId; }
-    public int getSteps() { return steps; }
-    public void setSteps(int steps) { this.steps = steps; }
-    public long getTokensUsed() { return tokensUsed; }
-    public void setTokensUsed(long tokensUsed) { this.tokensUsed = tokensUsed; }
-    public long getStartedAt() { return startedAt; }
-    public void setStartedAt(long startedAt) { this.startedAt = startedAt; }
-    public long getCompletedAt() { return completedAt; }
-    public void setCompletedAt(long completedAt) { this.completedAt = completedAt; }
-    public Map<String, Object> getMetadata() { return metadata; }
     public HarnessResult withMeta(String key, Object value) { metadata.put(key, value); return this; }
 }

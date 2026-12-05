@@ -1,0 +1,32 @@
+{
+  "result": {
+    "points": [
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440001",
+        "score": 1.0,
+        "payload": {
+          "_docId": "doc-a",
+          "_text": "golden sample a"
+        }
+      },
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440002",
+        "score": 0.6,
+        "payload": {
+          "_docId": "doc-b",
+          "_text": "golden sample b"
+        }
+      },
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440003",
+        "score": 0.0,
+        "payload": {
+          "_docId": "doc-c",
+          "_text": "golden sample c"
+        }
+      }
+    ]
+  },
+  "status": "ok",
+  "time": 0.001
+}

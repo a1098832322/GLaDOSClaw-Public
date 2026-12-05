@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "id": "writing",
+  "version": "1.0.0",
+  "name": "写作",
+  "description": "从读者出发的结构化写作：先提纲后成稿，事实必有来源，中文排版规范",
+  "icon": "pen",
+  "domains": [
+    "writing",
+    "content"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "写一篇",
+        "写一份",
+        "写个文案",
+        "帮我写",
+        "起草",
+        "润色",
+        "改写",
+        "扩写",
+        "缩写",
+        "文章结构",
+        "列提纲",
+        "写提纲",
+        "写总结",
+        "工作总结",
+        "写周报",
+        "周报",
+        "写邮件",
+        "通知文案",
+        "宣传文案",
+        "公众号文章",
+        "博客文章",
+        "校对"
+      ],
+      "en": [
+        "write an article",
+        "draft a post",
+        "proofread",
+        "rewrite this paragraph",
+        "outline for"
+      ]
+    },
+    "patterns": [
+      "\\b\\d{3,5}\\s*(?:字|千字|words?)(?![a-z])",
+      "(?:写|起草|润色|改写|扩写|缩写|校对|整理|列|创作).{0,12}(?:文章|文案|邮件|周报|月报|总结|提纲|博客|公众号|演讲稿|讲稿|公告|报告|稿子)",
+      "(?:公告|演讲稿|讲稿|周报|稿子|文案).{0,12}(?:校对|润色|改写|扩写|缩写)"
+    ],
+    "negative": [
+      "写代码",
+      "改代码",
+      "写测试",
+      "测试报告",
+      "修 bug",
+      "写个脚本",
+      "打印",
+      "画图",
+      "画个图",
+      "做视频",
+      "生成视频"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [],
+    "tools": [
+      "read_file",
+      "write_file",
+      "knowledge_base_search",
+      "web_search",
+      "web_fetch"
+    ],
+    "skills": []
+  },
+  "suggests": {
+    "packs": [
+      "image-gen"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "medium"
+    }
+  },
+  "checklist": [
+    "篇幅、读者、语气与用户要求一致",
+    "每个事实性结论都有来源（知识库引用或联网核实）",
+    "已按结构、论证、措辞三层通读修订一遍"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:8817bf25b0d7ee007f07a85ee9af6c29ddd8aa64ed368396db427865e5fba16f",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

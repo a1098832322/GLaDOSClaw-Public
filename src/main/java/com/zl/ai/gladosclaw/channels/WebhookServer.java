@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -17,6 +18,13 @@ import java.util.concurrent.Executors;
  */
 public class WebhookServer {
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("webhook");
+    private static final int WORKER_COUNT = 2;
+    private static final int STOP_DELAY_SECONDS = 2;
+    private final ExecutorService executor = Executors.newFixedThreadPool(WORKER_COUNT, runnable -> {
+        Thread thread = new Thread(runnable, "glados-webhook");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final String host; private final int port;
     private HttpServer httpServer;
 
@@ -26,18 +34,23 @@ public class WebhookServer {
 
     public void start() throws IOException {
         httpServer = HttpServer.create(new InetSocketAddress(host, port), 0);
-        httpServer.setExecutor(Executors.newFixedThreadPool(2));
+        httpServer.setExecutor(executor);
         httpServer.createContext("/health", this::handleHealth);
         httpServer.start();
         logger.info("Webhook health server started", Map.of("host", host, "port", port));
     }
 
-    public void stop() { if (httpServer != null) httpServer.stop(2); }
+    public void stop() {
+        if (httpServer != null) httpServer.stop(STOP_DELAY_SECONDS);
+        executor.shutdownNow();
+    }
 
     private void handleHealth(HttpExchange exchange) throws IOException {
         byte[] body = "{\"status\":\"ok\",\"service\":\"gladosclaw-webhook\"}".getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-        exchange.sendResponseHeaders("GET".equalsIgnoreCase(exchange.getRequestMethod()) ? 200 : 405, body.length);
+        boolean get = "GET".equalsIgnoreCase(exchange.getRequestMethod());
+        if (!get) exchange.getResponseHeaders().set("Allow", "GET");
+        exchange.sendResponseHeaders(get ? 200 : 405, body.length);
         try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
     }
 }

@@ -1,10 +1,13 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
+import lombok.Getter;
+
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Getter
 /**
  * 工具健康度统计快照。
  *
@@ -86,14 +89,4 @@ public final class ToolHealthStat {
 
     // ==================== Getter ====================
 
-    public String getToolName() { return toolName; }
-    public long getTotalCalls() { return totalCalls; }
-    public long getSuccessCalls() { return successCalls; }
-    public double getSuccessRate() { return successRate; }
-    public double getP50Ms() { return p50Ms; }
-    public double getP95Ms() { return p95Ms; }
-    public double getP99Ms() { return p99Ms; }
-    public Map<String, Long> getErrorTypeHistogram() { return errorTypeHistogram; }
-    public Instant getWindowStart() { return windowStart; }
-    public Instant getWindowEnd() { return windowEnd; }
 }

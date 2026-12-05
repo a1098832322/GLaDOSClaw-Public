@@ -2,13 +2,16 @@ package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.agent.ReActExecutor;
 import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
+import com.zl.ai.gladosclaw.agent.ReasoningSelection;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.Message;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
 import com.zl.ai.gladosclaw.providers.LLMResponse;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
 import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,26 +22,34 @@ import java.util.concurrent.Callable;
  * 封装Agent的执行能力，用于多Agent协同场景
  */
 public class RoleAgent {
-    
+
     /** Agent唯一标识（格式：collab-<sessionId>-<sequence>） */
+    @Getter
     private final String agentId;
-    
+
     /** Agent角色 */
+    @Getter
     private final AgentRole role;
-    
+
     /** LLM执行器 */
+    @Getter
     private final ReActExecutor reActExecutor;
-    
+
     /** 会话管理器 */
+    @Getter
     private final SessionManager sessionManager;
-    
+
     /** 会话键 */
+    @Getter
     private final String sessionKey;
-    
+
     /** 基础系统提示词（可选，继承自主 Agent 的核心身份信息） */
     private final String baseSystemPrompt;
     private final CancellationToken cancellationToken;
-    
+
+    /** 安全审批服务（由创建方注入，使子代理的越界工具调用可弹出用户审批窗口） */
+    private volatile SecurityApprovalService securityApprovalService;
+
     /**
      * 构造 RoleAgent，使用外部传入的共享 SessionManager。
      *
@@ -101,13 +112,18 @@ public class RoleAgent {
             reActExecutor.setExecutionContext(agentExecutionContext);
             reActExecutor.setModelContextWindow(agentExecutionContext.modelContextWindow());
             reActExecutor.setThinkingEnabled(agentExecutionContext.thinkingEnabled());
+            reActExecutor.setReasoningProtocol(agentExecutionContext.reasoningProtocol());
+            reActExecutor.setReasoningLevel(agentExecutionContext.reasoningLevel());
+            // 档位能力随上下文继承，角色代理才能按声明集合校验并支持显式关闭。
+            reActExecutor.setReasoningLevels(agentExecutionContext.reasoningLevels());
+            reActExecutor.setReasoningDisableValue(agentExecutionContext.reasoningDisableValue());
             reActExecutor.setTemperature(agentExecutionContext.temperature());
             reActExecutor.setMaxParallelToolCalls(agentExecutionContext.maxParallelToolCalls());
             reActExecutor.setHookDispatcher(agentExecutionContext.hookDispatcher());
             reActExecutor.setTokenUsageStore(agentExecutionContext.tokenUsageStore());
         }
     }
-    
+
     /**
      * Agent发言（基于共享上下文）
      * 
@@ -122,7 +138,7 @@ public class RoleAgent {
             throw new IllegalStateException("Role agent execution failed", e);
         }
     }
-    
+
     /**
      * Agent发言（带自定义提示）
      * 
@@ -191,6 +207,47 @@ public class RoleAgent {
         }
     }
 
+    /** Agent answer with a preference scoped to this one queued message. */
+    public String answer(String userMessage, ReasoningSelection reasoningSelection) {
+        if (reasoningSelection == null) return answer(userMessage);
+        List<Message> messages = new ArrayList<>();
+        messages.add(new Message("system", buildSystemPrompt(null)));
+        messages.add(new Message("user", userMessage));
+        try {
+            return reActExecutor.withReasoningSelection(reasoningSelection,
+                    () -> reActExecutor.execute(messages, sessionKey, cancellationToken));
+        } catch (Exception e) {
+            throw new IllegalStateException("Role agent execution failed", e);
+        }
+    }
+
+    /**
+     * Agent answer with a request-scoped authoritative context (tool invocation
+     * policy + actor + root execution id), scoped to this one queued message.
+     */
+    public String answer(String userMessage, ReasoningSelection reasoningSelection,
+                         AgentExecutionContext turnContext) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(new Message("system", buildSystemPrompt(null)));
+        messages.add(new Message("user", userMessage));
+        java.util.concurrent.Callable<String> action =
+                () -> reActExecutor.execute(messages, sessionKey, cancellationToken);
+        try {
+            if (reasoningSelection != null) {
+                return reActExecutor.withReasoningSelection(reasoningSelection,
+                        () -> reActExecutor.withExecutionContext(turnContext, action));
+            }
+            return reActExecutor.withExecutionContext(turnContext, action);
+        } catch (Exception e) {
+            throw new IllegalStateException("Role agent execution failed", e);
+        }
+    }
+
+    /** Agent answer with a request-scoped authoritative context, no reasoning override. */
+    public String answer(String userMessage, AgentExecutionContext turnContext) {
+        return answer(userMessage, null, turnContext);
+    }
+
     /** Executes a task answer against the shared collaboration budget. */
     public String answer(SharedContext context, String userMessage) {
         List<Message> messages = new ArrayList<>();
@@ -221,7 +278,7 @@ public class RoleAgent {
             throw new IllegalStateException("Role agent execution failed", e);
         }
     }
-    
+
     /**
      * 构建消息列表（包含系统提示和共享上下文历史）
      */
@@ -250,21 +307,21 @@ public class RoleAgent {
      */
     private String buildSystemPrompt(String customPrompt) {
         StringBuilder promptBuilder = new StringBuilder();
-        
+
         // 添加基础系统提示词（如果存在）
         if (baseSystemPrompt != null && !baseSystemPrompt.isEmpty()) {
             promptBuilder.append(baseSystemPrompt);
             promptBuilder.append("\n\n");
         }
-        
+
         // 添加角色系统提示词
         promptBuilder.append(role.getSystemPrompt());
-        
+
         // 追加自定义提示（如果存在）
         if (customPrompt != null && !customPrompt.isEmpty()) {
             promptBuilder.append("\n\n").append(customPrompt);
         }
-        
+
         return promptBuilder.toString();
     }
 
@@ -288,31 +345,22 @@ public class RoleAgent {
         content.append("请基于以上信息，以【").append(role.getRoleName()).append("】的角色给出你的观点或回复。");
         return content.toString();
     }
-    
+
     // Getters
-
-    public String getAgentId() {
-        return agentId;
-    }
-
-    public AgentRole getRole() {
-        return role;
-    }
 
     public String getRoleName() {
         return role.getRoleName();
     }
 
-    public SessionManager getSessionManager() {
-        return sessionManager;
-    }
-
-    public String getSessionKey() {
-        return sessionKey;
-    }
-
-    public ReActExecutor getReActExecutor() {
-        return reActExecutor;
+    /**
+     * 注入安全审批服务，使本 Agent 的工具调用在遇到工作空间外访问等场景时
+     * 能创建待审批请求并弹出用户审批窗口（与主 Agent 行为一致）。
+     */
+    public void setSecurityApprovalService(SecurityApprovalService service) {
+        this.securityApprovalService = service;
+        if (reActExecutor != null) {
+            reActExecutor.setSecurityApprovalService(service);
+        }
     }
 
     /** 中止当前正在执行的 LLM 调用 */
@@ -341,7 +389,7 @@ public class RoleAgent {
             throw e;
         }
     }
-    
+
     @Override
     public String toString() {
         return "RoleAgent{" +

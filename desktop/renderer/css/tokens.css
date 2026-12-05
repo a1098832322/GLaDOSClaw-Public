@@ -1,0 +1,197 @@
+/* GLaDOS Desktop 设计令牌（需求 §6）。仅用于 Desktop 前端，不影响 Gateway Web（D9）。
+   明暗双主题：默认亮色；跟随系统（prefers-color-scheme）；data-theme="light|dark" 手动覆盖。 */
+
+:root {
+    /* 品牌色 */
+    --primary: #202123;
+    --primary-hover: #000000;
+    --primary-soft: rgba(32, 33, 35, .08);
+    --brand-orange: #f97316;
+    --on-accent: #ffffff;
+
+    /* 亮色：金属灰白 */
+    --bg: #f7f7f8;
+    --surface: #ffffff;
+    --surface-subtle: #f1f2f3;
+    --surface-strong: #e7e8ea;
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --text-primary: #202123;
+    --text-secondary: #59616e;
+    --text-muted: #666d78;
+
+    /* 语义色 */
+    --success: #15803d;
+    --warning: #b45309;
+    /* 徽标文字：软色底上仍要满足 4.5:1，直接用 --success/--warning 会差一点 */
+    --success-ink: #0f6b32;
+    --warning-ink: #8a4308;
+    --error: #dc2626;
+    --on-error: #ffffff;
+    --success-soft: rgba(22, 163, 74, .12);
+    --warning-soft: rgba(217, 119, 6, .12);
+    --session-pinned: #a94308;
+    --session-starred: #856000;
+    --session-expert: #7c3aed;
+    --session-channel: #0e7490;
+    --error-soft: rgba(220, 38, 38, .10);
+
+    /* BETA 标记：3.0.2-beta.10 之后新增的菜单与功能位置。
+       文字色单独取值，保证软色底上仍满足 4.5:1（CL-01）。 */
+    --beta-ink: #92400e;
+    --beta-soft: rgba(217, 119, 6, .14);
+
+    /* 上下文构成五段配色：只用于构成条与图例圆点，必须与文字标签同时出现，
+       不允许把颜色当作唯一信息载体。 */
+    --ctx-system: #7c3aed;
+    --ctx-tools: #0e9f6e;
+    --ctx-messages: #d97706;
+    --ctx-mcp: #2563eb;
+    --ctx-skills: #db2777;
+
+    /* 控件与选中状态：独立于页面表面，保证暗色下仍能识别边界。 */
+    --control-bg: #ffffff;
+    --control-hover: #e7e8ea;
+    --control-border: #b8bec7;
+    --selected-bg: #fff3e8;
+    --selected-border: #c55a0b;
+    --switch-on: #c55a0b;
+    --switch-thumb: #ffffff;
+
+    /* 排版 */
+    --font-ui: "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-mono: "SF Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace;
+    --fs-title-lg: 24px;
+    --fs-title: 17px;
+    --fs-body: 14px;
+    --fs-small: 12px;
+    --fs-micro: 11px;
+
+    /* 圆角 */
+    --radius-pill: 999px;
+    --radius-card: 12px;
+    --radius-control: 9px;
+    --radius-modal: 12px;
+
+    /* 间距（4px 基础网格，8px 节律） */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 24px;
+    --sp-6: 32px;
+    --sp-7: 40px;
+
+    /* 阴影：仅弹窗/下拉使用，卡片零阴影 */
+    --shadow-pop: 0 8px 24px rgba(15, 23, 42, .10);
+
+    /* 动效 */
+    --ease: cubic-bezier(.2, .0, .2, 1);
+    --dur-hover: 160ms;
+    --dur-panel: 200ms;
+    --dur-theme: 200ms;
+
+    --titlebar-h: 56px;
+    --nav-w: 68px;
+    color-scheme: light;
+}
+
+/* 暗色：中性近黑 + 冷灰（去掉霓虹紫） */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --primary: #f2f3f5;
+        --primary-hover: #ffffff;
+        --primary-soft: rgba(242, 243, 245, .12);
+        --brand-orange: #fb923c;
+        --on-accent: #0b1220;
+        --bg: #0d0e11;
+        --surface: #16171c;
+        --surface-subtle: #1f2126;
+        --surface-strong: #2a2d34;
+        --border: #2a2d34;
+        --border-strong: #3a3e46;
+        --text-primary: #f2f3f5;
+        --text-secondary: #a1a7b0;
+        --text-muted: #a1a7b0;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --success-ink: #4ade80;
+        --warning-ink: #fbbf24;
+        --error: #f87171;
+        --on-error: #0b1220;
+        --success-soft: rgba(74, 222, 128, .14);
+        --warning-soft: rgba(251, 191, 36, .14);
+        --session-pinned: #fb923c;
+        --session-starred: #facc15;
+        --session-expert: #c4b5fd;
+        --session-channel: #67e8f9;
+        --error-soft: rgba(248, 113, 113, .14);
+        --beta-ink: #fbbf24;
+        --beta-soft: rgba(251, 191, 36, .16);
+        --ctx-system: #c4b5fd;
+        --ctx-tools: #4ade80;
+        --ctx-messages: #fbbf24;
+        --ctx-mcp: #93c5fd;
+        --ctx-skills: #f9a8d4;
+        --shadow-pop: 0 6px 20px rgba(0, 0, 0, .45);
+        --control-bg: #292d35;
+        --control-hover: #363c47;
+        --control-border: #677180;
+        --selected-bg: #252932;
+        --selected-border: #9ca3af;
+        --switch-on: #fb923c;
+        --switch-thumb: #ffffff;
+        color-scheme: dark;
+    }
+}
+
+:root[data-theme="dark"] {
+        --primary: #f2f3f5;
+        --primary-hover: #ffffff;
+        --primary-soft: rgba(242, 243, 245, .12);
+    --brand-orange: #fb923c;
+    --on-accent: #0b1220;
+    --bg: #0d0e11;
+    --surface: #16171c;
+    --surface-subtle: #1f2126;
+    --surface-strong: #2a2d34;
+    --border: #2a2d34;
+    --border-strong: #3a3e46;
+    --text-primary: #f2f3f5;
+    --text-secondary: #a1a7b0;
+    --text-muted: #89919d;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --success-ink: #4ade80;
+    --warning-ink: #fbbf24;
+    --error: #f87171;
+    --on-error: #0b1220;
+    --success-soft: rgba(74, 222, 128, .14);
+    --warning-soft: rgba(251, 191, 36, .14);
+    --session-pinned: #fb923c;
+    --session-starred: #facc15;
+    --session-expert: #c4b5fd;
+    --session-channel: #67e8f9;
+    --error-soft: rgba(248, 113, 113, .14);
+    --beta-ink: #fbbf24;
+    --beta-soft: rgba(251, 191, 36, .16);
+    --ctx-system: #c4b5fd;
+    --ctx-tools: #4ade80;
+    --ctx-messages: #fbbf24;
+    --ctx-mcp: #93c5fd;
+    --ctx-skills: #f9a8d4;
+    --shadow-pop: 0 6px 20px rgba(0, 0, 0, .45);
+    --control-bg: #292d35;
+    --control-hover: #363c47;
+    --control-border: #677180;
+    --selected-bg: #252932;
+    --selected-border: #9ca3af;
+    --switch-on: #fb923c;
+    --switch-thumb: #ffffff;
+    color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --dur-hover: 0ms; --dur-panel: 0ms; --dur-theme: 0ms; }
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}

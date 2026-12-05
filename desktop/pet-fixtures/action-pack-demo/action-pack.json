@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "action-pack",
+  "id": "glados-demo-actions",
+  "version": "1.0.0",
+  "displayName": "Orbit Demo Extra Actions",
+  "author": "GLaDOSClaw",
+  "license": "CC0-1.0",
+  "licenseFile": "LICENSE.txt",
+  "description": "Extra actions for testing action pack installation and records.",
+  "targetSkinId": "glados-demo-pet",
+  "targetSkinRange": ">=1.0.0 <2.0.0",
+  "engineRange": ">=1.0.0 <2.0.0",
+  "atlases": {
+    "extra": {
+      "file": "atlases/extra.png",
+      "frameWidth": 96,
+      "frameHeight": 112,
+      "columns": 4,
+      "rows": 1
+    }
+  },
+  "actions": {
+    "cheer": { "atlas": "extra", "frames": [0, 1, 2, 3], "durationsMs": [150, 150, 150, 450], "loop": false, "anchor": [0.5, 1], "mirror": false },
+    "think": { "atlas": "extra", "frames": [3, 2, 1, 0], "durationsMs": [220, 220, 220, 220], "loop": true, "anchor": [0.5, 1], "mirror": false }
+  }
+}

@@ -7,6 +7,8 @@ import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.Message;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -35,46 +37,58 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 5. 记录更新日志
  */
 public class UserProfileManager {
-    
+
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("evolution.profile");
-    
+
     private static final String USER_FILE = "USER.md";
     private static final String PROFILE_FILE = "PROFILE.md";
-    
+
     /** 触发用户画像更新的最低消息数阈值 */
     private static final int MIN_MESSAGES_FOR_UPDATE = 5;
-    
+
     /** LLM 分析的最大 token 数 */
     private static final int ANALYSIS_MAX_TOKENS = 1024;
-    
+
     /** LLM 分析的温度参数（较低以保证稳定性） */
     private static final double ANALYSIS_TEMPERATURE = 0.2;
-    
+
     private final String workspace;
     private final LLMProvider provider;
     private final String model;
     private final ObjectMapper objectMapper;
-    
+
     /** 防止并发更新 */
     private final AtomicBoolean updating = new AtomicBoolean(false);
-    
+
     /** 上次更新时间戳 */
     private volatile Instant lastUpdateTime = null;
-    
+
     /** 最小更新间隔（毫秒），默认 1 小时 */
     private static final long MIN_UPDATE_INTERVAL_MS = 60 * 60 * 1000L;
-    
+
     public UserProfileManager(String workspace, LLMProvider provider, String model) {
+        this(workspace, provider, model, 0L);
+    }
+
+    /**
+     * 构造并恢复持久化的上次更新时间（DR-01：模型热重载重建实例后冷却不重置）。
+     *
+     * @param persistedLastRunAtMs 上次成功更新时刻（毫秒），0 表示从未更新
+     */
+    public UserProfileManager(String workspace, LLMProvider provider, String model, long persistedLastRunAtMs) {
         this.workspace = workspace;
         this.provider = provider;
         this.model = model;
-        
+        if (persistedLastRunAtMs > 0) {
+            this.lastUpdateTime = Instant.ofEpochMilli(persistedLastRunAtMs);
+        }
+
         this.objectMapper = new ObjectMapper();
         this.objectMapper.registerModule(new JavaTimeModule());
         this.objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
         this.objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
-    
+
     /**
      * 分析会话并更新用户画像。
      * 
@@ -145,13 +159,14 @@ public class UserProfileManager {
 
             // 记录更新时间
             lastUpdateTime = Instant.now();
-            
+            EvolutionRunState.updateProfileRun(workspace);
+
             logger.info("User profile update completed successfully", Map.of(
                     "session_key", sessionKey,
                     "updated_user", extracted.hasUserInfo(),
                     "updated_profile", extracted.hasPreferences()
             ));
-            
+
         } catch (Exception e) {
             logger.error("Failed to update user profile", Map.of(
                     "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(),
@@ -161,7 +176,7 @@ public class UserProfileManager {
             updating.set(false);
         }
     }
-    
+
     /**
      * 判断是否应该执行更新。
      */
@@ -173,7 +188,7 @@ public class UserProfileManager {
         long timeSinceLastUpdate = Instant.now().toEpochMilli() - lastUpdateTime.toEpochMilli();
         return timeSinceLastUpdate >= MIN_UPDATE_INTERVAL_MS;
     }
-    
+
     /**
      * 从消息列表提取对话文本。
      */
@@ -188,7 +203,7 @@ public class UserProfileManager {
         }
         return sb.toString();
     }
-    
+
     /**
      * 加载文件内容。
      */
@@ -206,7 +221,7 @@ public class UserProfileManager {
         }
         return "";
     }
-    
+
     /**
      * 保存文件内容。
      */
@@ -222,34 +237,36 @@ public class UserProfileManager {
             ));
         }
     }
-    
+
     /**
      * 使用 LLM 提取用户画像信息。
      */
     private UserProfileExtract extractUserProfile(String conversationText, String existingUserContent) {
         try {
             String prompt = buildExtractionPrompt(conversationText, existingUserContent);
-            
+
             List<Message> messages = new ArrayList<>();
             messages.add(Message.system(prompt));
             messages.add(Message.user("请分析以上对话并提取用户信息"));
-            
+
             Map<String, Object> options = new HashMap<>();
             options.put("max_tokens", ANALYSIS_MAX_TOKENS);
             options.put("temperature", ANALYSIS_TEMPERATURE);
-            
+            options.put("_usage_source", "memory");
+            options.put("_usage_origin", "UserProfileManager.extractUserProfile");
+
             LLMResponse response = provider.chat(
                     messages, Collections.emptyList(), model, options
             );
-            
+
             String result = response.getContent();
             if (result == null || result.trim().isEmpty()) {
                 logger.warn("LLM returned empty extraction result");
                 return null;
             }
-            
+
             return parseExtractionResult(result);
-            
+
         } catch (Exception e) {
             logger.error("Failed to extract user profile via LLM", Map.of(
                     "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
@@ -257,27 +274,27 @@ public class UserProfileManager {
             return null;
         }
     }
-    
+
     /**
      * 构建提取提示词。
      */
     private String buildExtractionPrompt(String conversationText, String existingUserContent) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("你是一个专业的用户画像分析助手。请分析以下对话内容，提取用户的身份信息、偏好设置等关键信息。\n\n");
-        
+
         if (existingUserContent != null && !existingUserContent.trim().isEmpty()) {
             prompt.append("## 现有的用户信息\n\n");
             prompt.append(existingUserContent).append("\n\n");
             prompt.append("请基于现有信息，补充或更新以下内容。\n\n");
         }
-        
+
         prompt.append("## 对话内容\n\n");
         // 限制对话长度以避免超出 token 限制
         String truncatedConversation = conversationText.length() > 8000 
                 ? conversationText.substring(0, 8000) + "\n\n...（对话过长，已截断）" 
                 : conversationText;
         prompt.append(truncatedConversation).append("\n\n");
-        
+
         prompt.append("## 提取要求\n\n");
         prompt.append("请以 JSON 格式返回提取的信息，包含以下字段（可选）：\n\n");
         prompt.append("```json\n");
@@ -297,17 +314,17 @@ public class UserProfileManager {
         prompt.append("  \"learning_goals\": [\"学习目标1\", \"学习目标2\"]\n");
         prompt.append("}\n");
         prompt.append("```\n\n");
-        
+
         prompt.append("注意：\n");
         prompt.append("1. 只提取对话中明确提到或强烈暗示的信息\n");
         prompt.append("2. 不要编造或推测不确定的信息\n");
         prompt.append("3. 如果某个字段无法确定，可以省略该字段\n");
         prompt.append("4. 保持信息的准确性和客观性\n");
         prompt.append("5. 仅输出 JSON，不要添加其他解释文字\n");
-        
+
         return prompt.toString();
     }
-    
+
     /**
      * 解析 LLM 返回的提取结果。
      */
@@ -320,26 +337,26 @@ public class UserProfileManager {
             if (startIdx >= 0 && endIdx > startIdx) {
                 jsonContent = jsonText.substring(startIdx, endIdx + 1);
             }
-            
+
             @SuppressWarnings("unchecked")
             Map<String, Object> data = objectMapper.readValue(jsonContent, Map.class);
-            
+
             UserProfileExtract extracted = new UserProfileExtract();
-            
+
             // 解析用户信息
             if (data.containsKey("user_info")) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> userInfo = (Map<String, Object>) data.get("user_info");
                 extracted.setUserInfo(userInfo);
             }
-            
+
             // 解析偏好设置
             if (data.containsKey("preferences")) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> preferences = (Map<String, Object>) data.get("preferences");
                 extracted.setPreferences(preferences);
             }
-            
+
             // 解析学习目标
             if (data.containsKey("learning_goals")) {
                 @SuppressWarnings("unchecked")
@@ -348,9 +365,9 @@ public class UserProfileManager {
                         .map(Object::toString)
                         .toList());
             }
-            
+
             return extracted;
-            
+
         } catch (Exception e) {
             logger.error("Failed to parse extraction result", Map.of(
                     "error", e.getMessage(),
@@ -359,7 +376,7 @@ public class UserProfileManager {
             return null;
         }
     }
-    
+
     /**
      * 去除文件中旧的自动更新内容（## 自动更新 之后的部分），保留用户手动编写的头部。
      */
@@ -463,7 +480,7 @@ public class UserProfileManager {
      * 会话统计数据。
      */
     public record SessionStats(int totalSessions, int totalMessages, long lastActiveTime) {}
-    
+
     /**
      * 格式化键名（将下划线转换为中文描述）。
      */
@@ -480,52 +497,42 @@ public class UserProfileManager {
             default -> key;
         };
     }
-    
+
     /**
      * 用户画像提取结果。
      */
     private static class UserProfileExtract {
+        @Getter
         private Map<String, Object> userInfo;
+        @Getter
         private Map<String, Object> preferences;
+        @Getter
+        @Setter
         private List<String> learningGoals;
-        
+
         public boolean isEmpty() {
             return (userInfo == null || userInfo.isEmpty()) &&
                    (preferences == null || preferences.isEmpty()) &&
                    (learningGoals == null || learningGoals.isEmpty());
         }
-        
+
         public boolean hasUserInfo() {
             return userInfo != null && !userInfo.isEmpty();
         }
-        
+
         public boolean hasPreferences() {
             return preferences != null && !preferences.isEmpty();
         }
-        
+
         // Getters and Setters
-        public Map<String, Object> getUserInfo() {
-            return userInfo;
-        }
-        
+
         public void setUserInfo(Map<String, Object> userInfo) {
             this.userInfo = userInfo;
         }
-        
-        public Map<String, Object> getPreferences() {
-            return preferences;
-        }
-        
+
         public void setPreferences(Map<String, Object> preferences) {
             this.preferences = preferences;
         }
-        
-        public List<String> getLearningGoals() {
-            return learningGoals;
-        }
-        
-        public void setLearningGoals(List<String> learningGoals) {
-            this.learningGoals = learningGoals;
-        }
+
     }
 }

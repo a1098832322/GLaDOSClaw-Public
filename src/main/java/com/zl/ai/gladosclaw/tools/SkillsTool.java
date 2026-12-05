@@ -8,6 +8,7 @@ import com.zl.ai.gladosclaw.skills.SkillRegistry;
 import com.zl.ai.gladosclaw.skills.SkillsInstaller;
 import com.zl.ai.gladosclaw.skills.SkillsLoader;
 import com.zl.ai.gladosclaw.skills.SkillsSearcher;
+import lombok.Getter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -45,6 +46,7 @@ public class SkillsTool implements Tool {
     private final SkillsInstaller skillsInstaller;
     private final SkillsSearcher skillsSearcher;
     private final String workspace;                // 工作空间路径
+    @Getter
     private volatile String pythonExecutablePath = "";
 
     /**
@@ -53,7 +55,7 @@ public class SkillsTool implements Tool {
      * @param workspace 工作空间路径
      */
     public SkillsTool(String workspace) {
-        this(workspace, new SkillsLoader(workspace, null, null), null);
+        this(workspace, new SkillsLoader(workspace, SkillsLoader.defaultOpenClawGlobalSkillsDir(), null), null);
     }
 
     /**
@@ -98,10 +100,6 @@ public class SkillsTool implements Tool {
 
     public void setPythonExecutablePath(String path) {
         this.pythonExecutablePath = path == null ? "" : path.trim();
-    }
-
-    public String getPythonExecutablePath() {
-        return pythonExecutablePath;
     }
 
     @Override
@@ -341,8 +339,11 @@ public class SkillsTool implements Tool {
             if (skill.getName().equals(skillName)) {
                 // builtin 技能的路径是 classpath: 前缀，JAR 环境下不是有效的文件系统路径
                 // 需要解压到文件系统缓存目录
-                if ("builtin".equals(skill.getSource())) {
-                    String extractedPath = skillsLoader.extractBuiltinSkillToFileSystem(skillName);
+                if ("builtin".equals(skill.getSource()) || skill.getSource().startsWith("pack:")) {
+                    String extractedPath = skill.getSource().startsWith("pack:")
+                            ? skill.getPath().startsWith("pack:") ? null
+                                : Paths.get(skill.getPath()).getParent().toAbsolutePath().toString()
+                            : skillsLoader.extractBuiltinSkillToFileSystem(skillName);
                     if (extractedPath != null) {
                         return new SkillLocation(extractedPath, "builtin");
                     }
@@ -350,7 +351,7 @@ public class SkillsTool implements Tool {
                     logger.warn("无法解压 builtin 技能到文件系统", Map.of("skill", skillName));
                     return new SkillLocation(skill.getPath(), skill.getSource());
                 }
-                
+
                 Path skillPath = Paths.get(skill.getPath()).getParent();
                 return new SkillLocation(
                         skillPath.toAbsolutePath().toString(),
@@ -534,7 +535,7 @@ public class SkillsTool implements Tool {
         if (content.trim().startsWith("---")) {
             return content;
         }
-        
+
         String description = skillDescription != null ? skillDescription : "A skill for " + skillName;
         return "---\nname: \"" + skillName + "\"\ndescription: \"" + description + "\"\n---\n\n" + content;
     }

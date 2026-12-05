@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.tools;
 import com.zl.ai.gladosclaw.evolution.reflection.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.ToolDefinition;
+import lombok.Setter;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  */
 public class ToolRegistry {
-    
+
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
 
     /** 核心工具默认 owner 标识 */
@@ -42,36 +43,27 @@ public class ToolRegistry {
 
     /** 工具名称 -> 注册者（owner），用于按插件/模块批量反注册（P1-PLUGIN-01） */
     private final Map<String, String> owners = new ConcurrentHashMap<>();
+    private final Map<String, ToolCapability> capabilities = new ConcurrentHashMap<>();
 
     /** Reflection 2.0 事件记录器（可选，注入后每次 execute 自动记录事件）。 */
+    @Setter
     private volatile ToolCallRecorder recorder;
 
     /** Reflection 2.0 修复应用器（可选，注入后 execute 前自动校验参数）。 */
+    @Setter
     private volatile RepairApplier repairApplier;
     private volatile ToolSecurityPolicy securityPolicy = ToolSecurityPolicy.permissive();
-    
+    @Setter
+    private volatile boolean enforceDeclaredCapabilities;
+
     public ToolRegistry() {
         this.tools = new ConcurrentHashMap<>();
-    }
-
-    /**
-     * 注入 Reflection 2.0 事件记录器。
-     */
-    public void setRecorder(ToolCallRecorder recorder) {
-        this.recorder = recorder;
-    }
-
-    /**
-     * 注入 Reflection 2.0 修复应用器（用于参数预校验和描述覆写）。
-     */
-    public void setRepairApplier(RepairApplier repairApplier) {
-        this.repairApplier = repairApplier;
     }
 
     public void setSecurityPolicy(ToolSecurityPolicy securityPolicy) {
         this.securityPolicy = securityPolicy == null ? ToolSecurityPolicy.permissive() : securityPolicy;
     }
-    
+
     /**
      * 注册一个工具（owner 为 core）。
      *
@@ -95,6 +87,10 @@ public class ToolRegistry {
      * @return 注册是否成功（false 表示名称冲突被拒绝）
      */
     public boolean register(Tool tool, String owner) {
+        return register(tool, owner, ToolCapability.forBuiltIn(tool.name()));
+    }
+
+    public boolean register(Tool tool, String owner, ToolCapability capability) {
         String name = tool.name();
         String existingOwner = owners.get(name);
         if (existingOwner != null && !existingOwner.equals(owner)) {
@@ -104,6 +100,7 @@ public class ToolRegistry {
         }
         tools.put(name, tool);
         owners.put(name, owner != null ? owner : CORE_OWNER);
+        capabilities.put(name, capability == null ? ToolCapability.unknown() : capability);
         logger.debug("Registered tool: " + name + " (owner=" + owner + ")");
         return true;
     }
@@ -118,6 +115,7 @@ public class ToolRegistry {
     public void unregister(String name) {
         tools.remove(name);
         owners.remove(name);
+        capabilities.remove(name);
         logger.debug("Unregistered tool: " + name);
     }
 
@@ -139,6 +137,7 @@ public class ToolRegistry {
             if (owner.equals(owners.get(name))) {
                 tools.remove(name);
                 it.remove();
+                capabilities.remove(name);
                 logger.debug("Unregistered tool by owner: " + name + " (owner=" + owner + ")");
             }
         }
@@ -148,7 +147,16 @@ public class ToolRegistry {
     public String ownerOf(String name) {
         return owners.get(name);
     }
-    
+
+    /** Unknown declarations are intentionally surfaced to the policy layer as ASK/DENY candidates. */
+    public ToolCapability capabilityOf(String name) {
+        return capabilities.getOrDefault(name, ToolCapability.unknown());
+    }
+
+    public List<String> undeclaredCapabilities() {
+        return tools.keySet().stream().filter(name -> !capabilityOf(name).declared()).sorted().toList();
+    }
+
     /**
      * 根据名称获取工具
      * 
@@ -160,7 +168,7 @@ public class ToolRegistry {
     public Optional<Tool> get(String name) {
         return Optional.ofNullable(tools.get(name));
     }
-    
+
     /**
      * 检查工具是否存在
      * 
@@ -172,7 +180,7 @@ public class ToolRegistry {
     public boolean hasTool(String name) {
         return tools.containsKey(name);
     }
-    
+
     /**
      * 执行工具使用给定的参数
      * 
@@ -189,6 +197,9 @@ public class ToolRegistry {
         if (tool == null) {
             throw new IllegalArgumentException("Tool not found: " + name);
         }
+        if (enforceDeclaredCapabilities && !capabilityOf(name).declared()) {
+            throw new ToolException("工具未声明能力，默认拒绝执行: " + name);
+        }
         securityPolicy.check(name, args);
 
         // Reflection 2.0：构建事件（如果 recorder 已注入）
@@ -198,7 +209,7 @@ public class ToolRegistry {
             event = ToolCallEvent.begin(name, args, null);
             event.setArgsFingerprint(ArgsFingerprinter.fingerprint(args));
         }
-        
+
         // Reflection 2.0：参数预校验（如果有校验规则）
         RepairApplier currentApplier = this.repairApplier;
         if (currentApplier != null) {
@@ -255,7 +266,7 @@ public class ToolRegistry {
             throw e;
         }
     }
-    
+
     /**
      * 获取所有已注册工具的名称
      * 
@@ -279,7 +290,7 @@ public class ToolRegistry {
     public List<String> list() {
         return new ArrayList<>(tools.keySet());
     }
-    
+
     /**
      * 获取已注册工具的数量
      * 
@@ -290,7 +301,7 @@ public class ToolRegistry {
     public int count() {
         return tools.size();
     }
-    
+
     /**
      * 获取OpenAI格式的工具定义
      * 
@@ -315,7 +326,7 @@ public class ToolRegistry {
         }
         return definitions;
     }
-    
+
     /**
      * 获取人类可读的工具摘要
      * 
@@ -340,7 +351,7 @@ public class ToolRegistry {
         }
         return summaries;
     }
-    
+
     /**
      * 清除所有已注册工具
      * 
@@ -350,6 +361,7 @@ public class ToolRegistry {
     public void clear() {
         tools.clear();
         owners.clear();
+        capabilities.clear();
         logger.debug("All tools cleared");
     }
 

@@ -40,6 +40,17 @@ public class UpdateInfo {
     @JsonProperty("fileSize")
     private long fileSize;
 
+    /**
+     * 更新包类型：full（完整包：jar + lib 依赖 + 启动脚本）/ incr（增量包：仅 jar）。
+     * 默认 full，兼容未携带该字段的旧 update.json。
+     *
+     * <p>说明：该字段仅用于展示与信息提示，不参与应用逻辑 —— 应用脚本统一按
+     * “把更新包内容覆盖到安装目录”处理，完整包与增量包均能正确应用，因此
+     * 它不纳入 {@code canonicalMetadata} 的签名范围（避免破坏既有外部签名工具）。</p>
+     */
+    @JsonProperty("packageType")
+    private String packageType = "full";
+
     /** Base64URL/base64 Ed25519 signature over the downloaded zip bytes. */
     @JsonProperty("signature")
     private String signature;

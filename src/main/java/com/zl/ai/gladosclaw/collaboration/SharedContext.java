@@ -2,6 +2,8 @@ package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.ArrayList;
 
@@ -17,37 +19,53 @@ import java.util.stream.Collectors;
  * 策略特定的状态（投票、共识等）由各策略自行管理。
  */
 public class SharedContext {
-    
+
     /** 协同主题/目标 */
+    @Getter
+    @Setter
     private String topic;
-    
+
     /** 用户原始输入 */
+    @Getter
+    @Setter
     private String userInput;
-    
+
     /** 共享对话历史 */
+    @Getter
+    @Setter
     private List<AgentMessage> history;
-    
+
     /** 扩展元数据（供策略存放自定义数据，不建议存放高频状态） */
+    @Getter
     private Map<String, Object> metadata;
-    
+
     /** 最终结论 */
+    @Getter
+    @Setter
     private String finalConclusion;
-    
+
     /** 当前轮次 */
+    @Getter
+    @Setter
     private int currentRound;
-    
+
     /** 协同开始时间 */
+    @Getter
+    @Setter
     private long startTime;
-    
+
     /** 流式回调（用于输出 Agent 发言） */
+    @Getter
+    @Setter
     private volatile LLMProvider.EnhancedStreamCallback streamCallback;
 
     /** Token 预算上限（0 表示不限制） */
+    @Setter
     private long tokenBudget;
 
     /** 累计消耗的 token 数量（输入 + 输出） */
     private final java.util.concurrent.atomic.AtomicLong totalTokensUsed = new java.util.concurrent.atomic.AtomicLong();
-    
+
     public SharedContext() {
         this.history = new CopyOnWriteArrayList<>();
         this.metadata = new ConcurrentHashMap<>();
@@ -56,8 +74,9 @@ public class SharedContext {
         this.currentRound = 0;
         this.startTime = System.currentTimeMillis();
     }
-    
+
     /** 主 Agent 传入的对话上下文摘要（帮助协同 Agent 理解完整背景） */
+    @Setter
     private String contextSummary;
 
     public SharedContext(String topic, String userInput) {
@@ -66,17 +85,6 @@ public class SharedContext {
         this.userInput = userInput;
     }
 
-    /**
-     * 设置主 Agent 的对话上下文摘要
-     * <p>协同 Agent 可通过此摘要了解用户与主 Agent 之前的对话背景，
-     * 避免因上下文缺失而产生偏离用户意图的回答。
-     *
-     * @param summary 主 Agent 对话摘要
-     */
-    public void setContextSummary(String summary) {
-        this.contextSummary = summary;
-    }
-    
     /**
      * 添加一条 Agent 发言到历史，并触发流式回调。
      *
@@ -120,7 +128,7 @@ public class SharedContext {
     public void addMessage(String agentId, String agentRole, String content) {
         addMessage(new AgentMessage(agentId, agentRole, content));
     }
-    
+
     /**
      * 获取指定 Agent 的所有发言
      */
@@ -129,7 +137,7 @@ public class SharedContext {
                 .filter(m -> agentId.equals(m.getAgentId()))
                 .collect(Collectors.toList());
     }
-    
+
     /**
      * 获取指定角色的所有发言
      */
@@ -160,7 +168,7 @@ public class SharedContext {
                 .filter(m -> messageType == m.getMessageType())
                 .collect(Collectors.toList());
     }
-    
+
     /**
      * 获取最近 N 条发言
      */
@@ -171,7 +179,7 @@ public class SharedContext {
         }
         return new ArrayList<>(history.subList(size - n, size));
     }
-    
+
     /**
      * 构建对话历史的文本表示（供 Agent 参考）
      */
@@ -231,15 +239,6 @@ public class SharedContext {
     }
 
     /**
-     * 设置 token 预算上限
-     *
-     * @param budget token 预算，0 表示不限制
-     */
-    public void setTokenBudget(long budget) {
-        this.tokenBudget = budget;
-    }
-
-    /**
      * 检查是否已超出 token 预算
      *
      * @return 如果设置了预算且已超出则返回 true
@@ -292,7 +291,7 @@ public class SharedContext {
     public void setMeta(String key, Object value) {
         metadata.put(key, value);
     }
-    
+
     /**
      * 获取扩展元数据
      */
@@ -300,94 +299,26 @@ public class SharedContext {
     public <T> T getMeta(String key) {
         return (T) metadata.get(key);
     }
-    
+
     /**
      * 进入下一轮
      */
     public void nextRound() {
         currentRound++;
     }
-    
+
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
-    
-    public String getTopic() {
-        return topic;
-    }
-    
-    public void setTopic(String topic) {
-        this.topic = topic;
-    }
-    
-    public String getUserInput() {
-        return userInput;
-    }
-    
-    public void setUserInput(String userInput) {
-        this.userInput = userInput;
-    }
-    
-    public List<AgentMessage> getHistory() {
-        return history;
-    }
-    
-    public void setHistory(List<AgentMessage> history) {
-        this.history = history;
-    }
-    
-    public Map<String, Object> getMetadata() {
-        return metadata;
-    }
-    
+
     public void setMetadata(Map<String, Object> metadata) {
         this.metadata = metadata;
     }
-    
-    public String getFinalConclusion() {
-        return finalConclusion;
-    }
-    
-    public void setFinalConclusion(String finalConclusion) {
-        this.finalConclusion = finalConclusion;
-    }
-    
-    public int getCurrentRound() {
-        return currentRound;
-    }
-    
-    public void setCurrentRound(int currentRound) {
-        this.currentRound = currentRound;
-    }
-    
-    public long getStartTime() {
-        return startTime;
-    }
-    
-    public void setStartTime(long startTime) {
-        this.startTime = startTime;
-    }
-    
+
     /**
      * 获取协同已进行的时间（毫秒）
      */
     public long getElapsedTime() {
         return System.currentTimeMillis() - startTime;
     }
-    
-    /**
-     * 设置流式回调，用于输出 Agent 发言等协同过程信息。
-     * 
-     * @param callback 流式回调，可为 null
-     */
-    public void setStreamCallback(LLMProvider.EnhancedStreamCallback callback) {
-        this.streamCallback = callback;
-    }
-    
-    /**
-     * 获取流式回调
-     */
-    public LLMProvider.EnhancedStreamCallback getStreamCallback() {
-        return streamCallback;
-    }
+
 }

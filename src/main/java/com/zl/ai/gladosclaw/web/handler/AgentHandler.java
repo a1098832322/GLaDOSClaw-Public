@@ -12,6 +12,7 @@ import com.zl.ai.gladosclaw.multiagent.AgentRegistry;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -26,6 +27,7 @@ import java.util.Map;
  * 提供 CRUD 操作的 REST API，遵循现有 {@link CollaborationHandler} 模式。
  * </p>
  */
+@RequiredArgsConstructor
 public class AgentHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
@@ -35,28 +37,26 @@ public class AgentHandler {
     private final AgentRegistry agentRegistry;
     private final MultiAgentService multiAgentService;
 
-    public AgentHandler(Config config, SecurityMiddleware security,
-                       AgentRegistry agentRegistry, MultiAgentService multiAgentService) {
-        this.config = config;
-        this.security = security;
-        this.agentRegistry = agentRegistry;
-        this.multiAgentService = multiAgentService;
-    }
-
     public void handle(HttpExchange exchange) throws IOException {
         if (!security.preCheck(exchange)) return;
 
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
         String corsOrigin = config.getGateway().getCorsOrigin();
+        // FR-TM-R02：角色 agents 范围运行时强制（空 = 不受限；非空 = 只允许列表内 Agent）
+        String username = security.currentUsername(exchange);
+        java.util.List<String> agentScope =
+                com.zl.ai.gladosclaw.security.OperatorAuthorization.allowedAgents(config, username);
+        boolean agentScoped = !agentScope.isEmpty();
 
         try {
             // GET /api/agents
             if (WebUtils.API_AGENTS.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
-                handleList(exchange, corsOrigin);
+                handleList(exchange, corsOrigin, agentScope);
 
             // POST /api/agents
             } else if (WebUtils.API_AGENTS.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                if (denyAgentManagement(exchange, corsOrigin, username, agentScoped)) return;
                 handleCreate(exchange, corsOrigin);
 
             // GET /api/agents/{id}
@@ -66,6 +66,7 @@ public class AgentHandler {
                     && !path.contains("/online") && !path.contains("/offline")
                     && !path.contains("/abort")) {
                 String agentId = extractId(path, WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleGet(exchange, agentId, corsOrigin);
 
             // PUT /api/agents/{id}
@@ -74,6 +75,7 @@ public class AgentHandler {
                     && !path.contains("/scores") && !path.contains("/conversation")
                     && !path.contains("/online") && !path.contains("/offline")
                     && !path.contains("/abort")) {
+                if (denyAgentManagement(exchange, corsOrigin, username, agentScoped)) return;
                 String agentId = extractId(path, WebUtils.API_AGENTS);
                 handleUpdate(exchange, agentId, corsOrigin);
 
@@ -83,42 +85,50 @@ public class AgentHandler {
                     && !path.contains("/scores") && !path.contains("/conversation")
                     && !path.contains("/online") && !path.contains("/offline")
                     && !path.contains("/abort")) {
+                if (denyAgentManagement(exchange, corsOrigin, username, agentScoped)) return;
                 String agentId = extractId(path, WebUtils.API_AGENTS);
                 handleDelete(exchange, agentId, corsOrigin);
 
             // POST /api/agents/{id}/message
             } else if (path.endsWith("/message") && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 String agentId = extractId(path.replace("/message", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleMessage(exchange, agentId, corsOrigin);
 
             // PUT /api/agents/{id}/online
             } else if (path.endsWith("/online") && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 String agentId = extractId(path.replace("/online", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleSetOnline(exchange, agentId, corsOrigin);
 
             // PUT /api/agents/{id}/offline
             } else if (path.endsWith("/offline") && WebUtils.HTTP_METHOD_PUT.equals(method)) {
                 String agentId = extractId(path.replace("/offline", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleSetOffline(exchange, agentId, corsOrigin);
 
             // POST /api/agents/{id}/abort
             } else if (path.endsWith("/abort") && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 String agentId = extractId(path.replace("/abort", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleAbort(exchange, agentId, corsOrigin);
 
             // GET /api/agents/{id}/scores (must be before /conversation)
             } else if (path.endsWith("/scores") && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String agentId = extractId(path.replace("/scores", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleGetScores(exchange, agentId, corsOrigin);
 
             // GET /api/agents/{id}/conversation
             } else if (path.endsWith("/conversation") && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String agentId = extractId(path.replace("/conversation", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleGetConversation(exchange, agentId, corsOrigin);
 
             // GET /api/agents/{id}/queue
             } else if (path.endsWith("/queue") && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String agentId = extractId(path.replace("/queue", ""), WebUtils.API_AGENTS);
+                if (denyAgentAccess(exchange, corsOrigin, username, agentId, agentScope)) return;
                 handleGetQueue(exchange, agentId, corsOrigin);
 
             } else {
@@ -135,10 +145,13 @@ public class AgentHandler {
         }
     }
 
-    private void handleList(HttpExchange exchange, String corsOrigin) throws IOException {
+    private void handleList(HttpExchange exchange, String corsOrigin, java.util.List<String> agentScope)
+            throws IOException {
         List<AgentDefinition> agents = agentRegistry.listAll();
         ArrayNode arr = WebUtils.MAPPER.createArrayNode();
         for (AgentDefinition agent : agents) {
+            // FR-TM-R02：范围外的 Agent 不出现在列表中（服务端过滤，不依赖 UI 隐藏）
+            if (agentScoped(agentScope, agent.getId())) continue;
             ObjectNode node = agentToJson(agent);
             node.put("queueSize", multiAgentService.getPendingMessageCount(agent.getId()));
             arr.add(node);
@@ -146,6 +159,31 @@ public class AgentHandler {
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.set("agents", arr);
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
+    }
+
+    /** 空范围 = 不受限；否则仅允许列表内 Agent。 */
+    private static boolean agentScoped(java.util.List<String> agentScope, String agentId) {
+        return !agentScope.isEmpty() && (agentId == null || !agentScope.contains(agentId));
+    }
+
+    /** FR-TM-R02：范围外 Agent 的查看/调用一律 403，并写审计事件。 */
+    private boolean denyAgentAccess(HttpExchange exchange, String corsOrigin, String username,
+                                    String agentId, java.util.List<String> agentScope) throws IOException {
+        if (!agentScoped(agentScope, agentId)) return false;
+        com.zl.ai.gladosclaw.security.AuditLog.denied("agent.access", username,
+                String.valueOf(agentId), "outside role agents scope");
+        WebUtils.sendJson(exchange, 403, WebUtils.errorJson("无权访问该智能体（角色 agents 范围限制）"), corsOrigin);
+        return true;
+    }
+
+    /** FR-TM-R02：Agent 管理操作（创建/更新/删除）仅对未限定范围的用户开放。 */
+    private boolean denyAgentManagement(HttpExchange exchange, String corsOrigin, String username,
+                                        boolean agentScoped) throws IOException {
+        if (!agentScoped) return false;
+        com.zl.ai.gladosclaw.security.AuditLog.denied("agent.manage", username,
+                exchange.getRequestURI().getPath(), "role agents scope is restricted");
+        WebUtils.sendJson(exchange, 403, WebUtils.errorJson("受限 Agent 范围的用户不能管理智能体定义"), corsOrigin);
+        return true;
     }
 
     private void handleGet(HttpExchange exchange, String agentId, String corsOrigin) throws IOException {
@@ -200,6 +238,8 @@ public class AgentHandler {
             body.get("allowedTools").forEach(t -> tools.add(t.asText()));
             agent.setAllowedTools(tools);
         }
+        applyDefaultCapabilityPacks(agent, body);
+        applyTags(agent, body);
 
         agentRegistry.create(agent);
         ObjectNode response = agentToJson(agent);
@@ -237,6 +277,8 @@ public class AgentHandler {
             body.get("allowedTools").forEach(t -> tools.add(t.asText()));
             existing.setAllowedTools(tools);
         }
+        applyDefaultCapabilityPacks(existing, body);
+        applyTags(existing, body);
 
         agentRegistry.update(existing);
         // 清除缓存的 RoleAgent，使其下次以新配置（模型等）重建
@@ -351,6 +393,35 @@ public class AgentHandler {
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
     }
 
+    private void applyDefaultCapabilityPacks(com.zl.ai.gladosclaw.multiagent.AgentDefinition agent, JsonNode body) {
+        if (!body.path("defaultCapabilityPacks").isArray()) return;
+        List<String> ids = new ArrayList<>();
+        body.path("defaultCapabilityPacks").forEach(node -> {
+            String id = node.asText("");
+            if (!id.matches("[a-z0-9-]{2,32}")) throw new IllegalArgumentException("能力包 id 非法");
+            ids.add(id);
+        });
+        if (ids.stream().distinct().count() != ids.size() || ids.size() > 3) {
+            throw new IllegalArgumentException("专家默认能力包最多 3 个且不重复");
+        }
+        agent.setDefaultCapabilityPacks(ids);
+    }
+
+    /**
+     * 读取请求体中的标签数组并写入 {@code metadata.tags}。
+     * 归一化（去空白/去重/数量与长度上限）由 {@link AgentDefinition#setTags} 负责。
+     */
+    private void applyTags(AgentDefinition agent, JsonNode body) {
+        if (body == null || !body.has("tags") || !body.get("tags").isArray()) return;
+        List<String> tags = new ArrayList<>();
+        body.get("tags").forEach(node -> tags.add(node.asText("")));
+        agent.setTags(tags);
+    }
+
+    private static List<String> tagsOf(AgentDefinition agent) {
+        return agent.getTags();
+    }
+
     private ObjectNode agentToJson(AgentDefinition agent) {
         ObjectNode node = WebUtils.MAPPER.createObjectNode();
         node.put("id", agent.getId());
@@ -363,6 +434,20 @@ public class AgentHandler {
         node.put("status", agent.getStatus() != null ? agent.getStatus() : "idle");
         node.put("createdAt", agent.getCreatedAt());
         node.put("updatedAt", agent.getUpdatedAt());
+
+        // 专家身份能力声明：主对话角色选择器依据这两个字段决定可选状态
+        boolean promptConfigured = agent.getSystemPrompt() != null && !agent.getSystemPrompt().isBlank();
+        node.put("promptConfigured", promptConfigured);
+        node.put("availableForIdentityChat", promptConfigured && !"offline".equals(agent.getStatus()));
+        // 配置版本：专家 Prompt 变更后用于区分历史消息与新消息使用的配置边界
+        node.put("configVersion", String.valueOf(agent.getUpdatedAt()));
+
+        // 标签（§6.4 高级）：存于 metadata.tags，供选择器搜索与卡片展示
+        ArrayNode tagsArr = WebUtils.MAPPER.createArrayNode();
+        for (String tag : tagsOf(agent)) {
+            tagsArr.add(tag);
+        }
+        node.set("tags", tagsArr);
 
         node.put("averageScore", multiAgentService.loadAgentScores().getAverageScore(agent.getId()));
 

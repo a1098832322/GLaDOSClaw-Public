@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Setter;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -33,6 +34,7 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
     private static final Pattern CONCLUDE_PATTERN = Pattern.compile("\\[CONCLUDE\\]");
 
     /** 执行上下文（动态路由风格需要用来创建 Router Agent，可为 null） */
+    @Setter
     private ExecutionContext executionContext;
 
     // -------------------------------------------------------------------------
@@ -53,13 +55,6 @@ public class DiscussionStrategy extends AbstractCollaborationStrategy {
 
     /** 最新投票结果缓存（用于结论生成） */
     private Map<String, List<String>> latestVotes;
-
-    /**
-     * 注入执行上下文（动态路由风格需要）
-     */
-    public void setExecutionContext(ExecutionContext executionContext) {
-        this.executionContext = executionContext;
-    }
 
     /**
      * 重置策略内部状态（每次执行前调用，避免上次执行的状态残留）

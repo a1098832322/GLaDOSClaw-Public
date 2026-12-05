@@ -7,6 +7,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -38,6 +40,24 @@ final class TaskBoardStore {
         validate(teamId);
         synchronized (lockFor(teamId)) {
             return boardFor(teamId).copy();
+        }
+    }
+
+    /**
+     * 只读取每个任务的 {@code createdAt} 与 {@code status}，不做看板深拷贝（ARCH-P1-02）。
+     *
+     * <p>与 {@link #load} 使用同一把团队锁，快照一致性相同；返回的列表与其中元素
+     * 均为新建不可变值，与缓存内部结构完全解耦。</p>
+     */
+    List<TaskStatusSnapshot> loadTaskStatuses(String teamId) {
+        validate(teamId);
+        synchronized (lockFor(teamId)) {
+            TaskBoard board = boardFor(teamId);
+            List<TaskStatusSnapshot> snapshot = new ArrayList<>(board.tasks.size());
+            for (TaskBoard.Task task : board.tasks) {
+                snapshot.add(new TaskStatusSnapshot(task.createdAt, task.status));
+            }
+            return snapshot;
         }
     }
 

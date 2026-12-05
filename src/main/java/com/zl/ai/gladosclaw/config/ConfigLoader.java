@@ -1,13 +1,17 @@
 package com.zl.ai.gladosclaw.config;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.github.cdimascio.dotenv.Dotenv;
+import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import java.util.Map;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -44,16 +48,14 @@ import java.util.function.IntConsumer;
  * - 保存配置：ConfigLoader.save("/path/to/config.json", config);
  */
 public class ConfigLoader {
-    
+    private static final GladosClawLogger logger = GladosClawLogger.getLogger("config");
+
     private static final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     
     private static final String CONFIG_DIR = ".glados";      // 配置目录名
     private static final String CONFIG_FILE = "config.json";   // 配置文件名
-    private static final String HOME_PREFIX = "~";             // 用户主目录前缀
-    private static final char PATH_SEPARATOR = '/';            // 路径分隔符
-    
     private static Dotenv dotenv = null;  // .env 文件加载器
     
     /**
@@ -86,9 +88,42 @@ public class ConfigLoader {
         // Runtime paths are inferred only for empty settings.  The inferred
         // values remain in memory until the user explicitly saves the config.
         RuntimeEnvironmentDetector.apply(config.getAgent());
+        enforceIsolationInvariants(config);
         return config;
     }
-    
+
+    /**
+     * 启动路径的隔离安全闸门：身份碰撞必须 fail closed，拒绝启动。
+     *
+     * <p>这里只跑 {@link Config#isolationViolation()}（用户隔离不变量），不跑完整的
+     * {@code Config.validate()}——后者要求已配置 Provider/API Key/工作空间，
+     * 首次启动或纯 CLI 子命令读配置时本就不满足，不该因此拒绝加载。</p>
+     *
+     * <p>抛异常而不是记日志：碰撞意味着两个认证身份会折叠到同一个日记目录与
+     * DREAMS.md 分区，属于跨账号读写共享，继续启动会写坏历史私有数据。</p>
+     */
+    private static void enforceIsolationInvariants(Config config) {
+        if (config == null) return;
+        config.isolationViolation().ifPresent(violation -> {
+            throw new IllegalStateException(
+                    "配置违反用户隔离不变量，已拒绝启动：" + violation
+                            + "。请修正 config.json 中 team.users 的用户名（仅大小写不同的用户名"
+                            + "会折叠到同一个日记存储身份）。");
+        });
+    }
+
+    /**
+     * Loads only the previous atomic config snapshot. Environment overrides are
+     * deliberately not applied: callers use this for an explicit, user-visible
+     * rollback preview and must inspect the persisted value as written.
+     */
+    public static Config loadBackup(String path) {
+        if (path == null || path.isBlank()) return null;
+        return com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
+                Paths.get(path).resolveSibling(Paths.get(path).getFileName() + ".bak"),
+                objectMapper, Config.class);
+    }
+
     /**
      * 从文件加载配置。
      * 
@@ -102,11 +137,53 @@ public class ConfigLoader {
             return Config.defaultConfig();
         }
         
+        try {
+            JsonNode configuredModels = objectMapper.readTree(Files.readString(configFile.toPath()))
+                    .path("models").path("definitions");
+            for (JsonNode definition : configuredModels) {
+                if (definition.path("responses_stateful").asBoolean()
+                        && com.zl.ai.gladosclaw.providers.LLMProtocol.fromWire(definition.path("chat_protocol").asText())
+                            != com.zl.ai.gladosclaw.providers.LLMProtocol.RESPONSES) {
+                    throw new IllegalArgumentException("responses_stateful 仅适用于 Responses 模型");
+                }
+                if (definition.hasNonNull("chat_protocol")) {
+                    var protocol = com.zl.ai.gladosclaw.providers.LLMProtocol.fromWire(definition.path("chat_protocol").asText());
+                    if (protocol == com.zl.ai.gladosclaw.providers.LLMProtocol.RESPONSES
+                            && ("image".equals(definition.path("type").asText()) || "video".equals(definition.path("type").asText()))) {
+                        throw new IllegalArgumentException("仅图片/视频模型不能配置 Responses 聊天协议");
+                    }
+                }
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            // Malformed JSON follows the existing atomic backup recovery path below.
+        }
+
         // P1-PERSIST-02：主文件损坏时回退 .bak 备份
         Config config = com.zl.ai.gladosclaw.util.AtomicJsonStore.readJsonOrNull(
                 configFile.toPath(), objectMapper, Config.class);
         if (config == null) {
             return Config.defaultConfig();
+        }
+        try {
+            JsonNode raw = objectMapper.readTree(Files.readString(configFile.toPath()));
+            JsonNode security = raw.path("agent").path("security");
+            // E1：旧 SMART 被反序列化为 AUTO（见 ApprovalMode.fromWire），迁移是放宽方向，
+            // 必须留痕让前端显示「自动（曾智能）」并给出一键切回 MANUAL 的入口。
+            if (AgentSecurityConfig.ApprovalMode.isLegacySmart(security.path("approvalMode").asText(""))) {
+                config.getAgent().getSecurity().markApprovalModeMigratedFromSmart();
+                logger.warn("Legacy approval mode SMART migrated to AUTO", Map.of(
+                        "path", configFile.getAbsolutePath(),
+                        "hint", "UI should offer a one-click switch back to MANUAL"));
+            }
+            if (!security.has("approvalPolicyVersion")
+                    || security.path("approvalPolicyVersion").asInt(1)
+                    < AgentSecurityConfig.CURRENT_APPROVAL_POLICY_VERSION) {
+                // 旧配置不迁移：直接采用新策略默认值（AUTO · 仅工作空间 · 默认规则 · AI 关闭）。
+                config.getAgent().getSecurity().markApprovalPolicyMigrated();
+            }
+        } catch (Exception e) {
+            logger.warn("Unable to inspect approval policy migration metadata", Map.of(
+                    "path", configFile.getAbsolutePath(), "error", String.valueOf(e.getMessage())));
         }
         return config;
     }
@@ -128,7 +205,26 @@ public class ConfigLoader {
         String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(config);
         com.zl.ai.gladosclaw.util.AtomicJsonStore.write(configFile.toPath(), json);
     }
-    
+
+    /** First-run initialization only: never truncate or replace an existing configuration. */
+    public static void saveNew(String path, Config config) throws IOException {
+        Path destination = Paths.get(path);
+        if (destination.getParent() != null) Files.createDirectories(destination.getParent());
+        String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(config);
+        java.nio.file.attribute.FileAttribute<?>[] permissions =
+                destination.getFileSystem().supportedFileAttributeViews().contains("posix")
+                ? new java.nio.file.attribute.FileAttribute<?>[]{
+                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))}
+                : new java.nio.file.attribute.FileAttribute<?>[0];
+        try (var channel = java.nio.channels.FileChannel.open(destination,
+                java.util.Set.of(java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE), permissions)) {
+            var bytes = java.nio.ByteBuffer.wrap(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            while (bytes.hasRemaining()) channel.write(bytes);
+            channel.force(true);
+        }
+    }
+
     /**
      * 确保父目录存在。
      * 
@@ -161,21 +257,7 @@ public class ConfigLoader {
      * @return 扩展后的路径
      */
     public static String expandHome(String path) {
-        if (path == null || path.isEmpty() || !path.startsWith(HOME_PREFIX)) {
-            return path;
-        }
-        
-        String home = System.getProperty("user.home");
-        
-        if (path.length() == 1) {
-            return home;
-        }
-        
-        if (path.charAt(1) == PATH_SEPARATOR) {
-            return home + path.substring(1);
-        }
-        
-        return path;
+        return PathResolver.expandHome(path);
     }
     
     /**
@@ -188,9 +270,9 @@ public class ConfigLoader {
     private static void applyEnvironmentOverrides(Config config) {
         loadDotEnv();
         applyAgentOverrides(config);
-        applyChannelOverrides(config);
         applyProviderOverrides(config);
         applyToolsOverrides(config);
+        applyDreamingOverrides(config);
     }
     
     /**
@@ -203,7 +285,7 @@ public class ConfigLoader {
                     .ignoreIfMissing()
                     .load();
         } catch (Exception e) {
-            // 如果 .env 文件不存在则忽略
+            logger.warn("Failed to load .env file", Map.of("error", String.valueOf(e.getMessage())));
         }
     }
     
@@ -220,12 +302,26 @@ public class ConfigLoader {
     }
     
     /**
-     * 应用通道配置的环境变量覆盖。
-     * 
-     * @param config 配置对象
+     * 应用梦境配置的环境变量覆盖（FR-DR-R09）。
+     * 键名对齐配置键：GLADOS_DREAMING_ENABLED / GLADOS_DREAMING_FREQUENCY /
+     * GLADOS_DREAMING_MODEL / GLADOS_DREAMING_MAX_PROMOTED_SNIPPET_TOKENS /
+     * GLADOS_DREAMING_MAX_PRIOR_ENTRY_LOSS_FRACTION /
+     * GLADOS_DREAMING_AUTOMATION_MODE / GLADOS_DREAMING_AUTOMATION_TIER。
      */
-    private static void applyChannelOverrides(Config config) {
-        // do nothing
+    private static void applyDreamingOverrides(Config config) {
+        if (config.getDreaming() == null) config.setDreaming(new DreamingConfig());
+        applyStringOverride("GLADOS_DREAMING_FREQUENCY", config.getDreaming()::setFrequency);
+        applyStringOverride("GLADOS_DREAMING_MODEL", config.getDreaming()::setModel);
+        applyBooleanOverride("GLADOS_DREAMING_ENABLED", config.getDreaming()::setEnabled);
+        applyIntOverride("GLADOS_DREAMING_MAX_PROMOTED_SNIPPET_TOKENS",
+                value -> config.getDreaming().getPhases().getDeep().setMaxPromotedSnippetTokens(value));
+        applyDoubleOverride("GLADOS_DREAMING_MAX_PRIOR_ENTRY_LOSS_FRACTION",
+                value -> config.getDreaming().getPhases().getDeep().setMaxPriorEntryLossFraction(value));
+        // 自动化只开放模式与档位；阈值不经环境变量暴露，避免绕过服务端校验
+        applyStringOverride("GLADOS_DREAMING_AUTOMATION_MODE",
+                value -> config.getDreaming().getAutomation().setMode(value));
+        applyStringOverride("GLADOS_DREAMING_AUTOMATION_TIER",
+                value -> config.getDreaming().getAutomation().applyTier(value));
     }
     
     /**
@@ -235,8 +331,20 @@ public class ConfigLoader {
      */
     private static void applyProviderOverrides(Config config) {
         if (config.getProviders() == null) config.setProviders(new ProvidersConfig());
+        // 提供商已被用户删除、或全新安装尚未添加时跳过对应环境变量：updateProvider
+        // 对不存在的名称会抛异常（不能让残留的 .env 键中断启动），且不应让已删除
+        // 的提供商借环境变量复活。
+        // 环境变量只覆盖配置中已存在的同名 Provider.
         applyStringOverride("GLADOS_PROVIDERS_DASHSCOPE_API_KEY",
-            config.getProviders().getDashscope()::setApiKey);
+            value -> applyProviderApiKeyOverride(config, "dashscope", value));
+    }
+
+    private static void applyProviderApiKeyOverride(Config config, String name, String apiKey) {
+        if (config.getProviders().getByName(name) == null) {
+            logger.info("Skip provider env override: provider was deleted", Map.of("provider", name));
+            return;
+        }
+        config.getProviders().updateProvider(name, provider -> provider.setApiKey(apiKey));
     }
     
     /**
@@ -246,7 +354,7 @@ public class ConfigLoader {
      */
     private static void applyToolsOverrides(Config config) {
         if (config.getTools() == null) return;
-        applyStringOverride("GLADOS_TOOLS_WEB_SEARCH_API_KEY", 
+        applyStringOverride("GLADOS_TOOLS_WEB_SEARCH_API_KEY",
             config.getTools().getWeb().getSearch()::setApiKey);
     }
     
@@ -272,7 +380,8 @@ public class ConfigLoader {
     private static void applyIntOverride(String envKey, IntConsumer setter) {
         String value = getEnv(envKey);
         if (value != null) {
-            setter.accept(Integer.parseInt(value));
+            try { setter.accept(Integer.parseInt(value.trim())); }
+            catch (NumberFormatException e) { logger.warn("Invalid integer environment override", Map.of("key", envKey)); }
         }
     }
     
@@ -285,7 +394,8 @@ public class ConfigLoader {
     private static void applyDoubleOverride(String envKey, DoubleConsumer setter) {
         String value = getEnv(envKey);
         if (value != null) {
-            setter.accept(Double.parseDouble(value));
+            try { setter.accept(Double.parseDouble(value.trim())); }
+            catch (NumberFormatException e) { logger.warn("Invalid decimal environment override", Map.of("key", envKey)); }
         }
     }
     

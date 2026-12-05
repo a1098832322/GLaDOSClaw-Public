@@ -2,6 +2,8 @@ package com.zl.ai.gladosclaw.harness.select;
 
 import com.zl.ai.gladosclaw.harness.ArchitectureType;
 import com.zl.ai.gladosclaw.harness.TaskProfile;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -11,10 +13,19 @@ import java.util.Map;
  */
 public class ArchitectureRecommendation {
 
+    @Getter
+    @Setter
     private ArchitectureType type;
+    @Getter
+    @Setter
     private double confidence;
+    @Getter
+    @Setter
     private String reason;
+    @Getter
     private Map<String, Object> suggestedParameters = new HashMap<>();
+    @Getter
+    @Setter
     private TaskProfile usedProfile;
 
     public ArchitectureRecommendation() {}
@@ -25,14 +36,6 @@ public class ArchitectureRecommendation {
         this.reason = reason;
     }
 
-    public ArchitectureType getType() { return type; }
-    public void setType(ArchitectureType type) { this.type = type; }
-    public double getConfidence() { return confidence; }
-    public void setConfidence(double confidence) { this.confidence = confidence; }
-    public String getReason() { return reason; }
-    public void setReason(String reason) { this.reason = reason; }
-    public Map<String, Object> getSuggestedParameters() { return suggestedParameters; }
     public void setSuggestedParameters(Map<String, Object> suggestedParameters) { this.suggestedParameters = suggestedParameters; }
-    public TaskProfile getUsedProfile() { return usedProfile; }
-    public void setUsedProfile(TaskProfile usedProfile) { this.usedProfile = usedProfile; }
+
 }

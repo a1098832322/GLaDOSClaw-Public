@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.agent.AgentRuntime;
 import com.zl.ai.gladosclaw.config.Config;
+import com.zl.ai.gladosclaw.config.ModelReferenceGuard;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.config.ProvidersConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.util.*;
@@ -19,6 +21,7 @@ import java.util.*;
  * 处理 LLM 提供商 API（/api/providers）。
  * 支持完整的 CRUD：列表、查询、创建、更新、删除。
  */
+@RequiredArgsConstructor
 public class ProvidersHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
@@ -26,12 +29,6 @@ public class ProvidersHandler {
     private final Config config;
     private final SecurityMiddleware security;
     private final AgentRuntime agentRuntime;
-
-    public ProvidersHandler(Config config, SecurityMiddleware security, AgentRuntime agentRuntime) {
-        this.config = config;
-        this.security = security;
-        this.agentRuntime = agentRuntime;
-    }
 
     /**
      * 入口路由：按路径和 HTTP 方法分发操作。
@@ -70,6 +67,8 @@ public class ProvidersHandler {
             } else {
                 WebUtils.sendJson(exchange, 404, WebUtils.errorJson("未找到"), corsOrigin);
             }
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
         } catch (Exception e) {
             logger.error("Providers API error", Map.of("error", e.getMessage()));
             WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
@@ -133,6 +132,13 @@ public class ProvidersHandler {
         if (!displayName.isEmpty()) {
             newProvider.setDisplayName(displayName);
         }
+        try {
+            applyMediaAdapterDefault(json, newProvider);
+            applyStreamRecoveryFields(json, newProvider);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
 
         pc.addProvider(name, newProvider);
         WebUtils.saveConfig(config, logger);
@@ -156,16 +162,18 @@ public class ProvidersHandler {
             return;
         }
 
-        if (json.has("apiKey") && !WebUtils.isSecretMasked(json.get("apiKey").asText())) {
-            provider.setApiKey(json.get("apiKey").asText());
-        }
-        if (json.has("apiBase")) {
-            provider.setApiBase(json.get("apiBase").asText());
-        }
-        if (json.has("displayName")) {
-            String displayName = json.get("displayName").asText().trim();
-            provider.setDisplayName(displayName.isEmpty() ? null : displayName);
-        }
+        config.getProviders().updateProvider(name, current -> {
+            if (json.has("apiKey") && !WebUtils.isSecretMasked(json.get("apiKey").asText())) {
+                current.setApiKey(json.get("apiKey").asText());
+            }
+            if (json.has("apiBase")) current.setApiBase(json.get("apiBase").asText());
+            if (json.has("displayName")) {
+                String displayName = json.get("displayName").asText().trim();
+                current.setDisplayName(displayName.isEmpty() ? null : displayName);
+            }
+            applyMediaAdapterDefault(json, current);
+            applyStreamRecoveryFields(json, current);
+        });
 
         WebUtils.saveConfig(config, logger);
 
@@ -196,18 +204,19 @@ public class ProvidersHandler {
             return;
         }
 
-        // 检查是否当前激活的模型使用此提供商
-        String activeModel = config.getAgent().getModel();
-        if (activeModel != null && !activeModel.isEmpty()) {
-            ModelsConfig.ModelDefinition activeDef = config.getModels().getDefinitions().get(activeModel);
-            if (activeDef != null && name.equals(activeDef.getProvider())) {
-                WebUtils.sendJson(exchange, 400,
-                        WebUtils.errorJson("Cannot delete provider '" + name
-                                + "' because the currently active model '" + activeModel
-                                + "' is using it. Please switch to another model first."),
-                        corsOrigin);
-                return;
-            }
+        // 删除 Provider 会同时删除其模型，因此所有指向这些模型的配置引用
+        // （主对话、子 Agent、识图、安全审计 AI、梦境、梦境 Lane 2）都必须先切换，
+        // 避免配置保存后留下悬挂模型名。
+        List<ModelReferenceGuard.Reference> protectedReferences =
+                ModelReferenceGuard.referencesToProvider(config, name);
+        if (!protectedReferences.isEmpty()) {
+            ObjectNode error = WebUtils.errorJson("不能删除提供商 '" + name
+                    + "'：以下已配置模型仍在使用它：" + ModelReferenceGuard.describeAll(protectedReferences)
+                    + "。请先切换或清空这些字段（" + ModelReferenceGuard.fieldsOf(protectedReferences) + "）。");
+            ArrayNode references = error.putArray("associatedModels");
+            protectedReferences.forEach(reference -> references.add(reference.describe()));
+            WebUtils.sendJson(exchange, 400, error, corsOrigin);
+            return;
         }
 
         // 删除关联的模型
@@ -250,12 +259,88 @@ public class ProvidersHandler {
     private void addProviderInfo(ArrayNode providers, String name, ProvidersConfig.ProviderConfig pc) {
         ObjectNode provider = WebUtils.MAPPER.createObjectNode();
         provider.put("name", name);
+        provider.put("mediaAdapterId", pc.getMediaAdapterId() == null ? "" : pc.getMediaAdapterId());
         provider.put("displayName", pc.getDisplayName() != null ? pc.getDisplayName() : "");
         provider.put("apiBase", pc.getApiBase() != null
                 ? pc.getApiBase() : ProvidersConfig.getDefaultApiBase(name));
         provider.put("apiKey", WebUtils.maskSecret(pc.getApiKey()));
         provider.put("authorized", pc.isValid());
+        // 流式恢复配置（需求 §9）：回显解析后的有效值，便于页面确认"配置确实生效"
+        var recovery = pc.resolveStreamRecovery();
+        provider.put("streamRecoveryMode", recovery.mode().wireValue());
+        provider.put("streamMaxRetries", recovery.maxRetries());
+        provider.put("networkMaxRetries", recovery.networkMaxRetries());
+        provider.put("networkRetryBaseDelayMs", recovery.networkBaseDelayMs());
+        provider.put("networkRetryMaxDelayMs", recovery.networkMaxDelayMs());
+        provider.put("streamRetryBaseDelayMs", recovery.baseDelayMs());
+        provider.put("streamRetryMaxDelayMs", recovery.maxDelayMs());
+        provider.put("streamRetryJitter", recovery.jitter());
+        provider.put("streamRecoveryMaxDurationMs", recovery.maxDurationMs());
+        provider.put("streamTransport", recovery.transport().wireValue());
+        provider.put("streamIdleTimeoutMs", recovery.idleTimeoutMs());
+        provider.put("allowTextContinuation", recovery.allowTextContinuation());
+        provider.put("continuationMaxAttempts", recovery.continuationMaxAttempts());
+        // 流式恢复长期统计（需求 §12.4/§14.3）：原始计数 + 友好摘要，供判断重试是否真的降低中断率
+        var streamStats = com.zl.ai.gladosclaw.providers.StreamRecoveryMetrics.snapshotFor(name);
+        if (!streamStats.isEmpty()) {
+            provider.set("streamStats", WebUtils.MAPPER.valueToTree(streamStats));
+        }
+        provider.set("streamStatsSummary", WebUtils.MAPPER.valueToTree(
+                com.zl.ai.gladosclaw.providers.StreamRecoveryMetrics.summaryFor(name)));
         providers.add(provider);
+    }
+
+    /**
+     * 解析并应用 Provider 级流式恢复字段（需求 §9）。
+     *
+     * <p>未知 mode/transport 与越界数值直接拒绝保存，不做静默降级（需求 §9.4）。</p>
+     */
+    private void applyMediaAdapterDefault(JsonNode json, ProvidersConfig.ProviderConfig provider) {
+        if (!json.has("mediaAdapterId")) return;
+        String id = json.path("mediaAdapterId").asText("");
+        if (!id.isBlank()) new com.zl.ai.gladosclaw.providers.media.MediaAdapterCatalog(config.getModels(),
+                agentRuntime != null && agentRuntime.getPluginManager() != null ? agentRuntime.getPluginManager().getMediaAdapters()
+                        : new com.zl.ai.gladosclaw.providers.media.MediaAdapterPlugins()).get(id);
+        provider.setMediaAdapterId(id.isBlank() ? null : id);
+    }
+
+    private static void applyStreamRecoveryFields(JsonNode json, ProvidersConfig.ProviderConfig target) {
+        if (json.has("streamRecoveryMode")) {
+            target.setStreamRecoveryMode(json.get("streamRecoveryMode").asText());
+        }
+        if (json.has("networkMaxRetries")) target.setNetworkMaxRetries(json.get("networkMaxRetries").asInt());
+        if (json.has("networkRetryBaseDelayMs")) target.setNetworkRetryBaseDelayMs(json.get("networkRetryBaseDelayMs").asLong());
+        if (json.has("networkRetryMaxDelayMs")) target.setNetworkRetryMaxDelayMs(json.get("networkRetryMaxDelayMs").asLong());
+        if (json.has("streamMaxRetries")) {
+            target.setStreamMaxRetries(json.get("streamMaxRetries").asInt());
+        }
+        if (json.has("streamRetryBaseDelayMs")) {
+            target.setStreamRetryBaseDelayMs(json.get("streamRetryBaseDelayMs").asLong());
+        }
+        if (json.has("streamRetryMaxDelayMs")) {
+            target.setStreamRetryMaxDelayMs(json.get("streamRetryMaxDelayMs").asLong());
+        }
+        if (json.has("streamRetryJitter")) {
+            target.setStreamRetryJitter(json.get("streamRetryJitter").asBoolean());
+        }
+        if (json.has("streamRecoveryMaxDurationMs")) {
+            target.setStreamRecoveryMaxDurationMs(json.get("streamRecoveryMaxDurationMs").asLong());
+        }
+        if (json.has("streamTransport")) {
+            target.setStreamTransport(json.get("streamTransport").asText());
+        }
+        if (json.has("streamIdleTimeoutMs")) {
+            target.setStreamIdleTimeoutMs(json.get("streamIdleTimeoutMs").asLong());
+        }
+        if (json.has("allowTextContinuation")) {
+            target.setAllowTextContinuation(json.get("allowTextContinuation").asBoolean());
+        }
+        if (json.has("continuationMaxAttempts")) {
+            target.setContinuationMaxAttempts(json.get("continuationMaxAttempts").asInt());
+        }
+        target.streamRecoveryViolation().ifPresent(violation -> {
+            throw new IllegalArgumentException(violation);
+        });
     }
 
     /**

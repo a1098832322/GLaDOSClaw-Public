@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.plugin;
 
 import com.zl.ai.gladosclaw.hooks.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.RequiredArgsConstructor;
 
 import java.util.Map;
 
@@ -9,17 +10,13 @@ import java.util.Map;
  * 将 PluginBridge 适配为 GLaDOS Hook 系统。
  * 注册钩子监听器，当事件触发时转发到 Node.js 插件。
  */
+@RequiredArgsConstructor
 public class BridgeHookAdapter {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("plugin");
 
     private final String pluginId;
     private final PluginBridge bridge;
-
-    public BridgeHookAdapter(String pluginId, PluginBridge bridge) {
-        this.pluginId = pluginId;
-        this.bridge = bridge;
-    }
 
     /** 注册插件钩子到 HookDispatcher（HookRegistry 当前为不可变，后续迭代中接入） */
     public void registerHooks(HookDispatcher dispatcher) {

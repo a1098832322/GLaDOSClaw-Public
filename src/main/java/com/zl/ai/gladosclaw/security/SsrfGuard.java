@@ -6,6 +6,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -34,6 +35,16 @@ public final class SsrfGuard {
 
     /** 允许的默认端口集合（空 = 任意端口，仅当显式白名单开启时生效） */
     public static final int[] ALLOWED_PORTS = {80, 443, 8080, 8443};
+
+    // 云元数据端点字面量（与 PrivateNetworkPolicy 的硬禁清单保持一致）：
+    // AWS/GCE 169.254.169.254、阿里云 100.100.100.200、GCE IPv6 fd00:ec2::254。
+    private static final byte[] METADATA_V4_A = {(byte) 169, (byte) 254, (byte) 169, (byte) 254};
+    private static final byte[] METADATA_V4_B = {100, 100, 100, (byte) 200};
+    private static final byte[] METADATA_V6 = {
+            (byte) 0xfd, 0x00, 0x0e, (byte) 0xc2,
+            0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0x02, 0x54
+    };
 
     private SsrfGuard() {}
 
@@ -182,6 +193,33 @@ public final class SsrfGuard {
             // 文档地址 2001:db8::/32（非必须，保守放行）
         }
         return false;
+    }
+
+    /**
+     * 判定单个地址是否为云元数据端点。
+     *
+     * <p>覆盖 AWS/GCE 的 {@code 169.254.169.254}、阿里云的 {@code 100.100.100.200}
+     * 与 GCE IPv6 形式 {@code fd00:ec2::254}，并解包 IPv4 映射/兼容形式
+     * （{@code ::ffff:169.254.169.254}）。元数据地址在任何放行通路（含内网确认）
+     * 下都永久禁止访问。</p>
+     */
+    public static boolean isMetadataAddress(InetAddress address) {
+        if (address == null) {
+            return false;
+        }
+        byte[] bytes = address.getAddress();
+        if (bytes == null) {
+            return false;
+        }
+        if (bytes.length == 16 && isIpv4MappedOrCompat(bytes)) {
+            InetAddress mapped = toIpv4(bytes);
+            if (mapped != null) {
+                bytes = mapped.getAddress();
+            }
+        }
+        return Arrays.equals(bytes, METADATA_V4_A)
+                || Arrays.equals(bytes, METADATA_V4_B)
+                || Arrays.equals(bytes, METADATA_V6);
     }
 
     /** 判断 IPv6 地址是否为 IPv4 映射（::ffff:a.b.c.d）或兼容（::a.b.c.d）形式 */

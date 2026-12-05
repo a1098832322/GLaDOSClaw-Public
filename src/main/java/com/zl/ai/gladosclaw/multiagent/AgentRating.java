@@ -100,6 +100,11 @@ public class AgentRating {
         return round2(list.stream().mapToDouble(entry -> entry.score).average().orElse(0));
     }
 
+    /** 该目标在本轮是否有任何有效评分（用于区分「缺失」与「真实 0 分」）。 */
+    public boolean hasRatingFor(String agentId, String roundId) {
+        return !getRatingsForRound(agentId, roundId).isEmpty();
+    }
+
     /** 统计来自指定评分方的数量（队长/captain 评分是否已完成） */
     public boolean hasRatingFrom(String fromAgentId) {
         return entries.stream().anyMatch(e -> fromAgentId.equals(e.fromAgentId));

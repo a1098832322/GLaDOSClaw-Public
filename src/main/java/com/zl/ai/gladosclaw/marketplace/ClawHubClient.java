@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.marketplace;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.net.ProxySupport;
 import com.zl.ai.gladosclaw.web.RemoteUrlValidator;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -52,8 +53,8 @@ public class ClawHubClient {
     public ClawHubClient(String baseUrl) {
         String value = baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl.trim();
         this.baseUrl = value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
-        this.httpClient = new OkHttpClient.Builder()
-                .connectTimeout(Duration.ofSeconds(20))
+        this.httpClient = ProxySupport.apply(new OkHttpClient.Builder())
+                .connectTimeout(Duration.ofSeconds(60))
                 .readTimeout(Duration.ofSeconds(60))
                 .callTimeout(Duration.ofSeconds(90))
                 .followRedirects(false)
@@ -61,8 +62,7 @@ public class ClawHubClient {
     }
 
     public List<MarketplaceItem> list(String kind, String query) throws IOException {
-        String path = "plugin".equals(kind) || "plugins".equals(kind)
-                ? "/api/v1/plugins" : "/api/v1/skills";
+        String path = isPluginKind(kind) ? "/api/v1/plugins" : "packs".equals(kind) ? "/api/v1/packs" : "/api/v1/skills";
         JsonNode root;
         boolean pluginEndpointResponse = false;
         if (query != null && !query.isBlank()) {
@@ -106,7 +106,9 @@ public class ClawHubClient {
             for (JsonNode node : array) {
                 if (isPluginKind(kind) && !pluginEndpointResponse && !isPluginNode(node)) continue;
                 MarketplaceItem item = normalize(node, kind);
-                enrichSearchItem(item, kind);
+                if (!(isPluginKind(kind) && pluginEndpointResponse)) {
+                    enrichSearchItem(item, kind);
+                }
                 if (item.getId() != null && !item.getId().isBlank()
                         && matchesQuery(item, query)) result.add(item);
             }
@@ -217,11 +219,21 @@ public class ClawHubClient {
         String url = metadataDownloadUrl;
         String urlSource;
         if (url == null || url.isBlank()) {
+            // 第三方条目（如 skills-sh）没有市场托管包，构造默认下载地址只会 404。
+            // 在发起注定失败的请求前给出明确、可行动的提示。
+            if (item.isExternal()) {
+                throw new IOException("该条目由第三方来源「" + item.getSource()
+                        + "」托管，当前市场不提供其打包下载，暂不支持安装。"
+                        + "可尝试直接访问该来源获取。");
+            }
             urlSource = "constructed-default-download-endpoint";
             // Official ClawHub skill archives use the shared download route:
             // GET /api/v1/download?slug=<slug>&version=<version>.
             // /api/v1/skills/<slug>/download returns 404.
-            if ("plugin".equals(item.getKind()) || "plugins".equals(item.getKind())) {
+            if ("packs".equals(item.getKind())) {
+                url = baseUrl + "/api/v1/packs/" + encode(item.getId()) + "/download";
+                if (item.getVersion() != null && !item.getVersion().isBlank()) url += "?version=" + encode(item.getVersion());
+            } else if ("plugin".equals(item.getKind()) || "plugins".equals(item.getKind())) {
                 url = baseUrl + "/api/v1/packages/" + encode(item.getId()) + "/download";
                 if (item.getVersion() != null && !item.getVersion().isBlank()) {
                     url += "?version=" + encode(item.getVersion());
@@ -436,13 +448,16 @@ public class ClawHubClient {
      */
     private boolean matchesQuery(MarketplaceItem item, String query) {
         if (query == null || query.isBlank()) return true;
-        String needle = query.trim().toLowerCase(Locale.ROOT);
-        if (contains(item.getId(), needle)
-                || contains(item.getName(), needle)
-                || contains(item.getDescription(), needle)
-                || contains(item.getAuthor(), needle)) return true;
-        return item.getTags() != null && item.getTags().stream()
-                .anyMatch(tag -> contains(tag, needle));
+        String searchable = String.join(" ",
+                safe(item.getId()), safe(item.getName()), safe(item.getDescription()),
+                safe(item.getAuthor()), item.getTags() == null ? "" : String.join(" ", item.getTags()))
+                .toLowerCase(Locale.ROOT);
+        return java.util.Arrays.stream(query.trim().toLowerCase(Locale.ROOT).split("\\s+"))
+                .anyMatch(searchable::contains);
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private boolean contains(String value, String needle) {
@@ -468,6 +483,9 @@ public class ClawHubClient {
         item.setAuthor(firstText(node, "author", "publisher", "owner", "user.name",
                 "skill.author", "owner.displayName", "owner.handle", "ownerHandle",
                 "native.owner.displayName", "native.owner.handle", "native.skill.author"));
+        // 来源区分 native（clawhub 原生托管）与第三方（skills-sh 等）。
+        // native 条目带 native 对象且 install.kind=clawhub；第三方条目仅由搜索暴露。
+        item.setSource(firstNonBlank(firstText(node, "source", "install.kind"), "clawhub"));
         item.setDownloadUrl(firstText(node, "downloadUrl", "download_url", "archiveUrl", "archive_url",
                 "zipUrl", "zip_url", "tarballUrl", "tarball_url", "url", "href", "download",
                 "archive", "artifact",
@@ -573,6 +591,13 @@ public class ClawHubClient {
     }
 
     private void validateDownloadUrl(String url) throws IOException {
-        RemoteUrlValidator.requireSameHttpsOrigin(baseUrl, url);
+        URI base = URI.create(baseUrl);
+        if ("https".equalsIgnoreCase(base.getScheme())) {
+            RemoteUrlValidator.requireSameHttpsOrigin(baseUrl, url);
+        } else {
+            // Explicitly configured local/test registries may use HTTP, but
+            // artifacts must still remain on the exact same origin.
+            RemoteUrlValidator.requireSameOrigin(baseUrl, url);
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw;
 import com.zl.ai.gladosclaw.cli.*;
 import com.zl.ai.gladosclaw.config.ConfigLoader;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.net.ProxySupport;
 
 import java.io.File;
 import java.io.IOException;
@@ -66,8 +67,16 @@ public class GladosClaw {
         COMMAND_REGISTRY.put("status", StatusCommand::new);
         COMMAND_REGISTRY.put("cron", CronCommand::new);
         COMMAND_REGISTRY.put("skills", SkillsCommand::new);
+        COMMAND_REGISTRY.put("packs", PacksCommand::new);
         COMMAND_REGISTRY.put("mcp", McpCommand::new);
+        COMMAND_REGISTRY.put("pairing", PairingCommand::new);
+        COMMAND_REGISTRY.put("channel", ChannelCommand::new);
+        COMMAND_REGISTRY.put("security", SecurityCommand::new);
+        COMMAND_REGISTRY.put("team", TeamCommand::new);
+        COMMAND_REGISTRY.put("memory", MemoryCommand::new);
+        COMMAND_REGISTRY.put("share", ShareCommand::new);
         COMMAND_REGISTRY.put("demo", DemoCommand::new);
+        COMMAND_REGISTRY.put("easter-egg", EasterEggCommand::new);
     }
     
     /**
@@ -105,6 +114,7 @@ public class GladosClaw {
      * @return 退出码
      */
     public static int run(String[] args) {
+        ProxySupport.initialize();
         // 优先处理带参数的命令
         if (args.length >= 1) {
             String command = args[0];

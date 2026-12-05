@@ -1,0 +1,966 @@
+/* GLaDOS light luxury surface system.
+   This layer is deliberately opt-in: dark and minimal remain separate products.
+
+   2.5.x 重构后的文件结构：
+   ① 变量层 —— 动效曲线/时长/玻璃分档变量（三档开关只切变量值）
+   ② 体系层 —— 玻璃棱边、L0–L3 材质、动效词汇表（高光扫过/边框流光/
+      弹性按压/渐入 stagger/焦点环扩散/呼吸光/页面切换）
+   ③ 分档层 —— html[data-luxury-level] 三档变量覆盖
+   ④ 桌面增强层 —— min-width: 1024px 的新增材质与动效（浮层 L2、stagger、
+      流光、分页层等）；移动端（≤1023px）不加载任何新增效果，保持现状
+   降级块 —— 移动端页面切换、prefers-reduced-motion、后台标签
+
+   全部规则限定 body:not(.dark-theme):not(.minimal-mode)，暗色与极简零影响。 */
+
+/* ============================================================
+   ① 变量层
+   ============================================================ */
+
+body:not(.dark-theme):not(.minimal-mode) {
+    /* —— 统一色板：只用中性白、slate 与小面积暖金 —— */
+    --lux-surface-nav: rgba(255, 255, 255, 0.50);    --lux-surface-panel: rgba(255, 255, 255, 0.56);
+    --lux-surface-card: rgba(255, 255, 255, 0.64);
+    --lux-surface-read: rgba(255, 255, 255, 0.82);
+    --lux-surface-float: rgba(255, 255, 255, 0.78);
+    --lux-surface-hover: rgba(255, 255, 255, 0.74);
+    --lux-surface-thead: rgba(255, 255, 255, 0.78);
+    --lux-border: rgba(148, 163, 184, 0.30);
+    --lux-border-strong: rgba(148, 163, 184, 0.42);
+    --lux-shadow-1: inset 0 1px 0 rgba(255, 255, 255, 0.80),
+        0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+    --lux-shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        0 2px 4px rgba(15, 23, 42, 0.05), 0 18px 44px rgba(15, 23, 42, 0.10);
+    --lux-shadow-3: inset 0 1px 0 rgba(255, 255, 255, 0.88),
+        0 4px 10px rgba(15, 23, 42, 0.06), 0 28px 64px rgba(15, 23, 42, 0.13);
+    --lux-shadow-card: var(--lux-shadow-2);
+    --lux-accent: rgba(176, 142, 88, 0.42);
+    --lux-accent-strong: rgba(176, 142, 88, 0.62);
+
+    /* 浮层菜单：与提供商卡片同族的毛玻璃材质，而不是一块纯白平板。 */
+    --menu-bg: var(--lux-surface-float);
+    --menu-text: #1e293b;
+    --menu-muted: #475569;
+    --menu-border: var(--lux-border-strong);
+    --menu-shadow: var(--lux-shadow-2);
+    --menu-danger: #b42318;
+
+    /* —— 导航选中态：单层毛玻璃材质（标准档基准值，克制/华丽在此之上覆盖）——
+       只用一层中性半透明底 + 模糊，不叠加多层阴影或发光，避免按钮发灰发脏。
+       不透明度刻意压低（≤0.34）：侧栏本身已是半透明白玻璃，选中态再叠高白度
+       会把底层氛围渐变完全盖住，呈现"贴白纸"的闷感。透出背景才显得干净。
+       色板遵循 §12 规范：仅用中性白与暖金，不使用彩色光效。 */
+    --lux-nav-blur: 18px;
+    --lux-nav-saturate: 1.15;
+    --lux-nav-active-bg: rgba(255, 255, 255, 0.30);
+    --lux-nav-active-border: rgba(148, 163, 184, 0.34);
+
+    /* —— 玻璃别名：保留既有主题变量的兼容性 —— */
+    --light-glass-nav: var(--lux-surface-nav);
+    --light-glass-panel: var(--lux-surface-panel);
+    --light-glass-card: var(--lux-surface-card);
+    --light-glass-reading: var(--lux-surface-read);
+    --light-glass-float: var(--lux-surface-float);
+    --light-glass-border: var(--lux-border);
+    --light-glass-shadow: var(--lux-shadow-card);
+    --light-glass-blur: 20px;
+    --light-glass-float-blur: 28px;
+    --light-glass-saturate: 1.15;
+    --card: var(--light-glass-card);
+    --card-functional: var(--lux-surface-card);
+    --card-reading: var(--light-glass-reading);
+    --content-surface: var(--lux-surface-panel);
+    --border: var(--lux-border);
+    --text-secondary: #475569;
+    --text-muted: #475569;
+    --background-blur: 8px;
+    --background-saturation: 1.08;
+    --background-brightness: 1.04;
+
+    /* —— 动效曲线（回弹仅用于 ≤32px 小控件，大卡片禁用） —— */
+    --lux-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --lux-ease-soft: cubic-bezier(0.33, 0.02, 0.2, 1);
+    --lux-ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+    --lux-ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* —— 标准档动效 —— */
+    --lux-dur-fast: 180ms;
+    --lux-dur-base: 280ms;
+    --lux-dur-slow: 420ms;
+    --lux-dur-cinema: 640ms;
+    --lux-page-enter-y: 6px;
+    --lux-page-enter-scale: 0.995;
+    --lux-shimmer-duration: 600ms;
+    --lux-stagger-step: 40ms;
+    --lux-atmosphere-layer:
+        radial-gradient(60% 50% at 20% 12%, rgba(255, 253, 250, 0.55), transparent 60%),
+        radial-gradient(50% 45% at 82% 18%, rgba(252, 248, 242, 0.42), transparent 62%),
+        radial-gradient(70% 60% at 68% 88%, rgba(255, 255, 255, 0.38), transparent 66%);
+
+    /* —— 分档可插拔动效：三档开关只切换这一组变量 —— */
+    --lux-atmosphere-before: luxury-light-atmosphere 34s ease-in-out infinite alternate;
+    --lux-atmosphere-after: luxury-light-glow 30s ease-in-out infinite alternate;
+    /* fill-mode 用 backwards 而非 both：both 会在动画结束后把终态 transform
+       固化为 identity matrix（等价于持久包含块），backwards 无延迟时只影响
+       延迟前，结束后计算值回退到 none，页面内 fixed 后代包含块不受影响。 */
+    --lux-page-enter-animation: luxury-page-enter var(--lux-dur-cinema) var(--lux-ease-soft) backwards;
+    --lux-stagger-animation: luxury-stagger-in var(--lux-dur-slow) var(--lux-ease-out) backwards;
+    --lux-shimmer-display: block;
+    --lux-breath-animation: luxury-breath 2.4s ease-in-out infinite;
+}
+
+/* ============================================================
+   ② 体系层
+   ============================================================ */
+
+body:not(.dark-theme):not(.minimal-mode)::before {
+    animation: var(--lux-atmosphere-before);
+    background-position: center;
+}
+
+body:not(.dark-theme):not(.minimal-mode)::after {
+    background: var(--lux-atmosphere-layer);
+    background-size: 150% 150%;
+    animation: var(--lux-atmosphere-after);
+}
+
+/* 后台标签暂停非必要的环境动画，回到前台自动恢复（appearance 的
+   visibilitychange 处理器切换 .tab-hidden，这里只负责停动效）。 */
+html.tab-hidden body:not(.dark-theme):not(.minimal-mode)::before,
+html.tab-hidden body:not(.dark-theme):not(.minimal-mode)::after {
+    animation-play-state: paused;
+}
+
+@keyframes luxury-light-atmosphere {
+    0% { transform: scale(1.045) translate3d(-0.5%, -0.4%, 0); }
+    100% { transform: scale(1.085) translate3d(0.6%, 0.5%, 0); }
+}
+
+@keyframes luxury-light-glow {
+    0% { background-position: 0% 20%; }
+    100% { background-position: 100% 80%; }
+}
+
+/* —— L0/L1 玻璃容器（桌面端棱边由桌面增强层的 --light-glass-shadow 覆盖提供） —— */
+
+body:not(.dark-theme):not(.minimal-mode) .sidebar,
+body:not(.dark-theme):not(.minimal-mode) .page-header,
+body:not(.dark-theme):not(.minimal-mode) .chat-container,
+body:not(.dark-theme):not(.minimal-mode) .team-layout,
+body:not(.dark-theme):not(.minimal-mode) .card,
+body:not(.dark-theme):not(.minimal-mode) .config-card,
+body:not(.dark-theme):not(.minimal-mode) .kb-sync-card,
+body:not(.dark-theme):not(.minimal-mode) .provider-card,
+body:not(.dark-theme):not(.minimal-mode) .agent-card,
+body:not(.dark-theme):not(.minimal-mode) .skill-card,
+body:not(.dark-theme):not(.minimal-mode) .plugin-table-shell,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table-container,
+body:not(.dark-theme):not(.minimal-mode) .token-section,
+body:not(.dark-theme):not(.minimal-mode) .team-settings-panel,
+body:not(.dark-theme):not(.minimal-mode) .team-deployment-section,
+body:not(.dark-theme):not(.minimal-mode) .workspace-section,
+body:not(.dark-theme):not(.minimal-mode) .editor-container,
+body:not(.dark-theme):not(.minimal-mode) .guide-navigation,
+body:not(.dark-theme):not(.minimal-mode) .guide-outline,
+body:not(.dark-theme):not(.minimal-mode) .guide-article,
+body:not(.dark-theme):not(.minimal-mode) .page-state,
+body:not(.dark-theme):not(.minimal-mode) .data-state {
+    border-color: var(--light-glass-border);
+    box-shadow: var(--light-glass-shadow);
+    backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+    -webkit-backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sidebar {
+    background: var(--lux-surface-nav);
+    box-shadow: var(--lux-shadow-card);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .page-header {
+    background: var(--lux-surface-nav);
+    box-shadow: var(--lux-shadow-card);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .page-content {
+    background: var(--content-surface);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .card,
+body:not(.dark-theme):not(.minimal-mode) .config-card,
+body:not(.dark-theme):not(.minimal-mode) .provider-card,
+body:not(.dark-theme):not(.minimal-mode) .agent-card,
+body:not(.dark-theme):not(.minimal-mode) .skill-card,
+body:not(.dark-theme):not(.minimal-mode) .plugin-table-shell,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table-container,
+body:not(.dark-theme):not(.minimal-mode) .token-section,
+body:not(.dark-theme):not(.minimal-mode) .team-settings-panel,
+body:not(.dark-theme):not(.minimal-mode) .team-deployment-section,
+body:not(.dark-theme):not(.minimal-mode) .workspace-section,
+body:not(.dark-theme):not(.minimal-mode) .editor-container,
+body:not(.dark-theme):not(.minimal-mode) .guide-navigation,
+body:not(.dark-theme):not(.minimal-mode) .guide-outline,
+body:not(.dark-theme):not(.minimal-mode) .guide-article {
+    background: linear-gradient(145deg, var(--light-glass-card), var(--light-glass-panel));
+}
+
+/* 空态/加载态使用与卡片同一玻璃材质家族：不再叠加高 alpha 背景+高 alpha 渐变，
+   否则会变成接近纯白的平板，与周围的玻璃层次脱节。 */
+body:not(.dark-theme):not(.minimal-mode) .page-state,
+body:not(.dark-theme):not(.minimal-mode) .data-state {
+    background: linear-gradient(145deg, var(--light-glass-card), var(--light-glass-panel));
+}
+
+body:not(.dark-theme):not(.minimal-mode) .page-desc,
+body:not(.dark-theme):not(.minimal-mode) .cron-raw,
+body:not(.dark-theme):not(.minimal-mode) .update-version-label,
+body:not(.dark-theme):not(.minimal-mode) .update-notes p {
+    color: #475569;
+}
+
+/* —— L3 阅读层表单控件（alpha ≥0.80 保底可读性） —— */
+
+body:not(.dark-theme):not(.minimal-mode) .form-control,
+body:not(.dark-theme):not(.minimal-mode) .agent-form input,
+body:not(.dark-theme):not(.minimal-mode) .agent-form textarea,
+body:not(.dark-theme):not(.minimal-mode) .agent-form select,
+body:not(.dark-theme):not(.minimal-mode) .team-form input,
+body:not(.dark-theme):not(.minimal-mode) .team-form textarea,
+body:not(.dark-theme):not(.minimal-mode) .team-form select {
+    min-height: 42px;
+    background: var(--lux-surface-panel);
+    border-color: rgba(71, 85, 105, 0.78);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 3px 12px rgba(15, 23, 42, 0.04);
+    transition: border-color 220ms ease, box-shadow 220ms ease, background-color 220ms ease;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .form-control:focus,
+body:not(.dark-theme):not(.minimal-mode) .agent-form input:focus,
+body:not(.dark-theme):not(.minimal-mode) .agent-form textarea:focus,
+body:not(.dark-theme):not(.minimal-mode) .agent-form select:focus {
+    background: var(--lux-surface-hover);
+    border-color: var(--lux-accent-strong);
+    box-shadow: 0 0 0 4px rgba(176, 142, 88, 0.16), 0 8px 22px rgba(15, 23, 42, 0.08), inset 0 1px 0 #fff;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .feedback-form-card {
+    padding: 24px;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .feedback-form {
+    width: 100%;
+    max-width: 960px;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .feedback-meta-row {
+    align-items: start;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .feedback-public-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 42px;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .feedback-public-label > span {
+    color: var(--text);
+    font-weight: 500;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .team-settings-grid {
+    align-items: start;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .team-settings-grid > .form-group,
+body:not(.dark-theme):not(.minimal-mode) .team-settings-grid > .team-check-row {
+    min-height: 92px;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .team-settings-grid > .team-check-row {
+    align-items: flex-start;
+    background: var(--lux-surface-panel);
+    border-color: var(--lux-border);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .team-role-card {
+    background: var(--lux-surface-panel);
+    border-color: var(--lux-border-strong);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+body:not(.dark-theme):not(.minimal-mode) table thead,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table thead,
+body:not(.dark-theme):not(.minimal-mode) .plugin-table thead {
+    background: var(--lux-surface-thead);
+}
+
+body:not(.dark-theme):not(.minimal-mode) table tbody tr:hover,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody tr:hover {
+    background: var(--lux-surface-hover);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody {
+    background: var(--table-surface);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sessions-table {
+    --table-surface: var(--lux-surface-read);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody tr td {
+    background: var(--table-surface);
+}
+
+/* Sticky 操作列要覆盖横滚内容，但仍应与同一张表的材质一致。
+   亮色表格使用容器的玻璃层级，避免操作列变成独立的纯白阅读面板。 */
+body:not(.dark-theme):not(.minimal-mode) .sessions-table th.col-action,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .sessions-table th:last-child,
+body:not(.dark-theme):not(.minimal-mode) #page-collaboration .sessions-table th:last-child {
+    background: var(--lux-surface-thead);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .model-management-table thead,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table thead tr,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table thead th {
+    background: var(--lux-surface-thead) !important;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sessions-table td.col-action,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .sessions-table td:last-child,
+body:not(.dark-theme):not(.minimal-mode) #page-collaboration .sessions-table td:last-child,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody tr:hover td.col-action,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .sessions-table tbody tr:hover td:last-child,
+body:not(.dark-theme):not(.minimal-mode) #page-collaboration .sessions-table tbody tr:hover td:last-child {
+    background: var(--table-surface);
+}
+
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody tr:hover td,
+body:not(.dark-theme):not(.minimal-mode) .sessions-table tbody tr:hover td.col-action,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .sessions-table tbody tr:hover td:last-child,
+body:not(.dark-theme):not(.minimal-mode) #page-collaboration .sessions-table tbody tr:hover td:last-child {
+    background: var(--lux-surface-hover);
+}
+
+/* Model management keeps one readable body surface. Hover is communicated by
+   the existing focus/outline states so rows do not look like alternating bands. */
+body:not(.dark-theme):not(.minimal-mode) .model-management-table,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table tbody,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table tbody tr,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table tbody tr td,
+body:not(.dark-theme):not(.minimal-mode) .model-management-table tbody tr:hover td {
+    background: var(--lux-surface-read);
+}
+
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .model-management-table {
+    --table-surface: var(--lux-surface-read);
+}
+
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .model-management-table td.col-action,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .model-management-table td:last-child,
+body:not(.dark-theme):not(.minimal-mode) #page-model-management .model-management-table tbody tr:hover td {
+    background: var(--table-surface) !important;
+}
+
+/* —— 悬停上浮（既有行为，全局保留） —— */
+
+body:not(.dark-theme):not(.minimal-mode) .btn,
+body:not(.dark-theme):not(.minimal-mode) .card,
+body:not(.dark-theme):not(.minimal-mode) .agent-card,
+body:not(.dark-theme):not(.minimal-mode) .skill-card,
+body:not(.dark-theme):not(.minimal-mode) .file-card {
+    transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 240ms ease, border-color 220ms ease, background-color 220ms ease;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .card:hover,
+body:not(.dark-theme):not(.minimal-mode) .agent-card:hover,
+body:not(.dark-theme):not(.minimal-mode) .skill-card:hover,
+body:not(.dark-theme):not(.minimal-mode) .file-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--lux-shadow-2);
+}
+
+/* —— 动效 #8：页面切换 ——
+   仅声明 from 关键帧 + fill-mode: backwards：动画结束后 transform 回退到
+   元素自身值 none（both 会把终态固化为 identity matrix，形成持久包含块），
+   页面内 position:fixed 后代（.help-tip::after）不再被错位——
+   同时修复了既有缺陷（亮色下 help-tip 气泡错位，见需求 §10.1）。
+   桌面端：位移收敛到 6px + 微缩放 0.995→1，640ms 从容推近。 */
+body:not(.dark-theme):not(.minimal-mode) .page.active {
+    animation: var(--lux-page-enter-animation);
+}
+
+@keyframes luxury-page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(var(--lux-page-enter-y)) scale(var(--lux-page-enter-scale));
+    }
+}
+
+@keyframes luxury-page-fade-in {
+    from { opacity: 0; }
+}
+
+/* 工作区高度契约已移至中性层（base.css 变量 + chat/teams/workspace/guide.css），
+   亮色主题只保留材质与圆角，不再单独修改几何尺寸。 */
+
+body:not(.dark-theme):not(.minimal-mode) .guide-navigation,
+body:not(.dark-theme):not(.minimal-mode) .guide-outline,
+body:not(.dark-theme):not(.minimal-mode) .guide-article {
+    border-radius: 14px;
+}
+
+body:not(.dark-theme):not(.minimal-mode) .guide-article-scroll {
+    background: var(--lux-surface-nav);
+}
+
+/* ============================================================
+   ③ 分档层：效果强度三档（克制 / 标准 / 华丽）
+   标准档 = 变量层默认值，无需覆盖。三档只切变量值，不写重复样式。
+   ============================================================ */
+
+/* —— 克制：材质保留，氛围/仪式感动效关闭，页面切换仅淡入 —— */
+html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) {
+    --light-glass-blur: 16px;
+    --light-glass-float-blur: 22px;
+    --light-glass-saturate: 1.08;
+    /* 克制档表面：比标准更实（玻璃更薄 → 更实），让三档肉眼可辨 */
+    --lux-surface-nav: rgba(255, 255, 255, 0.62);
+    --lux-surface-panel: rgba(255, 255, 255, 0.68);
+    --lux-surface-card: rgba(255, 255, 255, 0.76);
+    --lux-surface-read: rgba(255, 255, 255, 0.90);
+    --lux-surface-float: rgba(255, 255, 255, 0.86);
+    --lux-surface-hover: rgba(255, 255, 255, 0.84);
+    --lux-surface-thead: rgba(255, 255, 255, 0.88);
+    --lux-shadow-card: var(--lux-shadow-1);
+    --lux-atmosphere-before: none;
+    --lux-atmosphere-after: none;
+    --lux-atmosphere-layer: none;
+    --lux-page-enter-y: 0;
+    --lux-page-enter-scale: 1;
+    --lux-dur-fast: 160ms;
+    --lux-dur-base: 240ms;
+    --lux-dur-slow: 360ms;
+    --lux-dur-cinema: 480ms;
+    --lux-page-enter-animation: luxury-page-fade-in var(--lux-dur-cinema) var(--lux-ease-glide) backwards;
+    --lux-shimmer-duration: 0ms;
+    --lux-shimmer-display: none;
+    --lux-stagger-animation: none;
+    --lux-breath-animation: none;
+}
+
+/* —— 华丽：更厚的玻璃、更深的阴影、更从容的节奏，不增加颜色 —— */
+html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) {
+    --light-glass-blur: 28px;
+    --light-glass-float-blur: 36px;
+    --light-glass-saturate: 1.22;
+    /* 华丽档表面：比标准更透（玻璃更厚 → 氛围透出更多），让三档肉眼可辨 */
+    --lux-surface-nav: rgba(255, 255, 255, 0.36);
+    --lux-surface-panel: rgba(255, 255, 255, 0.40);
+    --lux-surface-card: rgba(255, 255, 255, 0.46);
+    --lux-surface-read: rgba(255, 255, 255, 0.70);
+    --lux-surface-float: rgba(255, 255, 255, 0.58);
+    --lux-surface-hover: rgba(255, 255, 255, 0.56);
+    --lux-surface-thead: rgba(255, 255, 255, 0.60);
+    --lux-shadow-card: var(--lux-shadow-3), inset 0 0 24px rgba(255, 255, 255, 0.35);
+    --lux-atmosphere-layer:
+        linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.30) 45%,
+            rgba(255, 252, 246, 0.20) 52%, transparent 68%),
+        radial-gradient(60% 50% at 20% 12%, rgba(255, 253, 250, 0.62), transparent 60%),
+        radial-gradient(50% 45% at 82% 18%, rgba(252, 248, 242, 0.48), transparent 62%),
+        radial-gradient(70% 60% at 68% 88%, rgba(255, 255, 255, 0.44), transparent 66%);
+    --lux-atmosphere-before: luxury-light-atmosphere 48s ease-in-out infinite alternate;
+    --lux-atmosphere-after: luxury-light-glow 48s ease-in-out infinite alternate;
+    --lux-page-enter-y: 8px;
+    --lux-page-enter-scale: 0.992;
+    --lux-shimmer-duration: 800ms;
+    --lux-stagger-step: 55ms;
+    --lux-dur-fast: 200ms;
+    --lux-dur-base: 340ms;
+    --lux-dur-slow: 520ms;
+    --lux-dur-cinema: 800ms;
+}
+
+/* ============================================================
+   ④ 桌面增强层（min-width: 1024px）
+   本次新增的全部材质与动效都在这里；≤1023px 不加载，保持现状。
+   ============================================================ */
+
+@media (min-width: 1024px) {
+
+    /* —— 玻璃棱边：所有 L0/L1 容器统一内高光 + 抗发灰饱和度 —— */
+    body:not(.dark-theme):not(.minimal-mode) {
+        /* 聊天弹层（模型/思考/审批）是高遮蔽前景：表面用近不透明 reading 材质，
+           底层内容不得穿透；仅保留毛玻璃背景模糊（TS-08）。 */
+        --reasoning-popover-surface: var(--card-reading, var(--lux-surface-float));
+        --reasoning-popover-blur: blur(var(--light-glass-float-blur));
+    }
+
+    /* —— L1 扩容：本次新增的玻璃容器 —— */
+    body:not(.dark-theme):not(.minimal-mode) .evolution-table-container,
+    body:not(.dark-theme):not(.minimal-mode) .team-sidebar,
+    body:not(.dark-theme):not(.minimal-mode) .team-chat-panel,
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-filters,
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-groups {
+        border-color: var(--light-glass-border);
+        box-shadow: var(--light-glass-shadow);
+        backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+        -webkit-backdrop-filter: blur(var(--light-glass-blur)) saturate(var(--light-glass-saturate));
+    }
+
+    /* —— L2 浮层：弹窗 / toast / 登录卡 / 审批弹窗 —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .modal-content,
+    body:not(.dark-theme):not(.minimal-mode) .login-modal {
+        background: linear-gradient(160deg, var(--lux-surface-float), var(--lux-surface-read));
+        border-color: var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-card);
+        backdrop-filter: blur(var(--light-glass-float-blur)) saturate(var(--light-glass-saturate));
+        -webkit-backdrop-filter: blur(var(--light-glass-float-blur)) saturate(var(--light-glass-saturate));
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) #modal {
+        background: rgba(15, 23, 42, 0.30);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* 登场动效：scale 0.98→1 + 淡入，640ms 从容登场（仅声明 from，终态不残留 transform）。
+       仅声明 from 关键帧，安全审批弹窗的 animation:none !important 仍可正常覆盖。 */
+    body:not(.dark-theme):not(.minimal-mode) .modal.active .modal-content {
+        animation: luxury-modal-enter var(--lux-dur-cinema) var(--lux-ease-soft) backwards;
+    }
+
+    @keyframes luxury-modal-enter {
+        from {
+            opacity: 0;
+            transform: translateY(12px) scale(0.98);
+        }
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .toast {
+        background: linear-gradient(160deg, var(--lux-surface-float), var(--lux-surface-read));
+        border: 1px solid var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-card);
+        backdrop-filter: blur(var(--light-glass-float-blur)) saturate(var(--light-glass-saturate));
+        -webkit-backdrop-filter: blur(var(--light-glass-float-blur)) saturate(var(--light-glass-saturate));
+        animation: luxury-toast-enter var(--lux-dur-base) var(--lux-ease-spring) backwards;
+    }
+
+    /* 关闭动画保持原有滑出，不被 L2 入场覆盖 */
+    body:not(.dark-theme):not(.minimal-mode) .toast.toast-hide {
+        animation: slideOutRight 0.3s ease-in both;
+    }
+
+    @keyframes luxury-toast-enter {
+        from {
+            opacity: 0;
+            transform: translateX(40px) scale(0.96);
+        }
+    }
+
+    /* 安全审批详情弹窗（原生 <dialog>，top layer 不受页面包含块影响）升 L2 */
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-dialog {
+        background: linear-gradient(160deg, var(--lux-surface-float), var(--lux-surface-read));
+        border-color: var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-card);
+    }
+
+    /* —— 动效 #1：高光扫过（卡片 hover 一次性 600ms 扫过） —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .card,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card {
+        position: relative;
+        overflow: hidden;
+    }
+
+    /* 提供商卡片例外：它承载"更多"弹出菜单，overflow: hidden 会把菜单整块裁掉
+       （亮色模式菜单不完整的真实成因）。这里只放开溢出，不删装饰：高光扫过用的
+       ::after 用 inset: 0 + border-radius 收边，仍贴合卡片圆角。 */
+    body:not(.dark-theme):not(.minimal-mode) .provider-card {
+        position: relative;
+        overflow: visible;
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .card::after,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card::after,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card::after,
+    body:not(.dark-theme):not(.minimal-mode) .provider-card::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        display: var(--lux-shimmer-display);
+        background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.55) 50%, transparent 58%);
+        transform: translateX(-130%);
+        pointer-events: none;
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .card:hover::after,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card:hover::after,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card:hover::after,
+    body:not(.dark-theme):not(.minimal-mode) .provider-card:hover::after {
+        animation: luxury-shimmer var(--lux-shimmer-duration) var(--lux-ease-out);
+    }
+
+    @keyframes luxury-shimmer {
+        to { transform: translateX(130%); }
+    }
+
+    /* —— 动效 #3：弹性按压（仅按钮小控件使用 spring 曲线） —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .btn {
+        transition: transform var(--lux-dur-fast) var(--lux-ease-spring),
+            box-shadow var(--lux-dur-fast) var(--lux-ease-glide),
+            border-color var(--lux-dur-fast) var(--lux-ease-glide),
+            background-color var(--lux-dur-fast) var(--lux-ease-glide),
+            color var(--lux-dur-fast) var(--lux-ease-glide);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .btn:not(:disabled):active {
+        transform: scale(0.97);
+    }
+
+    /* —— 动效 #2：激活导航项 = 单层毛玻璃 + 贴底金线 —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .nav-item {
+        position: relative;
+    }
+
+    /* 选中态只用一层半透明底 + 模糊，不再叠加内阴影/发光，保持干净。 */
+    body:not(.dark-theme):not(.minimal-mode) .nav-item.active {
+        background: var(--lux-nav-active-bg);
+        border: 1px solid var(--lux-nav-active-border);
+        backdrop-filter: blur(var(--lux-nav-blur)) saturate(var(--lux-nav-saturate));
+        -webkit-backdrop-filter: blur(var(--lux-nav-blur)) saturate(var(--lux-nav-saturate));
+    }
+
+    /* 金线贴底居中、向内收边，两端渐变淡出，与 8px 圆角对齐，不再悬空。 */
+    body:not(.dark-theme):not(.minimal-mode) .nav-item.active::after {
+        content: '';
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        bottom: 1px;
+        height: 1.5px;
+        border-radius: 1px;
+        background: linear-gradient(90deg,
+            transparent, var(--lux-accent-strong) 22%,
+            var(--lux-accent-strong) 78%, transparent);
+        box-shadow: none;
+        pointer-events: none;
+    }
+
+    /* 华丽档：更厚的玻璃 + 暖金描边，白度仅略高于标准档，仍保持通透。 */
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .nav-item.active {
+        --lux-nav-blur: 30px;
+        --lux-nav-saturate: 1.28;
+        --lux-nav-active-bg: rgba(255, 255, 255, 0.38);
+        --lux-nav-active-border: rgba(176, 142, 88, 0.34);
+    }
+
+    /* —— 动效 #6：呼吸光（运行中状态指示） —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-status-indicator,
+    body:not(.dark-theme):not(.minimal-mode) .chat-setup-status-dot,
+    body:not(.dark-theme):not(.minimal-mode) .update-status-badge {
+        animation: var(--lux-breath-animation);
+    }
+
+    @keyframes luxury-breath {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.55; }
+    }
+
+    /* —— 动效 #4：渐入 stagger（标准档前 12 项；华丽档扩展到 16 项） —— */
+
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *,
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card {
+        animation: var(--lux-stagger-animation);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(2),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(2) { animation-delay: calc(var(--lux-stagger-step) * 1); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(3),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(3) { animation-delay: calc(var(--lux-stagger-step) * 2); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(4),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(4) { animation-delay: calc(var(--lux-stagger-step) * 3); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(5),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(5) { animation-delay: calc(var(--lux-stagger-step) * 4); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(6),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(6) { animation-delay: calc(var(--lux-stagger-step) * 5); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(7),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(7) { animation-delay: calc(var(--lux-stagger-step) * 6); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(8),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(8) { animation-delay: calc(var(--lux-stagger-step) * 7); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(9),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(9) { animation-delay: calc(var(--lux-stagger-step) * 8); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(10),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(10) { animation-delay: calc(var(--lux-stagger-step) * 9); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(11),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(11) { animation-delay: calc(var(--lux-stagger-step) * 10); }
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(12),
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(12) { animation-delay: calc(var(--lux-stagger-step) * 11); }
+
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(13),
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(13) { animation-delay: calc(var(--lux-stagger-step) * 12); }
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(14),
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(14) { animation-delay: calc(var(--lux-stagger-step) * 13); }
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(15),
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(15) { animation-delay: calc(var(--lux-stagger-step) * 14); }
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .card-grid > *:nth-child(16),
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .provider-grid > *:nth-child(16) { animation-delay: calc(var(--lux-stagger-step) * 15); }
+
+    @keyframes luxury-stagger-in {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+    }
+
+    /* —— 桌面端卡片悬停：棱边随阴影增强 —— */
+    body:not(.dark-theme):not(.minimal-mode) .card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .file-card:hover {
+        box-shadow: var(--lux-shadow-card);
+    }
+
+    /* 克制档：选中态保持 2.4.3 的极简做法——淡底 + 靛蓝字，无金线、无模糊。 */
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .nav-item.active {
+        background: var(--primary-light);
+        border-color: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .nav-item.active::after {
+        display: none;
+    }
+
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .card:hover,
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .agent-card:hover,
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .skill-card:hover,
+    html[data-luxury-level="restrained"] body:not(.dark-theme):not(.minimal-mode) .file-card:hover {
+        transform: translateY(-2px);
+    }
+
+    /* —— A 组 · 对话页 —— */
+
+    /* 欢迎区图标入场 + 快捷卡悬停节奏 */
+    body:not(.dark-theme):not(.minimal-mode) .welcome-icon {
+        animation: luxury-welcome-pop var(--lux-dur-slow) var(--lux-ease-spring) backwards;
+    }
+
+    @keyframes luxury-welcome-pop {
+        from {
+            opacity: 0;
+            transform: scale(0.9);
+        }
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .quick-prompt {
+        transition: transform var(--lux-dur-base) var(--lux-ease-out),
+            box-shadow var(--lux-dur-base) var(--lux-ease-out),
+            border-color var(--lux-dur-fast) var(--lux-ease-glide);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .quick-prompt:hover {
+        transform: translateY(-2px);
+        border-color: var(--lux-accent);
+        box-shadow: var(--lux-shadow-1);
+    }
+
+    /* —— B 组 · 列表 / 表格 / 卡片页 —— */
+
+    /* cron：任务行玻璃 */
+    body:not(.dark-theme):not(.minimal-mode) .cron-item {
+        background: var(--lux-surface-card);
+        border-color: var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-1);
+        transition: transform var(--lux-dur-base) var(--lux-ease-out), box-shadow var(--lux-dur-base) var(--lux-ease-out);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .cron-item:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--lux-shadow-2);
+    }
+
+    /* agents / mcp / cron：toolbar 融入背板。
+       内容区已有统一背板（--content-surface），横条再叠同色玻璃会形成
+       「板上板」硬边割裂（验收标准 A3：相邻区域表面同源），因此只保留
+       布局，不再自带表面材质。 */
+    body:not(.dark-theme):not(.minimal-mode) .agent-toolbar,
+    body:not(.dark-theme):not(.minimal-mode) .mcp-toolbar,
+    body:not(.dark-theme):not(.minimal-mode) .cron-toolbar {
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    /* 分页器融入背板（同上，避免硬边横条） */
+    body:not(.dark-theme):not(.minimal-mode) .pagination-container {
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    /* security-audit：notice 色带柔光 */
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-notice {
+        box-shadow: var(--lux-shadow-1);
+    }
+
+    /* evolution-review：overview 流程指示（marker / arrow）渐入 */
+    body:not(.dark-theme):not(.minimal-mode) .evolution-overview-marker,
+    body:not(.dark-theme):not(.minimal-mode) .evolution-overview-arrow {
+        animation: var(--lux-stagger-animation);
+    }
+
+    /* update：进度条柔光 */
+    body:not(.dark-theme):not(.minimal-mode) .progress-bar-fill {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.70), 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    /* —— C 组 · 表单 / 配置 / 状态页 —— */
+
+    /* environments：审批预设卡 hover 高光 */
+    body:not(.dark-theme):not(.minimal-mode) .approval-preset-card {
+        transition: transform var(--lux-dur-base) var(--lux-ease-out),
+            box-shadow var(--lux-dur-base) var(--lux-ease-out),
+            border-color var(--lux-dur-fast) var(--lux-ease-glide);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .approval-preset-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-2);
+    }
+
+    /* dreams：候选列表 stagger + 日记 L3 阅读层 */
+    body:not(.dark-theme):not(.minimal-mode) .dreams-candidates > * {
+        animation: var(--lux-stagger-animation);
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .dreams-diary {
+        background: var(--lux-surface-read);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* —— D 组 · 复杂布局页 —— */
+
+    /* teams：三栏玻璃分层（侧栏/聊天面板已入 L1 清单，成员/任务面板再进一档） */
+    body:not(.dark-theme):not(.minimal-mode) .team-member-panel {
+        background: var(--lux-surface-card);
+        border-color: var(--lux-border-strong);
+        box-shadow: var(--lux-shadow-1);
+    }
+
+    /* teams：计划卡使用静态暖金细边 */
+    body:not(.dark-theme):not(.minimal-mode) .team-plan-inline {
+        border-color: var(--lux-accent);
+    }
+
+    /* guide：大纲高亮节奏 */
+    body:not(.dark-theme):not(.minimal-mode) .guide-outline-list a {
+        transition: color var(--lux-dur-fast) var(--lux-ease-glide),
+            background-color var(--lux-dur-fast) var(--lux-ease-glide),
+            border-color var(--lux-dur-fast) var(--lux-ease-glide);
+    }
+
+    /* —— 华丽档附加：更深阴影与更明显上浮 —— */
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .card:hover,
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .agent-card:hover,
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .skill-card:hover,
+    html[data-luxury-level="opulent"] body:not(.dark-theme):not(.minimal-mode) .provider-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--lux-shadow-card);
+    }
+}
+
+/* ============================================================
+   主对话框工具行翻页（§8.4）
+   亮色华丽档下翻页是"滑过去"的：条带整体平移，看得清哪几个移出、哪几个
+   移入，而不是内容瞬间跳变。刻意不放进上面那个桌面增强层——翻页是功能
+   反馈，不是装饰，窄屏同样需要它来解释"按钮点下去发生了什么"。
+
+   暗色与极简不加载本块：`scrollLeft` 直接赋值即为瞬时跳转，
+   零新增动效与合成层开销。
+   ============================================================ */
+
+body:not(.dark-theme):not(.minimal-mode) .chat-composer-tools {
+    scroll-behavior: smooth;
+}
+
+/* ============================================================
+   降级块
+   ============================================================ */
+
+@media (max-width: 1023px) {
+    /* transform 会改变 fixed 遮罩的包含块，移动端页面切换只保留淡入，
+       且时长/曲线维持本次改动前的 420ms，移动端亮色表现整体保持现状。 */
+    body:not(.dark-theme):not(.minimal-mode) .page.active {
+        animation: luxury-page-fade-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:not(.dark-theme):not(.minimal-mode)::before,
+    body:not(.dark-theme):not(.minimal-mode)::after,
+    body:not(.dark-theme):not(.minimal-mode) .page.active {
+        animation: none;
+    }
+
+    /* 工具行翻页退回瞬时跳转：位置变化本身就是反馈，不需要补间。 */
+    body:not(.dark-theme):not(.minimal-mode) .chat-composer-tools {
+        scroll-behavior: auto;
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .btn,
+    body:not(.dark-theme):not(.minimal-mode) .card,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card,
+    body:not(.dark-theme):not(.minimal-mode) .file-card,
+    body:not(.dark-theme):not(.minimal-mode) .form-control {
+        transition: none;
+    }
+}
+
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+    body:not(.dark-theme):not(.minimal-mode) .card::after,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card::after,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card::after,
+    body:not(.dark-theme):not(.minimal-mode) .provider-card::after,
+    body:not(.dark-theme):not(.minimal-mode) .nav-item.active::after,
+    body:not(.dark-theme):not(.minimal-mode) .security-audit-status-indicator,
+    body:not(.dark-theme):not(.minimal-mode) .chat-setup-status-dot,
+    body:not(.dark-theme):not(.minimal-mode) .update-status-badge,
+    body:not(.dark-theme):not(.minimal-mode) .card-grid > *,
+    body:not(.dark-theme):not(.minimal-mode) .provider-grid > *,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card,
+    body:not(.dark-theme):not(.minimal-mode) .welcome-icon,
+    body:not(.dark-theme):not(.minimal-mode) .quick-prompt,
+    body:not(.dark-theme):not(.minimal-mode) .modal.active .modal-content,
+    body:not(.dark-theme):not(.minimal-mode) .toast,
+    body:not(.dark-theme):not(.minimal-mode) .dreams-candidates > *,
+    body:not(.dark-theme):not(.minimal-mode) .evolution-overview-marker,
+    body:not(.dark-theme):not(.minimal-mode) .evolution-overview-arrow {
+        animation: none;
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .quick-prompt,
+    body:not(.dark-theme):not(.minimal-mode) .approval-preset-card,
+    body:not(.dark-theme):not(.minimal-mode) .cron-item {
+        transition: none;
+    }
+
+    body:not(.dark-theme):not(.minimal-mode) .btn:not(:disabled):active,
+    body:not(.dark-theme):not(.minimal-mode) .card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .agent-card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .skill-card:hover,
+    body:not(.dark-theme):not(.minimal-mode) .file-card:hover {
+        transform: none;
+    }
+}

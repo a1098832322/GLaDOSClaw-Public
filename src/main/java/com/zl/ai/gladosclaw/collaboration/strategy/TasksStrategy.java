@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.collaboration.strategy;
 
 import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Setter;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -31,17 +32,11 @@ public class TasksStrategy extends AbstractCollaborationStrategy {
     private final ExecutorService executor;
 
     /** 执行上下文（层级模式需要用来创建 Agent，可为 null） */
+    @Setter
     private ExecutionContext executionContext;
 
     public TasksStrategy(CollaborationExecutorPool executorPool) {
         this.executor = executorPool.getExecutor();
-    }
-
-    /**
-     * 注入执行上下文（层级模式需要）
-     */
-    public void setExecutionContext(ExecutionContext executionContext) {
-        this.executionContext = executionContext;
     }
 
     @Override

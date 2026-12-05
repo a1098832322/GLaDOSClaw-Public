@@ -1,0 +1,113 @@
+:root {
+    color-scheme: light dark;
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --border: #dfe2e7;
+    --text: #1a1d23;
+    --muted: #6b7280;
+    --accent: #e87524;
+    --code-bg: #f0f1f3;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0d0e11;
+        --surface: #16171c;
+        --border: #2a2d34;
+        --text: #f2f3f5;
+        --muted: #a1a7b0;
+        --code-bg: #1f2126;
+    }
+}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body {
+    overflow: hidden;
+    color: var(--text);
+    background: var(--bg);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.file-title {
+    overflow: hidden;
+    flex: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.file-kind { color: var(--muted); font-size: 12px; }
+#preview { width: 100%; height: calc(100% - 48px); overflow: auto; }
+
+.image-viewer {
+    display: grid;
+    width: 100%;
+    min-height: 100%;
+    padding: 28px;
+    place-items: center;
+    background: #202226;
+}
+.image-viewer img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100vh - 104px);
+    object-fit: contain;
+}
+
+.document {
+    width: min(980px, calc(100% - 48px));
+    min-height: calc(100% - 48px);
+    margin: 24px auto;
+    padding: 32px 42px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+.document.md h1, .document.md h2, .document.md h3, .document.md h4, .document.html h1, .document.html h2, .document.html h3, .document.html h4 { line-height: 1.25; margin: 1.4em 0 .55em; }
+.document.md h1, .document.html h1 { font-size: 28px; }
+.document.md h2, .document.html h2 { font-size: 22px; }
+.document.md h3, .document.html h3 { font-size: 18px; }
+.document.md p, .document.md ul, .document.md ol, .document.md blockquote { margin: .8em 0; }
+.document.md a { color: var(--accent); }
+.document.md img { max-width: 100%; height: auto; }
+.document.md pre { overflow: auto; padding: 14px 16px; border-radius: 6px; background: var(--code-bg); }
+.document.md code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.document.md :not(pre) > code { padding: 2px 4px; border-radius: 4px; background: var(--code-bg); }
+.document.md blockquote { margin-left: 0; padding-left: 16px; border-left: 3px solid var(--border); color: var(--muted); }
+.document.md table { width: 100%; border-collapse: collapse; }
+.document.md th, .document.md td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; }
+.document.md .mermaid-chart { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; min-width: 0; overflow: auto; }
+.document.md .mermaid-svg { display: flex; justify-content: center; min-width: min-content; padding: 8px; }
+.document.md .mermaid-svg svg { display: block; max-width: 100%; height: auto; }
+.document.md .mermaid-source { border: 1px solid var(--border); border-radius: 6px; background: var(--code-bg); }
+.document.md .mermaid-source summary { padding: 6px 10px; color: var(--muted); cursor: pointer; font-size: 12px; }
+.document.md .mermaid-source pre { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.document.md .mermaid-error { color: #dc2626; }
+
+.text-viewer {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 24px 28px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    background: var(--surface);
+}
+
+.empty, .error { padding: 48px; color: var(--muted); text-align: center; }
+
+.document.html img { max-width: 100%; height: auto; }
+.document.html table { width: 100%; border-collapse: collapse; }
+.document.html th, .document.html td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; }

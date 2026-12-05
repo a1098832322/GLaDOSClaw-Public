@@ -10,9 +10,13 @@ import com.zl.ai.gladosclaw.evolution.EvaluationFeedback;
 import com.zl.ai.gladosclaw.evolution.FeedbackManager;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.providers.ProviderLogSanitizer;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
+import com.zl.ai.gladosclaw.runtime.ExecutionStageBudget;
+import lombok.Setter;
 
 import java.nio.file.Paths;
 import java.util.*;
@@ -32,10 +36,13 @@ public class AgentOrchestrator {
     private final CollaborationExecutorPool executorPool;
 
     /** 调用方的会话管理器（可选，用于将协同结论回流到主会话） */
+    @Setter
     private volatile SessionManager callerSessionManager;
 
     /** 反馈管理器（可选，用于将协同结果反馈到 evolution 系统） */
+    @Setter
     private volatile FeedbackManager feedbackManager;
+    private volatile ExecutionStageBudget stageBudget;
 
     public AgentOrchestrator(LLMProvider provider, ToolRegistry tools, String workspace,
                               String model, int maxIterations, int maxTokens) {
@@ -70,17 +77,16 @@ public class AgentOrchestrator {
     }
 
     /**
-     * 注入调用方的会话管理器，用于将协同结论回流到主会话历史
+     * 注入安全审批服务，使协同子代理的工具调用在越界/敏感操作时能弹出用户审批窗口。
      */
-    public void setCallerSessionManager(SessionManager callerSessionManager) {
-        this.callerSessionManager = callerSessionManager;
+    public void setSecurityApprovalService(SecurityApprovalService service) {
+        executionContext.setSecurityApprovalService(service);
     }
 
-    /**
-     * 注入反馈管理器，用于将协同结果反馈到 evolution 系统
-     */
-    public void setFeedbackManager(FeedbackManager feedbackManager) {
-        this.feedbackManager = feedbackManager;
+    /** Binds one stage budget to every role and workflow approval in this run. */
+    public void setStageBudget(ExecutionStageBudget stageBudget) {
+        this.stageBudget = stageBudget;
+        executionContext.setStageBudget(stageBudget);
     }
 
     // ----- 策略实例（每种 Mode 对应一个策略） -----
@@ -111,7 +117,7 @@ public class AgentOrchestrator {
             case WORKFLOW -> workflowStrategy;
         };
     }
-    
+
     /**
      * 启动多Agent协同
      * 
@@ -122,7 +128,7 @@ public class AgentOrchestrator {
     public String orchestrate(CollaborationConfig config, String userInput) {
         return orchestrateWithStream(config, userInput, null);
     }
-    
+
     /**
      * 启动多Agent协同（流式版本）
      * 支持通过回调输出协同过程信息。
@@ -134,19 +140,21 @@ public class AgentOrchestrator {
      */
     public String orchestrateWithStream(CollaborationConfig config, String userInput,
                                         LLMProvider.EnhancedStreamCallback callback) {
+        if (stageBudget != null) executionContext.setStageBudget(stageBudget);
         String modeStr = config.getMode().name();
         String goal = config.getGoal();
-        
+        String activityId = "collaboration-" + java.util.UUID.randomUUID();
+
         logger.info("启动多Agent协同", Map.of(
                 "mode", modeStr,
                 "goal", goal != null ? goal : "N/A"
         ));
-        
+
         // 通过回调输出协同开始事件
         if (callback != null) {
-            callback.onEvent(StreamEvent.collaborateStart(modeStr, goal != null ? goal : userInput));
+            callback.onEvent(StreamEvent.collaborateStart(modeStr, goal != null ? goal : userInput, activityId));
         }
-        
+
         // 1. 创建共享上下文，传递流式回调
         SharedContext context = new SharedContext(config.getGoal(), userInput);
         context.setStreamCallback(callback);
@@ -172,19 +180,19 @@ public class AgentOrchestrator {
             config.getWorkflow().setVariable("selfReflectionEnabled", true);
             config.getWorkflow().setVariable("maxReflectionRetries", config.getMaxReflectionRetries());
         }
-        
+
         // 2. 根据角色配置创建Agent执行器
         List<RoleAgent> agents = createAgents(config);
-        
+
         boolean isHierarchyStyle = config.getMode() == CollaborationConfig.Mode.TASKS
                 && config.getTasksStyle() == CollaborationConfig.TasksStyle.HIERARCHY;
         if (agents.isEmpty() && !isHierarchyStyle) {
             return "未配置参与角色，无法启动协同";
         }
-        
+
         // 3. 获取对应策略
         CollaborationStrategy strategy = resolveStrategy(config);
-        
+
         // 4. 执行协同流程
         try {
             String result = strategy.execute(context, agents, config);
@@ -200,7 +208,7 @@ public class AgentOrchestrator {
 
             // 通过回调输出协同结束事件
             if (callback != null) {
-                callback.onEvent(StreamEvent.collaborateEnd(modeStr, result));
+                callback.onEvent(StreamEvent.collaborateEnd(modeStr, result, activityId));
             }
 
             // 6. 构建并保存协同记录
@@ -240,7 +248,8 @@ public class AgentOrchestrator {
                     logger.error("降级执行也失败", Map.of("error", fallbackError.getMessage()));
                 }
             }
-            return "协同执行失败: " + e.getMessage();
+            // 该文本会作为工具结果持久化进会话并在后续每轮重发，必须脱敏限长
+            return "协同执行失败: " + ProviderLogSanitizer.safeExcerpt(e.getMessage());
         }
     }
 
@@ -260,16 +269,16 @@ public class AgentOrchestrator {
         try {
             String sessionId = executionContext.getSessionId();
             String workspace = executionContext.getWorkspace();
-            
+
             // 构建协同记录
             CollaborationRecord record = CollaborationRecord.fromContext(context, config, sessionId);
             record.setConclusion(result);
             record.setStatus((forcedStatus != null ? forcedStatus : resolveRecordStatus(context, config)).name());
-            
+
             // 保存到 workspace/collaboration/ 目录
             String collabDir = Paths.get(workspace, "collaboration").toString();
             String filePath = record.saveTo(collabDir);
-            
+
             logger.info("协同记录已保存", Map.of(
                     "sessionId", sessionId,
                     "filePath", filePath
@@ -311,7 +320,7 @@ public class AgentOrchestrator {
         }
         return CollaborationRecord.Status.SUCCESS;
     }
-    
+
     /**
      * 将协同结论回流到调用方的主会话历史
      * 使协同结果在用户的会话历史中可见，提升用户体验
@@ -444,7 +453,7 @@ public class AgentOrchestrator {
      */
     private List<RoleAgent> createAgents(CollaborationConfig config) {
         List<RoleAgent> agents = new ArrayList<>();
-        
+
         List<AgentRole> roles = config.getRoles();
         if (roles == null || roles.isEmpty()) {
             // 对于分层决策，角色在 HierarchyConfig 中定义
@@ -454,7 +463,7 @@ public class AgentOrchestrator {
             }
             return agents;
         }
-        
+
         for (AgentRole role : roles) {
             // 使用 ExecutionContext 的工厂方法统一创建 RoleAgent
             RoleAgent executor = executionContext.createAgentExecutor(role);
@@ -465,10 +474,10 @@ public class AgentOrchestrator {
                     "roleName", role.getRoleName()
             ));
         }
-        
+
         return agents;
     }
-    
+
     /**
      * 获取支持的协同模式列表
      */

@@ -65,7 +65,8 @@ public class LLMAwareHarnessSelector implements HarnessSelector {
         messages.add(new Message("system", system));
         messages.add(new Message("user", nl));
         LLMResponse resp = provider.chat(messages, Collections.emptyList(), model,
-                Map.of("max_tokens", 200, "temperature", 0.2));
+                Map.of("max_tokens", 200, "temperature", 0.2,
+                        "_usage_source", "harness", "_usage_origin", "LLMAwareHarnessSelector.parseProfile"));
         if (resp == null || resp.getContent() == null) return null;
 
         JsonNode node = MAPPER.readTree(extractJson(resp.getContent()));

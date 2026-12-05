@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.skills;
 
 import com.zl.ai.gladosclaw.marketplace.MarketplaceArchiveInstaller;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.net.ProxySupport;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
@@ -72,7 +73,7 @@ public class SkillsInstaller {
     private final Map<String, Boolean> installing = new ConcurrentHashMap<>();
 
     // 复用 HttpClient，避免每次下载都重新建立连接池
-    private final HttpClient httpClient = HttpClient.newBuilder()
+    private final HttpClient httpClient = ProxySupport.apply(HttpClient.newBuilder())
             .connectTimeout(Duration.ofSeconds(30))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();

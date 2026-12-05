@@ -1,0 +1,39 @@
+{"text": "生成图片：一只在雨夜霓虹街道上的橘猫，电影感", "expected": ["image-gen"]}
+{"text": "帮我生成一张图作为手机壁纸，主题是雪山和湖泊", "expected": ["image-gen"]}
+{"text": "画一张水彩风格的森林插画，横版", "expected": ["image-gen"]}
+{"text": "做一张海报设计，主体是咖啡杯，留出标题位置", "expected": ["image-gen"]}
+{"text": "给这个新耳机生成产品图，白底电商风格", "expected": ["image-gen"]}
+{"text": "参考这个角色立绘，换成坐姿但服装保持一致", "expected": ["image-gen"]}
+{"text": "生成图像，内容是未来城市的日落全景", "expected": ["image-gen"]}
+{"text": "帮我生图：极简陶瓷花瓶，柔光摄影", "expected": ["image-gen"]}
+{"text": "创作一张概念图，表现漂浮海面的天空城堡", "expected": ["image-gen"]}
+{"text": "修改这张图片，把背景换成浅灰，产品不要变", "expected": ["image-gen"]}
+{"text": "Generate an image of a red bicycle in a studio", "expected": ["image-gen"]}
+{"text": "Create an illustration for a children's book about space", "expected": ["image-gen"]}
+{"text": "We need concept art for a small desert outpost", "expected": ["image-gen"]}
+{"text": "Edit this image to remove the unwanted background clutter", "expected": ["image-gen"]}
+{"text": "画一张文章封面插画，不要任何文字", "expected": ["image-gen"]}
+{"text": "请做图片编辑，把人物衣服改成深蓝色", "expected": ["image-gen"]}
+{"text": "设计一款产品图，金属质感，45 度俯视", "expected": ["image-gen"]}
+{"text": "帮我画一张人物头像，参考附件保留五官特征", "expected": ["image-gen"]}
+{"text": "生成图片前先给两个不同构图，我选择后继续", "expected": ["image-gen"]}
+{"text": "为公众号制作一张扁平插画风格的横版封面", "expected": ["image-gen"]}
+{"text": "把这些照片剪成十五秒生成视频", "expected": ["video-gen"]}
+{"text": "图片查看器打不开了，怎么修复", "expected": []}
+{"text": "提取图片文字并整理成 Word 文档", "expected": ["office"]}
+{"text": "OCR 识别这张发票的金额", "expected": []}
+{"text": "把这张图里的产品做成可打印三维模型", "expected": ["modeling-3d"]}
+{"text": "给这段纯文字写一份宣传文案", "expected": ["writing"]}
+{"text": "打印机无法打印照片，显示缺墨", "expected": []}
+{"text": "把多张图片合并为一个 PDF 文件", "expected": ["office"]}
+{"text": "查看附件图片后告诉我图中有什么", "expected": []}
+{"text": "帮我写一个图像压缩脚本，不生成图片", "expected": ["coding"]}
+{"text": "这个网页海报布局错位了，帮我改 CSS", "expected": []}
+{"text": "用现有视频生成一张带字幕的封面 Word 文档", "expected": ["office"]}
+{"text": "给图像识别功能补测试用例", "expected": ["testing", "coding"]}
+{"text": "生成视频后用其中一帧做封面", "expected": ["video-gen"]}
+{"text": "识别图片里的猫咪品种", "expected": []}
+{"text": "把 PNG 批量转成 JPG", "expected": []}
+{"text": "获取图片的分辨率", "expected": []}
+{"text": "图床链接无法访问", "expected": []}
+{"text": "将截图贴进演示文稿", "expected": []}

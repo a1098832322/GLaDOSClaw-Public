@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>辐射三叶警示</title>
+  <desc>中央实心圆与三瓣宽扇形构成的辐射警示符号。</desc>
+
+  <g>
+      <path data-part="trefoil-blade" d="M 170 107 A 172 172 0 0 1 342 107 L 285 205.8 A 58 58 0 0 0 227 205.8 Z" fill="var(--art-amber, #FFC75E)"/>
+      <path data-part="trefoil-blade" d="M 428 256 A 172 172 0 0 1 342 405 L 285 306.2 A 58 58 0 0 0 314 256 Z" fill="var(--art-amber, #FFC75E)"/>
+      <path data-part="trefoil-blade" d="M 170 405 A 172 172 0 0 1 84 256 L 198 256 A 58 58 0 0 0 227 306.2 Z" fill="var(--art-amber, #FFC75E)"/>
+    <circle data-part="core" cx="256" cy="256" r="28" fill="var(--art-amber, #FFC75E)" stroke="#B87827" stroke-width="3"/>
+  </g>
+</svg>
+

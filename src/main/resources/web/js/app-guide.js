@@ -96,12 +96,15 @@ GLaDOSConsole.prototype.loadGuidePage = async function () {
     };
 
     const renderMarkdown = (markdown, path) => {
-        const overviewSource = path === guidePath
-            ? `# GLaDOS Claw 用户指南\n\n${markdown.split(/## 正文\s*/)[1] || markdown}`
+        const overviewSource = path === guidePath && /## 正文\s*/.test(markdown)
+            ? `# GLaDOS Claw 用户指南\n\n${markdown.split(/## 正文\s*/)[1]}`
             : markdown;
         if (typeof marked === 'undefined') throw new Error('Markdown 渲染组件未加载');
         content.innerHTML = marked.parse(overviewSource);
         content.dataset.guidePath = path;
+        content.querySelectorAll('img[src^="docs/guide-images/"]').forEach((image) => {
+            image.setAttribute('src', '/' + image.getAttribute('src'));
+        });
         content.querySelectorAll('a').forEach((link) => {
             const linkedPath = resolveGuidePath(link.getAttribute('href') || '', path);
             if (!linkedPath) return;
@@ -121,11 +124,14 @@ GLaDOSConsole.prototype.loadGuidePage = async function () {
                 item.classList.toggle('is-active', active);
                 item.setAttribute('aria-current', active ? 'page' : 'false');
             });
-            content.innerHTML = '<div class="guide-loading">正在载入文档...</div>';
+            this.renderDataState(content, 'loading', { detail: '正在读取用户手册…' });
             renderMarkdown(await fetchMarkdown(path), path);
         } catch (error) {
             GLaDOSLogger.error('Failed to load user guide:', error);
-            content.innerHTML = `<div class="guide-error">${this.escapeHtml(error.message || '用户手册加载失败')}</div>`;
+            this.renderDataState(content, 'error', {
+                detail: error.message || '用户手册加载失败',
+                onRetry: () => showArticle(path)
+            });
         }
     };
 
@@ -148,7 +154,7 @@ GLaDOSConsole.prototype.loadGuidePage = async function () {
     document.getElementById('guideOutline')?.addEventListener('click', (event) => {
         const item = event.target.closest('.guide-outline-item[data-target]');
         const heading = item && document.getElementById(item.dataset.target);
-        if (heading) heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (heading) heading.scrollIntoView({ block: 'start', behavior: document.body.classList.contains('low-power') ? 'auto' : 'smooth' });
     });
 
     try {
@@ -157,6 +163,9 @@ GLaDOSConsole.prototype.loadGuidePage = async function () {
         renderMarkdown(state.guideSource, guidePath);
     } catch (error) {
         GLaDOSLogger.error('Failed to initialize user guide:', error);
-        content.innerHTML = `<div class="guide-error">${this.escapeHtml(error.message || '用户手册加载失败')}</div>`;
+        this.renderDataState(content, 'error', {
+            detail: error.message || '用户手册加载失败',
+            onRetry: () => showArticle(guidePath)
+        });
     }
 };

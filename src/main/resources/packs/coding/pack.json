@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "coding",
+  "version": "1.0.0",
+  "name": "编码开发",
+  "description": "结构化编码工作流：先摸底再小步修改，改动必须验证，大改动派子代理复核",
+  "icon": "code",
+  "domains": [
+    "coding",
+    "development"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "写代码",
+        "改代码",
+        "修 bug",
+        "修bug",
+        "重构这段",
+        "实现一个函数",
+        "实现这个功能",
+        "编译报错",
+        "跑一下测试",
+        "代码审查",
+        "提交代码",
+        "跑测试",
+        "补个单测",
+        "改一下这个方法",
+        "报错了",
+        "这个报错",
+        "空指针异常",
+        "接口报错"
+      ],
+      "en": [
+        "fix the bug",
+        "refactor",
+        "compile error",
+        "unit test",
+        "code review",
+        "stack trace",
+        "stacktrace",
+        "npe",
+        "nullpointer",
+        "pull request"
+      ]
+    },
+    "patterns": [
+      "\\b[A-Za-z0-9_.-]+\\.(java|py|ts|tsx|js|jsx|go|rs|kt|rb|c|cpp|h|hpp|cs|php|swift|scala)\\b",
+      "\\b(git|mvn|gradle|npm|pnpm|yarn|pip|cargo|go|dotnet)\\s+(commit|push|build|test|install|run)\\b",
+      "(?:写|开发|实现|修复|修|修改|改|重构|审查|调试|定位|补|提交|编译|构建).{0,16}(?:代码|函数|方法|功能|插件|脚本|程序|单测|接口|页面|报错|异常|堆栈|提交|改动)",
+      "\\b(?:refactor|stack ?trace|code review|unit tests?|compile error|nullpointer)\\b"
+    ],
+    "negative": [
+      "程序不见了",
+      "怎么卸载程序",
+      "打印店",
+      "打印机",
+      "程序员工资",
+      "编程入门课",
+      "买键盘",
+      "不涉及代码修改",
+      "测试团队",
+      "报名网站",
+      "文件压缩工具"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [],
+    "tools": [
+      "read_file",
+      "edit_file",
+      "write_file",
+      "search_code",
+      "exec",
+      "spawn"
+    ],
+    "skills": []
+  },
+  "suggests": {
+    "packs": [
+      "testing"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "high"
+    }
+  },
+  "checklist": [
+    "构建、测试、lint 至少跑了一项并附关键输出",
+    "改动只涉及相关文件，无顺手重构",
+    "已报告改动文件清单与未覆盖的风险"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:84546819e89217172736325e427e379a4b4353454b2158361da88cf542b9c7f9",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

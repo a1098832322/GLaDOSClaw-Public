@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.runtime;
 
+import lombok.Getter;
+
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicLong;
@@ -11,8 +13,11 @@ public final class ExecutionRun {
     /** A terminal state cannot be overwritten by a late provider or tool result. */
     public enum State { RUNNING, CANCELLING, ABORTED, COMPLETED, FAILED }
 
+    @Getter
     private final String runId;
+    @Getter
     private final String parentRunId;
+    @Getter
     private final CancellationToken cancellation;
     private final long deadlineMillis;
     private final long tokenBudget;
@@ -51,9 +56,6 @@ public final class ExecutionRun {
         return new ExecutionRun(null, 0, tokenBudget);
     }
 
-    public String getRunId() { return runId; }
-    public String getParentRunId() { return parentRunId; }
-    public CancellationToken getCancellation() { return cancellation; }
     public boolean isCancelled() { return cancellation.isCancelled(); }
     public boolean isExpired() { return deadlineMillis > 0 && System.currentTimeMillis() >= deadlineMillis; }
     public long getReservedTokens() { return reservedTokens.get(); }

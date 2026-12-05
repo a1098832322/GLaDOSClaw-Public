@@ -8,10 +8,14 @@ import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.feedback.FeedbackEntry;
 import com.zl.ai.gladosclaw.feedback.FeedbackStore;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.web.SafeHttpFetcher;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -41,6 +45,15 @@ public class FeedbackHandler {
         String method = exchange.getRequestMethod();
         String cors = config.getGateway().getCorsOrigin();
 
+        // 远程反馈服务器：全部 /api/feedback 请求（版本号除外）由本端代发，
+        // 规避浏览器 CSP (connect-src 'self') 对跨域 fetch 的限制。
+        // 管理员接口的鉴权由远端服务自身负责。
+        String remoteServer = config.getExternalServices().getFeedbackServerUrl();
+        if (!isLocalFeedbackServer(remoteServer) && !path.equals(API + "/version")) {
+            proxyToRemote(exchange, remoteServer, cors);
+            return;
+        }
+
         // 判断是否为管理员操作：/all、/reply、/status 以及 DELETE 操作
         boolean isAdminOp = path.equals(API + "/all") || path.endsWith("/reply")
                 || path.endsWith("/status")
@@ -51,7 +64,7 @@ public class FeedbackHandler {
         // 管理员操作复用 Gateway 会话认证。认证未配置时管理员接口禁用，
         // 防止反馈系统成为绕过主认证的后门。
         if (isAdminOp) {
-            if (!config.getGateway().isAuthEnabled()) {
+            if (!config.isAuthEnabled()) {
                 WebUtils.sendJson(exchange, 403, WebUtils.errorJson("需要管理员权限"), cors);
                 return;
             }
@@ -83,6 +96,100 @@ public class FeedbackHandler {
         } catch (Exception e) {
             logger.error("Feedback API error", Map.of("error", e.getMessage()));
             WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), cors);
+        }
+    }
+
+    /**
+     * 将 /api/feedback 请求代发到远程反馈服务器并中继响应（方法/路径/查询串/请求体
+     * 原样转发）。
+     *
+     * <p>地址由用户在「环境配置 → 外部服务配置」中配置。转发经由
+     * {@link SafeHttpFetcher}，因此：禁止自动重定向、逐跳校验同源与目标地址、
+     * 请求体与响应体均有上限（SEC-P0-03）。此外路径与方法都走白名单，
+     * 避免该接口被当作通用代理使用。</p>
+     */
+    private void proxyToRemote(HttpExchange exchange, String remoteServer, String cors) throws IOException {
+        String base = remoteServer.replaceAll("/+$", "");
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+
+        // 路径白名单：只允许转发反馈接口自身的路径
+        if (!path.startsWith(API)) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("代理不支持的路径"), cors);
+            return;
+        }
+        // 方法白名单：拒绝 TRACE/OPTIONS 等非预期方法
+        if (!SafeHttpFetcher.isAllowedMethod(method)) {
+            exchange.getResponseHeaders().set("Allow",
+                    String.join(", ", new java.util.TreeSet<>(SafeHttpFetcher.ALLOWED_METHODS)));
+            WebUtils.sendJson(exchange, 405, WebUtils.errorJson("代理不支持的 HTTP 方法"), cors);
+            return;
+        }
+
+        String query = exchange.getRequestURI().getRawQuery();
+        String target = base + path + (query != null && !query.isBlank() ? "?" + query : "");
+
+        byte[] requestBody = null;
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            try {
+                String body = WebUtils.readRequestBodyLimited(exchange);
+                if (body != null && !body.isEmpty()) {
+                    requestBody = body.getBytes(StandardCharsets.UTF_8);
+                }
+            } catch (WebUtils.RequestBodyTooLargeException e) {
+                WebUtils.sendPayloadTooLarge(exchange, cors);
+                return;
+            }
+        }
+
+        SafeHttpFetcher.Result result;
+        try {
+            result = SafeHttpFetcher.execute(base, target, method, requestBody,
+                    SafeHttpFetcher.MAX_RESPONSE_BYTES);
+        } catch (SafeHttpFetcher.PayloadTooLargeException e) {
+            WebUtils.sendPayloadTooLarge(exchange, cors);
+            return;
+        } catch (SafeHttpFetcher.BlockedException e) {
+            // 策略拒绝（跨源重定向、命中内网地址白名单等）：明确返回 403 并留痕
+            logger.warn("Feedback proxy blocked", Map.of(
+                    "base", base, "path", path, "error", String.valueOf(e.getMessage())));
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("转发目标被安全策略拒绝"), cors);
+            return;
+        } catch (IOException e) {
+            logger.warn("Feedback proxy request failed", Map.of(
+                    "base", base, "path", path, "error", String.valueOf(e.getMessage())));
+            WebUtils.sendJson(exchange, 502, WebUtils.errorJson("反馈服务器不可达：" + e.getMessage()), cors);
+            return;
+        }
+
+        String contentType = result.contentType();
+        exchange.getResponseHeaders().set("Content-Type",
+                contentType != null && !contentType.isBlank()
+                        ? contentType : "application/json; charset=utf-8");
+
+        byte[] responseBody = result.body();
+        long contentLength = (responseBody.length == 0 || "HEAD".equals(method)) ? -1 : responseBody.length;
+        exchange.sendResponseHeaders(result.status(), contentLength);
+        if (contentLength > 0) {
+            exchange.getResponseBody().write(responseBody);
+        }
+        exchange.getResponseBody().close();
+    }
+
+    /**
+     * 反馈服务器是否为本控制台自身：空地址或 localhost/回环地址视为本地
+     * （直接使用本地存储，不代发，避免代理转发给自己造成死循环）。
+     */
+    private boolean isLocalFeedbackServer(String url) {
+        if (url == null || url.isBlank()) return true;
+        try {
+            String host = URI.create(url).getHost();
+            if (host == null) return true;
+            String h = host.toLowerCase(Locale.ROOT);
+            return "localhost".equals(h) || "127.0.0.1".equals(h)
+                    || "::1".equals(h) || "[::1]".equals(h);
+        } catch (IllegalArgumentException e) {
+            return true;
         }
     }
 

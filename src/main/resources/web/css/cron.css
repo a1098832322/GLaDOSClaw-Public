@@ -7,7 +7,7 @@
 
 /* Cron List */
 .cron-list {
-    background: var(--card);
+    background: var(--card-reading, var(--card));
     border: 1px solid var(--border);
     border-radius: 12px;
 }
@@ -39,6 +39,23 @@
 .cron-meta {
     font-size: 13px;
     color: var(--text-secondary);
+}
+
+/* 原表达式仅用于排障，弱化展示；任务消息完整保留并可换行 */
+.cron-raw {
+    margin-top: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-muted, var(--text-secondary));
+    overflow-wrap: anywhere;
+}
+
+.cron-message {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 /* Cron Actions */

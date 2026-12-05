@@ -3,11 +3,16 @@ package com.zl.ai.gladosclaw.collaboration;
 import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.runtime.ExecutionStageBudget;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
 import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -19,20 +24,29 @@ import java.util.UUID;
  */
 public class ExecutionContext {
 
+    @Getter
     private final LLMProvider provider;
+    @Getter
     private final ToolRegistry tools;
+    @Getter
     private final String workspace;
+    @Getter
     private final String model;
+    @Getter
     private final int maxIterations;
     private final int maxTokens;
 
     /** 共享会话管理器（协同场景下所有 RoleAgent 复用同一实例） */
+    @Getter
     private final SessionManager sharedSessionManager;
 
     /** 协同会话 ID（使用 UUID 短格式，用于日志关联和调试） */
+    @Getter
     private final String sessionId;
 
     /** 基础系统提示词（可选，用于传递主 Agent 的核心身份信息） */
+    @Getter
+    @Setter
     private String baseSystemPrompt;
 
     /** RoleAgent 序号计数器（用于生成唯一的协同会话内序号） */
@@ -43,8 +57,18 @@ public class ExecutionContext {
     private final RoleModelBinding defaultBinding;
     private final RoleModelResolver roleModelResolver;
     /** Immutable caller behavior settings inherited by every default role executor. */
-    private final AgentExecutionContext agentExecutionContext;
+    @Setter
+    private volatile AgentExecutionContext agentExecutionContext;
+    @Getter
+    @Setter
     private volatile CancellationToken cancellationToken;
+
+    /** 安全审批服务（由 AgentOrchestrator 注入），使协同子代理的越界工具调用可弹出用户审批窗口 */
+    @Setter
+    private volatile SecurityApprovalService securityApprovalService;
+    @Getter
+    @Setter
+    private volatile ExecutionStageBudget stageBudget;
 
     public ExecutionContext(LLMProvider provider, ToolRegistry tools,
                             String workspace, String model, int maxIterations, int maxTokens) {
@@ -116,7 +140,7 @@ public class ExecutionContext {
         role.setModel(binding.actualModel());
         role.setModelOverrideSource(binding.source());
         AgentExecutionContext roleExecutionContext = deriveRoleExecutionContext(binding);
-        return new RoleAgent(role,
+        RoleAgent agent = new RoleAgent(role,
                 binding.provider(),
                 tools,
                 sharedSessionManager,
@@ -127,6 +151,9 @@ public class ExecutionContext {
                 baseSystemPrompt,
                 maxTokens,
                 binding.providerName(), cancellationToken, roleExecutionContext);
+        agent.getReActExecutor().setStageBudget(stageBudget);
+        agent.setSecurityApprovalService(securityApprovalService);
+        return agent;
     }
 
     /**
@@ -138,7 +165,9 @@ public class ExecutionContext {
         if (agentExecutionContext == null) return null;
         if (agentExecutionContext.provider() == binding.provider()
                 && agentExecutionContext.providerName().equals(binding.providerName())
-                && agentExecutionContext.actualModel().equals(binding.actualModel())) {
+                && agentExecutionContext.actualModel().equals(binding.actualModel())
+                && agentExecutionContext.reasoningProtocol() == binding.reasoningProtocol()
+                && agentExecutionContext.reasoningLevel().equals(binding.reasoningLevel())) {
             return agentExecutionContext;
         }
         return new AgentExecutionContext(binding.provider(), binding.providerName(), binding.actualModel(),
@@ -148,14 +177,60 @@ public class ExecutionContext {
                 agentExecutionContext.tokenUsageStore(), agentExecutionContext.hookDispatcher(),
                 agentExecutionContext.revision(), agentExecutionContext.cancellationToken(),
                 agentExecutionContext.toolInvocationPolicy(), agentExecutionContext.executionId(),
-                agentExecutionContext.parentExecutionId());
+                agentExecutionContext.parentExecutionId(), agentExecutionContext.rootExecutionId(),
+                agentExecutionContext.actorId(), agentExecutionContext.tenantId(),
+                agentExecutionContext.projectId(), agentExecutionContext.sessionId(),
+                binding.reasoningProtocol(), binding.reasoningLevel(),
+                agentExecutionContext.reasoningLevels(), agentExecutionContext.reasoningDisableValue(),
+                agentExecutionContext.teamId(),
+                // VRT-02：角色模型绑定换了模型，快照必须随绑定重解，不得沿用父上下文的
+                roleModelSnapshotName(binding.actualModel()),
+                roleModelSnapshotVision(binding.actualModel()),
+                agentExecutionContext.sessionWorkspace());
+    }
+
+    /** 角色模型绑定的登记名快照：definitions 键命中即登记名；按实际 ID 反查时取键。 */
+    private String roleModelSnapshotName(String actualModel) {
+        var matched = findDefinitionEntry(actualModel);
+        return matched == null ? "" : matched.getKey();
+    }
+
+    private boolean roleModelSnapshotVision(String actualModel) {
+        var matched = findDefinitionEntry(actualModel);
+        return matched != null && matched.getValue().isSupportsVision();
+    }
+
+    /** 与 findModelDefinition 同一匹配口径，但保留 definitions 的键（登记名）。 */
+    private java.util.Map.Entry<String, ModelsConfig.ModelDefinition> findDefinitionEntry(String displayName) {
+        if (modelsConfig == null || displayName == null || displayName.isBlank()) return null;
+        var definitions = modelsConfig.getDefinitions();
+        var entry = definitions.containsKey(displayName) ? Map.entry(displayName, definitions.get(displayName)) : null;
+        if (entry == null && definitions.containsKey(displayName.replace('-', '_'))) {
+            String key = displayName.replace('-', '_');
+            entry = Map.entry(key, definitions.get(key));
+        }
+        if (entry == null && definitions.containsKey(displayName.replace('_', '-'))) {
+            String key = displayName.replace('_', '-');
+            entry = Map.entry(key, definitions.get(key));
+        }
+        if (entry == null) {
+            entry = definitions.entrySet().stream()
+                    .filter(e -> displayName.equals(e.getValue().getModel()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        return entry;
     }
 
     private RoleModelBinding resolveWithCurrentProvider(AgentRole role, RoleModelBinding fallback) {
         String roleModel = role.getModel();
         if (roleModel == null || roleModel.isBlank()) return fallback;
+        ModelsConfig.ModelDefinition definition = findModelDefinition(roleModel);
         return new RoleModelBinding(fallback.provider(), fallback.providerName(), resolveModelName(roleModel),
-                "role_model_definition:" + roleModel);
+                "role_model_definition:" + roleModel,
+                definition == null ? fallback.reasoningProtocol() : definition.getThinkingProtocol(),
+                definition == null ? fallback.reasoningLevel()
+                        : definition.resolveThinkingLevel(fallback.reasoningLevel()));
     }
 
     /**
@@ -167,58 +242,27 @@ public class ExecutionContext {
         if (modelsConfig == null || displayName == null || displayName.isBlank()) {
             return displayName;
         }
-        var def = modelsConfig.getDefinitions().get(displayName);
-        if (def == null) def = modelsConfig.getDefinitions().get(displayName.replace('-', '_'));
-        if (def == null) def = modelsConfig.getDefinitions().get(displayName.replace('_', '-'));
+        var def = findModelDefinition(displayName);
         if (def != null && def.getModel() != null && !def.getModel().isBlank()) {
             return def.getModel();
         }
         return displayName;
     }
 
-    public LLMProvider getProvider() {
-        return provider;
+    private ModelsConfig.ModelDefinition findModelDefinition(String displayName) {
+        if (modelsConfig == null || displayName == null || displayName.isBlank()) return null;
+        var definitions = modelsConfig.getDefinitions();
+        var def = definitions.get(displayName);
+        if (def == null) def = definitions.get(displayName.replace('-', '_'));
+        if (def == null) def = definitions.get(displayName.replace('_', '-'));
+        if (def == null) {
+            def = definitions.entrySet().stream()
+                    .filter(entry -> displayName.equals(entry.getValue().getModel()))
+                    .map(java.util.Map.Entry::getValue)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return def;
     }
 
-    public ToolRegistry getTools() {
-        return tools;
-    }
-
-    public String getWorkspace() {
-        return workspace;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public int getMaxIterations() {
-        return maxIterations;
-    }
-
-    public SessionManager getSharedSessionManager() {
-        return sharedSessionManager;
-    }
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    public String getBaseSystemPrompt() {
-        return baseSystemPrompt;
-    }
-
-    /**
-     * 设置基础系统提示词（可选）
-     * 子 Agent 将在构建消息时将其作为系统提示的前缀，继承主 Agent 的核心身份信息
-     *
-     * @param baseSystemPrompt 基础系统提示词
-     */
-    public void setBaseSystemPrompt(String baseSystemPrompt) {
-        this.baseSystemPrompt = baseSystemPrompt;
-    }
-
-    public void setCancellationToken(CancellationToken cancellationToken) {
-        this.cancellationToken = cancellationToken;
-    }
 }

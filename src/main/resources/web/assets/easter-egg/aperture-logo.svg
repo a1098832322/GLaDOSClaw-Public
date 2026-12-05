@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>Aperture 光圈标志</title>
+  <desc>八片快门叶片组成的 Aperture Science 光圈标志，中央空孔。</desc>
+
+  <defs>
+    <linearGradient id="aperture-blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7EEF3"/>
+      <stop offset="0.55" stop-color="#8BC7E8"/>
+      <stop offset="1" stop-color="#4F8CAE"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="3" opacity="0.18"/>
+  <path data-part="blade" d="M 430.3 185.6 A 188 188 0 0 1 432.7 320.3 L 321.4 314.9 A 88 88 0 0 0 343.9 259.1 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 429.1 329.5 A 188 188 0 0 1 335.5 426.4 L 260.6 343.9 A 88 88 0 0 0 316 320.4 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 326.4 430.3 A 188 188 0 0 1 191.7 432.7 L 197.1 321.4 A 88 88 0 0 0 252.9 343.9 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 182.5 429.1 A 188 188 0 0 1 85.6 335.5 L 168.1 260.6 A 88 88 0 0 0 191.6 316 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 81.7 326.4 A 188 188 0 0 1 79.3 191.7 L 190.6 197.1 A 88 88 0 0 0 168.1 252.9 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 82.9 182.5 A 188 188 0 0 1 176.5 85.6 L 251.4 168.1 A 88 88 0 0 0 196 191.6 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 185.6 81.7 A 188 188 0 0 1 320.3 79.3 L 314.9 190.6 A 88 88 0 0 0 259.1 168.1 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+  <path data-part="blade" d="M 329.5 82.9 A 188 188 0 0 1 426.4 176.5 L 343.9 251.4 A 88 88 0 0 0 320.4 196 Z" fill="url(#aperture-blade)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-width="2"/>
+</svg>
+

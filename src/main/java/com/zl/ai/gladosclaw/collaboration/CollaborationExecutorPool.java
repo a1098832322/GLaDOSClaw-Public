@@ -1,11 +1,13 @@
 package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.util.Map;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+@Getter
 /**
  * 多 Agent 协同公共线程池
  * <p>统一管理所有协同策略的并发执行，避免各策略各自创建线程池。
@@ -63,10 +65,6 @@ public class CollaborationExecutorPool {
                 "maxSize", maxSize,
                 "queueCapacity", QUEUE_CAPACITY
         ));
-    }
-
-    public ExecutorService getExecutor() {
-        return executor;
     }
 
     /**

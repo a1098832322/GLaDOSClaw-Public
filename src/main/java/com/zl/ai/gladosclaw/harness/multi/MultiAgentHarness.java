@@ -11,6 +11,7 @@ import com.zl.ai.gladosclaw.harness.HarnessStatus;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.multiagent.TaskBoard;
+import com.zl.ai.gladosclaw.multiagent.TaskStatusSnapshot;
 
 import java.util.Map;
 
@@ -73,27 +74,34 @@ public class MultiAgentHarness implements Harness {
         logger.info("Multi-agent harness abort requested", Map.of("teamId", teamId));
     }
 
+    /**
+     * 由任务看板推导执行状态。
+     *
+     * <p>本方法是被外部高频轮询的热路径：改用 {@link MultiAgentService#loadTaskStatuses}
+     * 的最小投影（仅 createdAt + status），不再在每次轮询时于团队锁内做全量看板深拷贝
+     * （ARCH-P1-02）。判定顺序与原实现完全一致。</p>
+     */
     @Override
     public HarnessStatus getStatus() {
         MultiAgentService svc = components.multiAgentService();
         if (svc == null || teamId == null) return HarnessStatus.IDLE;
-        TaskBoard tb = svc.loadTaskBoard(teamId);
-        java.util.List<TaskBoard.Task> submittedTasks = tb.tasks.stream()
-                .filter(task -> task.createdAt >= submittedAt)
-                .toList();
+        java.util.List<TaskStatusSnapshot> submittedTasks =
+                svc.loadTaskStatuses(teamId).stream()
+                        .filter(task -> task.createdAt() >= submittedAt)
+                        .toList();
         if (submittedTasks.isEmpty()) return HarnessStatus.RUNNING;
         if (submittedTasks.stream().anyMatch(task ->
-                task.status == TaskBoard.Status.PENDING || task.status == TaskBoard.Status.IN_PROGRESS)) {
+                task.status() == TaskBoard.Status.PENDING || task.status() == TaskBoard.Status.IN_PROGRESS)) {
             return HarnessStatus.RUNNING;
         }
-        if (submittedTasks.stream().anyMatch(task -> task.status == TaskBoard.Status.BLOCKED)) {
+        if (submittedTasks.stream().anyMatch(task -> task.status() == TaskBoard.Status.BLOCKED)) {
             return HarnessStatus.BLOCKED;
         }
-        if (submittedTasks.stream().allMatch(task -> task.status == TaskBoard.Status.CANCELLED)) {
+        if (submittedTasks.stream().allMatch(task -> task.status() == TaskBoard.Status.CANCELLED)) {
             return HarnessStatus.ABORTED;
         }
         if (submittedTasks.stream().allMatch(task ->
-                task.status == TaskBoard.Status.DONE || task.status == TaskBoard.Status.CANCELLED)) {
+                task.status() == TaskBoard.Status.DONE || task.status() == TaskBoard.Status.CANCELLED)) {
             return HarnessStatus.COMPLETED;
         }
         return HarnessStatus.RUNNING;

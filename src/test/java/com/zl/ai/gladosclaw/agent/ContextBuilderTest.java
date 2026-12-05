@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,9 +95,82 @@ class ContextBuilderTest {
         assertDoesNotThrow(() -> messages.add(Message.assistant("response")));
     }
 
-    /** 校验每条 tool 消息的 call_id 都被之前的 assistant(tool_calls) 声明过 */
+    @Test
+    @DisplayName("会话选择的工作空间会进入 AI 系统提示词")
+    void selectedConversationWorkspace_IsShownToModel() {
+        ContextBuilder builder = new ContextBuilder(tempDir.toString());
+        Path selected = tempDir.resolve("project");
+        assertDoesNotThrow(() -> java.nio.file.Files.createDirectories(selected));
+        assertDoesNotThrow(() -> java.nio.file.Files.writeString(selected.resolve("AGENTS.md"), "selected project guidance"));
+
+        List<Message> messages = builder.buildMessages(
+                List.of(), null, "查看项目文件", null, "web", "chat", "web:test", false, null,
+                selected.toString());
+
+        String systemPrompt = messages.get(0).getContent();
+        assertTrue(systemPrompt.contains("当前对话工作空间位于: " + selected.toAbsolutePath()),
+                "AI 必须看到用户为本会话选择的工作空间");
+        assertTrue(systemPrompt.contains("不要把系统数据工作空间误认为项目目录"));
+        assertTrue(systemPrompt.contains("selected project guidance"),
+                "会话工作空间中的引导文件必须进入系统提示词");
+    }
+
+    /**
+     * 并行工具调用只留下一半结果（另一条被预算/摘要裁剪，或上一轮在结果写回前中断）时，
+     * 网关会以 400 "No tool output found for function call fc_..." 拒绝整段请求，
+     * 且该会话此后每轮都失败。请求构建必须补齐缺失结果的占位消息。
+     */
+    @Test
+    @DisplayName("声明了 tool_calls 但结果缺失时，构建请求会补齐占位结果")
+    void missingToolResult_IsBackfilledBeforeRequest() {
+        ContextBuilder builder = new ContextBuilder(tempDir.toString());
+
+        List<Message> history = new ArrayList<>();
+        history.add(Message.user("同时跑两个命令"));
+        Message assistant = Message.assistant("");
+        assistant.setToolCalls(List.of(
+                new ToolCall("fc_a", "exec", Map.of("command", "ls")),
+                new ToolCall("fc_b", "exec", Map.of("command", "pwd"))));
+        history.add(assistant);
+        history.add(Message.tool("fc_a", "a 的输出"));
+        history.add(Message.user("继续"));
+
+        List<Message> messages = builder.buildMessages(history, null, "继续", null, "web", "chat");
+
+        assertToolPairingValid(messages);
+        assertTrue(messages.stream().anyMatch(m -> "tool".equals(m.getRole())
+                        && "fc_b".equals(m.getToolCallId())
+                        && m.getContent() != null && m.getContent().contains("工具结果不可用")),
+                "缺失结果的 tool_call 必须补占位消息，而不是被静默丢弃");
+    }
+
+    /**
+     * 分段构成必须把"对话内容"算进 messages 段，而不是混进系统提示词：
+     * 面板上这两行是给用户判断"是历史太长还是工具太多"用的，混了就没有意义。
+     */
+    @Test
+    @DisplayName("分段构成：当前消息计入对话段，系统段只含提示词")
+    void composition_SeparatesMessagesFromSystemPrompt() {
+        ContextBuilder builder = new ContextBuilder(tempDir.toString());
+
+        ContextBuilder.BuiltContext built = builder.buildMessagesWithComposition(
+                List.of(Message.user("之前的问题"), Message.assistant("之前的回答")),
+                null, "本次的问题", null, "cli", "direct", null, false, null, null);
+
+        ContextComposition composition = built.composition();
+        assertTrue(composition.rawTokens(ContextComposition.MESSAGES) > 0, "对话段必须包含历史与当前消息");
+        assertTrue(composition.rawTokens(ContextComposition.SYSTEM) > 0, "系统提示词段不能为空");
+        assertEquals(0, composition.rawTokens(ContextComposition.MCP), "未接入 MCP 时不得凭空出现 MCP 段");
+
+        List<Message.TokenUsage.ContextSegment> segments = composition.normalize(24000);
+        int sum = segments.stream().mapToInt(Message.TokenUsage.ContextSegment::getTokens).sum();
+        assertEquals(24000, sum);
+    }
+
+    /** 校验 tool_calls 与 tool 消息双向配对：无孤儿结果，也无缺失结果 */
     private void assertToolPairingValid(List<Message> messages) {
         Set<String> declared = new HashSet<>();
+        Set<String> answered = new HashSet<>();
         for (Message m : messages) {
             if ("assistant".equals(m.getRole()) && m.getToolCalls() != null) {
                 for (ToolCall tc : m.getToolCalls()) {
@@ -105,7 +179,12 @@ class ContextBuilderTest {
             } else if ("tool".equals(m.getRole())) {
                 assertTrue(declared.contains(m.getToolCallId()),
                         "孤立 tool 消息（无前置 assistant tool_calls 声明）: call_id=" + m.getToolCallId());
+                answered.add(m.getToolCallId());
             }
+        }
+        // 反方向：声明的调用必须有结果，否则网关报 No tool output found for function call
+        for (String id : declared) {
+            assertTrue(answered.contains(id), "缺少结果的 tool_call: call_id=" + id);
         }
     }
 }

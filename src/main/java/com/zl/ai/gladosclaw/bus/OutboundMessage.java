@@ -1,6 +1,10 @@
 package com.zl.ai.gladosclaw.bus;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 发送到外部通道的出站消息
@@ -19,23 +23,42 @@ public class OutboundMessage {
         CARD
     }
 
+    @Getter
+    @Setter
     private String channel;
+    @Getter
+    @Setter
     private String chatId;
+    @Getter
+    @Setter
     private String content;
 
     /**
      * 关联的会话键，便于链路追踪，与触发此出站消息的入站消息保持一致
      */
+    @Getter
+    @Setter
     private String sessionKey;
 
     /**
      * 消息类型，默认为纯文本
      */
+    @Getter
+    @Setter
     private MessageType messageType = MessageType.TEXT;
+
+    /**
+     * 随文本一并发送的媒体附件（FR-BOT-M01）。
+     *
+     * <p>为空表示纯文本消息，与历史行为完全一致。附件已经过
+     * {@code OutboundMediaPolicy} 校验，通道只负责传输。</p>
+     */
+    private List<OutboundAttachment> attachments = List.of();
 
     /**
      * 消息创建时间戳，用于链路追踪和超时判断
      */
+    @Getter
     private final Instant createdAt = Instant.now();
 
     public OutboundMessage() {
@@ -62,48 +85,18 @@ public class OutboundMessage {
 
     // Getter 和 Setter 方法
 
-    public String getChannel() {
-        return channel;
+    /** 随文本一并发送的媒体附件；永不为 {@code null}。 */
+    public List<OutboundAttachment> getAttachments() {
+        return attachments == null ? List.of() : attachments;
     }
 
-    public void setChannel(String channel) {
-        this.channel = channel;
+    public void setAttachments(List<OutboundAttachment> attachments) {
+        this.attachments = attachments == null ? List.of() : List.copyOf(attachments);
     }
 
-    public String getChatId() {
-        return chatId;
-    }
-
-    public void setChatId(String chatId) {
-        this.chatId = chatId;
-    }
-
-    public String getContent() {
-        return content;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public String getSessionKey() {
-        return sessionKey;
-    }
-
-    public void setSessionKey(String sessionKey) {
-        this.sessionKey = sessionKey;
-    }
-
-    public MessageType getMessageType() {
-        return messageType;
-    }
-
-    public void setMessageType(MessageType messageType) {
-        this.messageType = messageType;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
+    /** 是否携带至少一个附件。 */
+    public boolean hasAttachments() {
+        return !getAttachments().isEmpty();
     }
 
     @Override
@@ -114,6 +107,7 @@ public class OutboundMessage {
                 ", sessionKey='" + sessionKey + '\'' +
                 ", messageType=" + messageType +
                 ", contentLength=" + (content != null ? content.length() : 0) +
+                ", attachments=" + getAttachments().size() +
                 ", createdAt=" + createdAt +
                 '}';
     }

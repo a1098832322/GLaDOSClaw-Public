@@ -26,7 +26,7 @@ public class TaskBoard {
             .enable(SerializationFeature.INDENT_OUTPUT)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
-    public enum Status { PENDING, IN_PROGRESS, DONE, CANCELLED, BLOCKED }
+    public enum Status { PENDING, READY, IN_PROGRESS, VERIFYING, DONE, CANCELLED, BLOCKED, FAILED }
 
     public static class Task {
         public String id;
@@ -37,6 +37,15 @@ public class TaskBoard {
         public String waitingFor;     // 当前阻塞在哪个 agent
         public String waitingName;
         public String blockedReason;
+        public String parentTaskId;
+        public String collaborationId;
+        public String collaborationRole;
+        public List<String> subtaskIds = new ArrayList<>();
+        public long planVersion;
+        public List<String> dependsOn = new ArrayList<>();
+        public List<String> expectedArtifacts = new ArrayList<>();
+        public List<String> acceptanceCriteria = new ArrayList<>();
+        public Map<String, String> evidence = new HashMap<>();
         public String createdBy;
         public long createdAt;
         public long lastActivityAt;
@@ -125,6 +134,15 @@ public class TaskBoard {
             target.waitingFor = source.waitingFor;
             target.waitingName = source.waitingName;
             target.blockedReason = source.blockedReason;
+            target.parentTaskId = source.parentTaskId;
+            target.collaborationId = source.collaborationId;
+            target.collaborationRole = source.collaborationRole;
+            target.subtaskIds = new ArrayList<>(source.subtaskIds == null ? List.of() : source.subtaskIds);
+            target.planVersion = source.planVersion;
+            target.dependsOn = new ArrayList<>(source.dependsOn == null ? List.of() : source.dependsOn);
+            target.expectedArtifacts = new ArrayList<>(source.expectedArtifacts == null ? List.of() : source.expectedArtifacts);
+            target.acceptanceCriteria = new ArrayList<>(source.acceptanceCriteria == null ? List.of() : source.acceptanceCriteria);
+            target.evidence = new HashMap<>(source.evidence == null ? Map.of() : source.evidence);
             target.createdBy = source.createdBy;
             target.createdAt = source.createdAt;
             target.lastActivityAt = source.lastActivityAt;
@@ -199,7 +217,7 @@ public class TaskBoard {
     /** 将任务标记为进行中 */
     public boolean markInProgress(String taskId) {
         for (Task t : tasks) {
-            if (t.id.equals(taskId) && t.status == Status.PENDING) {
+            if (t.id.equals(taskId) && (t.status == Status.PENDING || t.status == Status.READY || t.status == Status.BLOCKED)) {
                 t.status = Status.IN_PROGRESS;
                 t.lastActivityAt = System.currentTimeMillis();
                 addAudit(taskId, "TASK_STARTED", "task marked in progress");
@@ -225,7 +243,9 @@ public class TaskBoard {
     /** 将任务标记为已完成 */
     public boolean markDone(String taskId) {
         for (Task t : tasks) {
-            if (t.id.equals(taskId) && t.status != Status.DONE) {
+            if (t.id.equals(taskId) && t.status != Status.DONE
+                    && !hasUnsuccessfulDescendant(t)
+                    && (t.planVersion == 0 || hasVerificationEvidence(t))) {
                 t.status = Status.DONE;
                 t.lastActivityAt = System.currentTimeMillis();
                 addAudit(taskId, "TASK_DONE", "task marked done");
@@ -233,6 +253,100 @@ public class TaskBoard {
             }
         }
         return false;
+    }
+
+    /**
+     * Recomputes aggregate collaboration cards from their children. The parent
+     * is never marked DONE until every child is terminal-success. A failed,
+     * cancelled or blocked child leaves an actionable parent state instead of
+     * allowing the summary card to report a false success.
+     */
+    public int refreshCollaborationAggregates() {
+        int changed = 0;
+        for (Task aggregate : tasks) {
+            if (!"aggregate".equals(aggregate.collaborationRole)
+                    || aggregate.subtaskIds == null || aggregate.subtaskIds.isEmpty()) continue;
+            List<Task> children = aggregate.subtaskIds.stream()
+                    .map(this::findTask)
+                    .filter(java.util.Objects::nonNull).toList();
+            if (children.size() != aggregate.subtaskIds.size()) continue;
+            Status next = aggregateStatus(children);
+            if (aggregate.status != next) {
+                aggregate.status = next;
+                aggregate.lastActivityAt = System.currentTimeMillis();
+                changed++;
+            }
+            if (next == Status.BLOCKED || next == Status.FAILED) {
+                String reason = children.stream()
+                        .filter(child -> child.status == Status.BLOCKED || child.status == Status.FAILED
+                                || child.status == Status.CANCELLED)
+                        .map(child -> child.id + ":" + child.status)
+                        .collect(Collectors.joining(","));
+                aggregate.blockedReason = "CHILD_NOT_SUCCESSFUL:" + reason;
+            } else if (next == Status.DONE) {
+                aggregate.blockedReason = null;
+                if (aggregate.evidence == null) aggregate.evidence = new HashMap<>();
+                aggregate.evidence.put("aggregateStatus", "all children verified");
+                aggregate.evidence.put("childCount", String.valueOf(children.size()));
+            }
+            addAudit(aggregate.id, "AGGREGATE_RECOMPUTED", next.name());
+        }
+        return changed;
+    }
+
+    private Status aggregateStatus(List<Task> children) {
+        if (children.stream().anyMatch(child -> child.status == Status.FAILED)) return Status.FAILED;
+        if (children.stream().anyMatch(child -> child.status == Status.CANCELLED
+                || child.status == Status.BLOCKED)) return Status.BLOCKED;
+        if (children.stream().allMatch(child -> child.status == Status.DONE)) return Status.DONE;
+        if (children.stream().anyMatch(child -> child.status == Status.VERIFYING)) return Status.VERIFYING;
+        if (children.stream().anyMatch(child -> child.status == Status.IN_PROGRESS)) return Status.IN_PROGRESS;
+        return Status.PENDING;
+    }
+
+    private boolean hasUnsuccessfulDescendant(Task parent) {
+        return parent.subtaskIds != null && parent.subtaskIds.stream()
+                .map(this::findTask).filter(java.util.Objects::nonNull)
+                .anyMatch(child -> child.status != Status.DONE);
+    }
+
+    private Task findTask(String taskId) {
+        return tasks.stream().filter(task -> task != null && java.util.Objects.equals(task.id, taskId))
+                .findFirst().orElse(null);
+    }
+
+    /** Records deterministic verification evidence and only then closes an engineering task. */
+    public boolean recordVerification(String taskId, Map<String, String> evidence) {
+        if (evidence == null || evidence.isEmpty()) return false;
+        String[] required = {"verificationCommand", "verificationExitCode", "verificationEnvironment",
+                "verificationCommit", "verificationSummary"};
+        for (String key : required) {
+            if (evidence.get(key) == null || evidence.get(key).isBlank()) return false;
+        }
+        if (!"0".equals(evidence.get("verificationExitCode"))
+                && !"passed".equalsIgnoreCase(evidence.get("verificationStatus"))) return false;
+        for (Task t : tasks) {
+            if (t.id.equals(taskId) && (t.status == Status.IN_PROGRESS || t.status == Status.VERIFYING)) {
+                if (t.evidence == null) t.evidence = new HashMap<>();
+                t.evidence.putAll(evidence);
+                t.evidence.put("verificationStatus", "passed");
+                t.lastActivityAt = System.currentTimeMillis();
+                t.status = Status.DONE;
+                addAudit(taskId, "TASK_VERIFIED", evidence.get("verificationCommand"));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasVerificationEvidence(Task task) {
+        if (task == null || task.evidence == null) return false;
+        return "passed".equalsIgnoreCase(task.evidence.get("verificationStatus"))
+                && task.evidence.get("verificationCommand") != null
+                && task.evidence.get("verificationExitCode") != null
+                && task.evidence.get("verificationEnvironment") != null
+                && task.evidence.get("verificationCommit") != null
+                && task.evidence.get("verificationSummary") != null;
     }
 
     /** 更新阻塞点 */
@@ -258,8 +372,27 @@ public class TaskBoard {
     /** 获取所有进行中的任务（非完成） */
     public List<Task> getPendingAndActive() {
         return tasks.stream()
-                .filter(t -> t.status == Status.PENDING || t.status == Status.IN_PROGRESS)
+                .filter(t -> t.status == Status.PENDING || t.status == Status.READY
+                        || t.status == Status.IN_PROGRESS || t.status == Status.VERIFYING)
                 .collect(Collectors.toList());
+    }
+
+    /** Returns the first pending task whose dependencies are all terminal-success. */
+    public Task nextReadyTask() {
+        for (Task task : tasks) {
+            if (task != null && task.status == Status.PENDING && dependenciesSatisfied(task)) return task;
+        }
+        return null;
+    }
+
+    public boolean dependenciesSatisfied(Task task) {
+        if (task == null || task.dependsOn == null) return true;
+        for (String dependency : task.dependsOn) {
+            Task prerequisite = tasks.stream().filter(item -> item != null && dependency != null
+                    && dependency.equals(item.id)).findFirst().orElse(null);
+            if (prerequisite == null || prerequisite.status != Status.DONE) return false;
+        }
+        return true;
     }
 
     /** 构建超时未活动的卡住任务列表（排除已完成和已取消） */

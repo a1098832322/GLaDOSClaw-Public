@@ -52,6 +52,49 @@ class ToolRegistryTest {
     }
 
     @Test
+    @DisplayName("production registry: undeclared capability is denied")
+    void productionRegistry_DeniesUndeclaredCapability() {
+        registry.setEnforceDeclaredCapabilities(true);
+        Tool unknown = createMockTool("plugin-defined", "Plugin tool");
+        registry.register(unknown, "plugin");
+
+        assertThrows(ToolException.class, () -> registry.execute("plugin-defined", Map.of()));
+        assertTrue(registry.undeclaredCapabilities().contains("plugin-defined"));
+    }
+
+    @Test
+    @DisplayName("built-in registration carries a declared capability")
+    void builtInRegistration_DeclaresCapability() {
+        registry.register(createMockTool("exec", "Execute shell command"));
+
+        assertTrue(registry.capabilityOf("exec").declared());
+        assertEquals(ToolCapability.SideEffectType.PROCESS,
+                registry.capabilityOf("exec").sideEffectType());
+    }
+
+    @Test
+    @DisplayName("ask_user: 仅请求用户输入，不声明安全副作用")
+    void askUserCapability_isNonSideEffecting() {
+        registry.register(createMockTool("ask_user", "Ask the user a question"));
+
+        ToolCapability capability = registry.capabilityOf("ask_user");
+        assertTrue(capability.declared());
+        assertEquals(List.of("user-input"), capability.capabilities());
+        assertEquals(ToolCapability.SideEffectType.READ_ONLY, capability.sideEffectType());
+        assertEquals(ToolCapability.NetworkBehavior.NONE, capability.networkBehavior());
+        assertEquals("none", capability.approvalAdapter());
+    }
+
+    @Test
+    @DisplayName("all shipped built-in aliases carry a capability contract")
+    void shippedAliases_DeclareCapabilities() {
+        for (String name : List.of("query_token_usage", "team", "web_fetch", "message", "plugin", "harness")) {
+            registry.register(createMockTool(name, name));
+            assertTrue(registry.capabilityOf(name).declared(), name);
+        }
+    }
+
+    @Test
     @DisplayName("register: 重复注册覆盖旧工具")
     void register_DuplicateName_OverwritesOld() {
         Tool tool1 = createMockTool("same-name", "First");

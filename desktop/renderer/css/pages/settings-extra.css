@@ -1,0 +1,80 @@
+/* 设置 → 安全与权限（sec-*）/ 记忆与成长（mem-*）。仅用 tokens 变量与 base.css 通用类。 */
+
+/* ---------- 安全：状态条 ---------- */
+.sec-status { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sec-chip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-secondary); font-size: var(--fs-small); }
+.sec-section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sec-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); }
+.sec-section-head h3 { margin-bottom: 2px; }
+.sec-head-actions { display: flex; gap: var(--sp-1); flex: none; }
+.sec-sub { font-size: var(--fs-small); color: var(--text-secondary); margin: var(--sp-3) 0 var(--sp-2); }
+.sec-note { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warning); border-radius: var(--radius-control); background: var(--warning-soft); color: var(--text-primary); font-size: var(--fs-small); }
+/* E1：旧「智能」档迁移提示（一次性，含一键切回手动） */
+.sec-migrate { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--primary); border-radius: var(--radius-card); background: var(--primary-soft); }
+.sec-migrate[hidden] { display: none; }
+.sec-migrate-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sec-migrate-text .small { color: var(--text-secondary); }
+.sec-migrate-actions { display: flex; gap: var(--sp-1); flex: none; }
+@media (max-width: 720px) { .sec-migrate { flex-direction: column; } }
+
+/* ---------- 安全：审批模式（单选行） ---------- */
+.sec-modes { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.sec-mode { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; padding: var(--sp-3) var(--sp-4); border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) ease; }
+.sec-mode:last-child { border-bottom: 0; }
+.sec-mode:hover:not(:disabled) { background: var(--surface-subtle); }
+.sec-mode:disabled { cursor: default; opacity: .6; }
+.sec-radio { flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); position: relative; }
+.sec-mode.active .sec-radio { border-color: var(--primary); }
+.sec-mode.active .sec-radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--primary); }
+.sec-mode.active.danger .sec-radio { border-color: var(--error); }
+.sec-mode.active.danger .sec-radio::after { background: var(--error); }
+.sec-mode.active { background: var(--surface-subtle); }
+.sec-mode-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sec-mode-title { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.sec-mode-desc { color: var(--text-secondary); font-size: var(--fs-small); }
+
+/* ---------- 安全：策略 / 高级 ---------- */
+.sec-inline { display: flex; align-items: center; gap: var(--sp-3); }
+.sec-model { width: 160px; }
+.sec-adv { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.sec-adv > summary { padding: var(--sp-3) var(--sp-4); color: var(--text-secondary); cursor: pointer; list-style: none; }
+.sec-adv > summary::-webkit-details-marker { display: none; }
+.sec-adv > summary::before { content: "›"; display: inline-block; width: 14px; transition: transform var(--dur-hover) ease; }
+.sec-adv[open] > summary::before { transform: rotate(90deg); }
+.sec-adv[open] > summary { border-bottom: 1px solid var(--border); }
+.sec-adv-body { padding: var(--sp-1) var(--sp-4) var(--sp-4); }
+.sec-adv-body .set-group { background: var(--surface-subtle); }
+.sec-preview { margin-top: var(--sp-2); }
+.sec-preview-out { margin-top: var(--sp-2); min-height: 18px; }
+.sec-adv-actions { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+
+/* ---------- 安全：审批卡 / 授权 ---------- */
+.sec-pending { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sec-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.sec-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sec-card-main .row-title { font-family: var(--font-mono); font-size: var(--fs-small); }
+.sec-card-meta { display: flex; align-items: center; gap: var(--sp-2); margin-top: 2px; }
+
+/* ---------- 安全：审计 ---------- */
+.sec-filters { display: flex; gap: var(--sp-2); }
+.sec-filters .select { width: 140px; flex: none; }
+.sec-filters .input { flex: 1; min-width: 0; }
+.sec-table td { vertical-align: top; }
+.sec-op { font-family: var(--font-mono); font-size: var(--fs-small); color: var(--text-primary); }
+.sec-sum { max-width: 320px; word-break: break-word; }
+.sec-pager { display: flex; align-items: center; gap: var(--sp-2); }
+
+/* ---------- 记忆与成长（mem-*） ---------- */
+.mem-section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mem-automation-stats { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+.mem-head { display: flex; align-items: center; gap: var(--sp-3); }
+.mem-head h3 { margin: 0; }
+.mem-item { cursor: pointer; align-items: flex-start; gap: var(--sp-3); }
+.mem-item:hover { background: var(--surface-subtle); }
+.mem-item .check { margin-top: 2px; }
+.mem-cat { flex: none; min-width: 36px; justify-content: center; }
+.mem-text { flex: 1; min-width: 0; color: var(--text-primary); word-break: break-word; }
+.mem-learn-row { gap: var(--sp-3); }
+.mem-date { flex: none; width: 44px; color: var(--text-muted); }
+.mem-foot { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-2); }
+.mem-section .empty { padding: var(--sp-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }

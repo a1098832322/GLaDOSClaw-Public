@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.harness;
 import com.zl.ai.gladosclaw.config.ModelsConfig;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.session.SessionManager;
 import com.zl.ai.gladosclaw.tools.TokenUsageStore;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
@@ -20,7 +21,8 @@ public record HarnessComponents(
         int maxTokens,
         ModelsConfig modelsConfig,
         TokenUsageStore tokenUsageStore,
-        MultiAgentService multiAgentService) {
+        MultiAgentService multiAgentService,
+        SecurityApprovalService securityApprovalService) {
 
     /** 判断 LLM Provider 是否可用 */
     public boolean providerReady() {

@@ -1,0 +1,34 @@
+/* 应用内目录选择器（需求 §4.2.2）。只在设置页「浏览」弹层里使用，不改动既有 .modal 规则。 */
+
+.dp { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dp-bar { display: flex; align-items: center; gap: var(--sp-2); }
+.dp-bar .dp-input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-small); }
+
+/* 面包屑：横向可滚动，段数多时不撑破弹窗 */
+.dp-crumbs { display: flex; align-items: center; gap: 2px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.dp-crumb { flex: 0 0 auto; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-small); padding: 2px 6px; cursor: pointer; white-space: nowrap; }
+.dp-crumb:hover { background: var(--surface-subtle); color: var(--text-primary); }
+.dp-crumb + .dp-crumb::before { content: "/"; margin-right: 4px; color: var(--text-muted); }
+
+.dp-roots { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.dp-chip { border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-subtle); color: var(--text-secondary); font: inherit; font-size: var(--fs-micro); padding: 2px 10px; cursor: pointer; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-chip:hover { border-color: var(--control-border); color: var(--text-primary); }
+
+.dp-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dp-tools-actions { display: flex; align-items: center; gap: var(--sp-1); }
+.dp-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dp-error { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--error); border-radius: var(--radius-control); background: var(--error-soft); color: var(--error); font-size: var(--fs-small); }
+.dp-error[hidden] { display: none; }
+
+/* 列表：外层限高滚动，行高固定，几百个目录也不会把弹窗撑开 */
+.dp-list { display: flex; flex-direction: column; min-height: 220px; max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.dp-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: 8px var(--sp-3); border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.dp-row:last-child { border-bottom: 0; }
+.dp-row:hover, .dp-row:focus-visible { background: var(--surface-subtle); outline: none; }
+.dp-row[data-kind="up"] { color: var(--text-secondary); }
+.dp-icon { display: inline-flex; color: var(--text-muted); flex: 0 0 auto; }
+.dp-icon svg { width: 16px; height: 16px; }
+.dp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-empty { padding: var(--sp-4); text-align: center; }
+.dp .btn-icon { padding: 4px 6px; }

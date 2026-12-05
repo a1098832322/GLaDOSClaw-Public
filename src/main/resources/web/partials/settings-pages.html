@@ -1,55 +1,128 @@
                 <!-- Models 页面（简化版：只显示提供商和当前激活模型） -->
                 <div id="page-models" class="page">
+                    <div class="model-setup-summary" id="modelSetupSummary" aria-label="模型配置链路">
+                        <div class="model-setup-step"><span class="model-setup-step-index">1</span><div><strong>提供商</strong><span class="model-setup-status model-setup-status-unknown">状态未知</span></div></div>
+                        <span class="model-setup-arrow" aria-hidden="true">→</span>
+                        <div class="model-setup-step"><span class="model-setup-step-index">2</span><div><strong>模型</strong><span class="model-setup-status model-setup-status-unknown">状态未知</span></div></div>
+                        <span class="model-setup-arrow" aria-hidden="true">→</span>
+                        <div class="model-setup-step"><span class="model-setup-step-index">3</span><div><strong>当前激活</strong><span class="model-setup-status model-setup-status-unknown">状态未知</span></div></div>
+                    </div>
+
+                    <!-- N-13：空配置首屏引导。无提供商时展示；激活表单只给前置说明。 -->
+                    <div class="provider-setup-guide" id="providerSetupGuide" hidden>
+                        <h3>三步完成模型配置</h3>
+                        <ol>
+                            <li><strong>添加提供商</strong>：填写 API 密钥与基础 URL，保存后状态显示"已配置凭据"。</li>
+                            <li><strong>登记模型</strong>：在"模型管理"里登记提供商返回的模型名称与能力。</li>
+                            <li><strong>激活模型</strong>：回到本页在"当前激活模型"中选择要使用的一个并保存。</li>
+                        </ol>
+                        <button class="btn btn-primary" type="button"
+                            data-app-action="click-element" data-app-target="addProviderBtn">+ 添加第一个提供商</button>
+                    </div>
+
+                    <!-- 当前激活模型配置：首屏优先展示，登记模型不会自动激活。
+                         主对话与子代理各成一组、共享同一张面板，页头徽章只显示服务端确认值，
+                         底部统一放保存状态与保存按钮。 -->
+                    <div class="section" id="activeModelSection">
+                        <div class="section-header-with-action">
+                            <div>
+                                <h2 class="section-title">当前激活模型</h2>
+                                <p class="page-desc">主对话与子代理分别选择模型；改动需要保存后才会生效</p>
+                            </div>
+                            <span class="badge badge-active" id="activeModelBadge">当前激活：-</span>
+                        </div>
+                        <div class="config-card">
+                            <details class="model-activate-prerequisite" open>
+                                <summary>激活前需要先有提供商与已登记模型</summary>
+                                <p class="form-hint">激活区只作用于"本轮使用哪个模型"。请先在上方完成提供商配置，再登记模型，最后回到这里选择并保存。</p>
+                            </details>
+                            <div class="model-groups">
+                                <section class="model-group" aria-labelledby="modelGroupMainTitle">
+                                    <h3 class="model-group-title" id="modelGroupMainTitle">主对话模型</h3>
+                                    <div class="form-group">
+                                        <label for="providerSelect">提供商</label>
+                                        <select class="form-control" id="providerSelect">
+                                            <option value="">选择提供商</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="modelSelect">模型</label>
+                                        <select class="form-control" id="modelSelect">
+                                            <option value="">选择模型</option>
+                                        </select>
+                                    </div>
+                                    <details class="model-advanced-details">
+                                        <summary>高级能力 <span class="model-advanced-summary">识图与思考设置</span></summary>
+                                        <div class="model-advanced-body">
+                                            <div class="form-group">
+                                                <label for="visionModelSelect">识图模型 <span class="help-tip" title="用于预处理图片的多模态模型，从模型管理中标记为“多模态”的模型中选择。留空则不启用识图">?</span></label>
+                                                <select class="form-control" id="visionModelSelect">
+                                                    <option value="">不启用识图</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="cfgThinkingEnabled">思考</label>
+                                                <label class="toggle-label model-toggle-label"><span class="environment-setting-copy"><span>使用主对话模型声明的思考协议与档位。</span></span><input type="checkbox" class="bool-toggle" id="cfgThinkingEnabled"><span class="toggle-slider"></span></label>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="cfgThinkingLevel">思考强度</label>
+                                                <select class="form-control" id="cfgThinkingLevel"></select>
+                                            </div>
+                                        </div>
+                                    </details>
+                                </section>
+                                <section class="model-group" aria-labelledby="modelGroupSubagentTitle">
+                                    <h3 class="model-group-title" id="modelGroupSubagentTitle">子代理模型</h3>
+                                    <div class="form-group">
+                                        <label for="subagentProviderSelect">提供商 <span class="help-tip" title="用于新创建的子代理；不选提供商表示与主对话模型相同">?</span></label>
+                                        <select class="form-control" id="subagentProviderSelect">
+                                            <option value="">与主模型相同</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="subagentModelSelect">模型</label>
+                                        <select class="form-control" id="subagentModelSelect">
+                                            <option value="">与主模型相同</option>
+                                        </select>
+                                    </div>
+                                    <details class="model-advanced-details">
+                                        <summary>高级能力 <span class="model-advanced-summary">思考设置</span></summary>
+                                        <div class="model-advanced-body">
+                                            <div class="form-group">
+                                                <label for="cfgSubagentThinkingEnabled">思考</label>
+                                                <label class="toggle-label model-toggle-label"><span class="environment-setting-copy"><span>使用子代理模型声明的思考协议与档位。</span></span><input type="checkbox" class="bool-toggle" id="cfgSubagentThinkingEnabled"><span class="toggle-slider"></span></label>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="cfgSubagentThinkingLevel">思考强度</label>
+                                                <select class="form-control" id="cfgSubagentThinkingLevel"></select>
+                                            </div>
+                                        </div>
+                                    </details>
+                                </section>
+                            </div>
+                            <div class="model-config-actions">
+                                <span class="model-config-status" id="modelConfigStatus" role="status" aria-live="polite">当前配置已保存</span>
+                                <button class="btn btn-secondary" id="revertModelBtn" type="button" disabled>撤销修改</button>
+                                <button class="btn btn-primary" id="saveModelBtn" disabled>保存</button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="section">
                         <div class="section-header-with-action">
                             <div>
                                 <h2 class="section-title">提供商配置</h2>
                                 <p class="page-desc">为每个提供商配置 API 密钥和端点</p>
                             </div>
-                            <button class="btn btn-primary" id="addProviderBtn">+ 添加提供商</button>
+                            <div class="section-actions">
+                                <button class="btn btn-secondary" id="shareImportBtn" type="button"
+                                        title="导入他人分享的加密配置">📥 导入配置</button>
+                                <button class="btn btn-secondary" id="shareConfigBtn" type="button"
+                                        title="导出加密的配置分享文件，可离线解密">📤 分享配置</button>
+                                <button class="btn btn-primary" id="addProviderBtn">+ 添加提供商</button>
+                            </div>
                         </div>
                         <div class="provider-grid" id="providersGrid"></div>
-                    </div>
-                    
-                    <!-- 当前激活模型配置 -->
-                    <div class="section">
-                        <h2 class="section-title">当前激活模型</h2>
-                        <p class="page-desc">选择要使用的活跃模型</p>
-                        <div class="config-card">
-                            <div class="config-card-header">
-                                <h3>模型选择</h3>
-                                <span class="badge badge-active" id="activeModelBadge">当前激活：-</span>
-                            </div>
-                            <div class="config-form llm-config-form">
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label>提供商</label>
-                                        <select class="form-control" id="providerSelect">
-                                            <option value="">选择提供商</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-group">
-                                        <label>模型</label>
-                                        <select class="form-control" id="modelSelect">
-                                            <option value="">选择模型</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label>识图模型 <span class="help-tip" title="用于预处理图片的多模态模型，从模型管理中标记为“多模态”的模型中选择。留空则不启用识图">?</span></label>
-                                        <select class="form-control" id="visionModelSelect">
-                                            <option value="">不启用识图</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-group form-group-btn">
-                                        <button class="btn btn-success" id="saveModelBtn" disabled>
-                                            <span class="btn-icon">✓</span> 已保存
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </div>
 
@@ -61,7 +134,19 @@
                                 <h2 class="section-title">模型管理</h2>
                                 <p class="page-desc">管理和配置模型与提供商的关系</p>
                             </div>
-                            <button class="btn btn-primary" id="addModelMgmtBtn">+ 添加模型</button>
+                            <button class="btn btn-primary" id="addModelMgmtBtn" type="button">+ 添加模型</button>
+                        </div>
+
+                        <!-- 类型 Tab（OPT-IMG-001）：文本/生图/视频各看各的字段，不再混在一张长表里。
+                             三个 Tab 共用同一套模型 CRUD API 与同一份 ModelDefinition，
+                             切换只改视图与筛选，不产生第二份配置。 -->
+                        <div class="model-type-tabs" role="tablist" aria-label="模型类型">
+                            <button class="model-type-tab active" id="modelTabText" type="button" role="tab"
+                                    aria-selected="true" aria-controls="modelPanelText" tabindex="0">文本模型</button>
+                            <button class="model-type-tab" id="modelTabImage" type="button" role="tab"
+                                    aria-selected="false" aria-controls="modelPanelImage" tabindex="-1">生图模型</button>
+                            <button class="model-type-tab" id="modelTabVideo" type="button" role="tab"
+                                    aria-selected="false" aria-controls="modelPanelVideo" tabindex="-1">视频模型</button>
                         </div>
 
                         <!-- 筛选工具栏 -->
@@ -74,35 +159,94 @@
                             </div>
                         </div>
 
-                        <!-- 模型列表表格 -->
-                        <div class="sessions-table-container">
-                            <table class="sessions-table">
-                                <thead>
-                                    <tr>
-                                        <th class="col-name">模型名称</th>
-                                        <th class="col-provider">提供商</th>
-                                        <th class="col-model">实际模型</th>
-                                        <th class="col-context">上下文长度</th>
-                                        <th class="col-limit">最大并发</th>
-                                        <th class="col-limit">RPM</th>
-                                        <th class="col-description">描述</th>
-                                        <th class="col-status">状态</th>
-                                        <th class="col-think">思考</th>
-                                        <th class="col-vision">多模态</th>
-                                        <th class="col-action">操作</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="modelsMgmtTableBody">
-                                    <tr>
-                                        <td colspan="11" class="empty-state">正在加载...</td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                        <!-- 文本模型表格（保持原有列与 ID 契约） -->
+                        <div class="model-tab-panel" id="modelPanelText" role="tabpanel" aria-labelledby="modelTabText">
+                            <div class="sessions-table-container">
+                                <table class="sessions-table model-management-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-name">模型名称</th>
+                                            <th class="col-provider">提供商</th>
+                                            <th class="col-model">实际模型</th>
+                                            <th class="col-context">上下文长度</th>
+                                            <th class="col-limit">最大并发</th>
+                                            <th class="col-limit">RPM</th>
+                                            <th class="col-description">描述</th>
+                                            <th class="col-status">状态</th>
+                                            <th class="col-think">思考</th>
+                                            <th class="col-vision">多模态</th>
+                                            <th class="col-action">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="modelsMgmtTableBody">
+                                        <tr>
+                                            <td colspan="11" class="empty-state">正在加载...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 生图模型表格：只保留生图相关字段 + 公共限流字段 -->
+                        <div class="model-tab-panel" id="modelPanelImage" role="tabpanel" aria-labelledby="modelTabImage" hidden>
+                            <div class="sessions-table-container">
+                                <table class="sessions-table model-management-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-name">模型名称</th>
+                                            <th class="col-provider">提供商</th>
+                                            <th class="col-model">实际模型</th>
+                                            <th class="col-type">类型</th>
+                                            <th class="col-image-cap">图像能力</th>
+                                            <th class="col-image-protocol">生图协议</th>
+                                            <th class="col-exec-mode">执行方式</th>
+                                            <th class="col-cost">单张成本</th>
+                                            <th class="col-limit">最大并发</th>
+                                            <th class="col-limit">RPM</th>
+                                            <th class="col-status">状态</th>
+                                            <th class="col-action">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="modelsImageTableBody">
+                                        <tr>
+                                            <td colspan="12" class="empty-state">正在加载...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 视频模型表格：视频只走异步（VGI-01），执行方式恒为异步，只保留视频相关字段 -->
+                        <div class="model-tab-panel" id="modelPanelVideo" role="tabpanel" aria-labelledby="modelTabVideo" hidden>
+                            <div class="sessions-table-container">
+                                <table class="sessions-table model-management-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-name">模型名称</th>
+                                            <th class="col-provider">提供商</th>
+                                            <th class="col-model">实际模型</th>
+                                            <th class="col-image-cap">视频能力</th>
+                                            <th class="col-image-protocol">视频协议</th>
+                                            <th class="col-exec-mode">执行方式</th>
+                                            <th class="col-cost">每秒成本</th>
+                                            <th class="col-limit">最大并发</th>
+                                            <th class="col-limit">RPM</th>
+                                            <th class="col-status">状态</th>
+                                            <th class="col-action">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="modelsVideoTableBody">
+                                        <tr>
+                                            <td colspan="11" class="empty-state">正在加载...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <!-- 分页控件 -->
                         <div class="pagination-container">
-                            <div class="pagination-left">共 <span id="totalModels">0</span> 个模型</div>
+                            <div class="pagination-left">共 <span id="totalModels">0</span> <span id="modelTotalUnit">个模型</span></div>
                             <div class="pagination-right">
                                 <select class="page-size-select" id="modelPageSize">
                                     <option value="10">10 条/页</option>
@@ -118,7 +262,7 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <!-- Token 消耗页面 -->
                 <div id="page-token-usage" class="page">
                     <p class="page-desc">查看指定时间范围内的 LLM Token 使用情况，按日期和模型分组。</p>
@@ -144,6 +288,7 @@
                         </div>
                         <button class="btn btn-primary" id="tokenRefreshBtn">刷新</button>
                     </div>
+                    <p class="token-timezone-hint" id="tokenTimezoneHint"></p>
 
                     <!-- 总量汇总卡片 -->
                     <div class="token-summary-grid">
@@ -160,20 +305,35 @@
                     <!-- 按模型分组表格 -->
                     <div class="token-section">
                         <h3 class="token-section-title">按模型</h3>
+                        <p>按当前单价估算，缓存命中包含在输入中；缓存未知的输入按普通输入价计算。图片和视频按生成时单价估算，仅包含成功记录；均非实际账单。</p>
                         <div class="sessions-table-container">
                             <table class="sessions-table">
                                 <thead>
                                     <tr>
+                                        <th>类型</th>
                                         <th>提供商</th>
                                         <th>模型</th>
                                         <th>输入 Token</th>
+                                        <th>缓存命中</th>
                                         <th>输出 Token</th>
                                         <th>总调用次数</th>
+                                        <th>预估成本</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tokenByModelBody">
-                                    <tr><td colspan="5" class="empty-state">暂无数据</td></tr>
+                                    <tr><td colspan="8" class="empty-state">暂无数据</td></tr>
                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="token-section">
+                        <h3 class="token-section-title">缓存用量</h3>
+                        <p>命中率仅统计有明确缓存数据的输入；供应商支持缓存不代表本次请求一定命中。</p>
+                        <div class="sessions-table-container">
+                            <table class="sessions-table">
+                                <thead><tr><th>提供商</th><th>模型</th><th>命中率</th><th>命中 Token</th><th>创建 Token</th><th>未知次数</th></tr></thead>
+                                <tbody id="tokenCacheBody"><tr><td colspan="6" class="empty-state">暂无数据</td></tr></tbody>
                             </table>
                         </div>
                     </div>
@@ -233,9 +393,11 @@
                                 <div class="environment-brand-mark" aria-hidden="true"><img class="environment-brand-logo" src="/img/glados-logo.png?v=20260820e" alt=""></div>
                             </div>
                             <div class="environment-settings-menu" role="tablist">
+                                <div class="environment-settings-group-label">界面与个人偏好</div>
+                                <button class="environment-settings-nav" id="environment-tab-interface" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-interface" data-settings-panel="interface" data-settings-search="操作指引 新手 引导 帮助 个人偏好">操作指引</button>
                                 <div class="environment-settings-group-label">运行与执行</div>
                                 <button class="environment-settings-nav active" id="environment-tab-basic" type="button" role="tab" aria-selected="true" aria-controls="environment-panel-basic" data-settings-panel="basic" data-settings-search="token 温度 工具 迭代 超时 llm hook 插件 桥接">基本参数</button>
-                                <button class="environment-settings-nav" id="environment-tab-features" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-features" data-settings-panel="features" data-settings-search="心跳 上下文 压缩 阈值 消息 占比 省 token 思考">功能开关</button>
+                                <button class="environment-settings-nav" id="environment-tab-features" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-features" data-settings-panel="features" data-settings-search="主动检查 上下文 压缩 阈值 消息 占比 省 token 思考">功能开关</button>
                                 <button class="environment-settings-nav" id="environment-tab-harness" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-harness" data-settings-panel="harness" data-settings-search="路由 架构 置信度 worker 微内核 预算">Harness 框架</button>
                                 <div class="environment-settings-group-label">集成与服务</div>
                                 <button class="environment-settings-nav" id="environment-tab-node" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-node" data-settings-panel="node" data-settings-search="运行环境 node node.js npm python python3 插件 环境 PATH 可执行文件">运行环境配置</button>
@@ -244,21 +406,38 @@
                                 <div class="environment-settings-group-label">安全与治理</div>
                                 <button class="environment-settings-nav" id="environment-tab-security" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-security" data-settings-panel="security" data-settings-search="安全 工作空间 文件 目录 命令 黑名单 危险 规则 审批">安全配置</button>
                                 <button class="environment-settings-nav" id="environment-tab-evolution" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-evolution" data-settings-panel="evolution" data-settings-search="反馈 prompt 优化 工具反思 进化 周期">进化与反思</button>
+                                <div class="environment-settings-group-label">工具</div>
+                                <button class="environment-settings-nav" id="environment-tab-tools" type="button" role="tab" aria-selected="false" aria-controls="environment-panel-tools" data-settings-panel="tools" data-settings-search="工具 分享 配置 加密 解密 离线 导入 导出 gladoss">
+                                    <span aria-hidden="true">🧰</span> 配置分享工具
+                                </button>
                                 <p class="environment-settings-no-results" id="environmentSettingsNoResults" hidden>没有匹配的设置</p>
                             </div>
                         </nav>
 
                         <div class="environment-settings-detail">
-                            <section class="environment-settings-panel active" id="environment-panel-basic" role="tabpanel" aria-labelledby="environment-tab-basic" data-settings-panel="basic">
+                            <section class="environment-settings-panel active" id="environment-panel-interface" role="tabpanel" aria-labelledby="environment-tab-interface" data-settings-panel="interface">
+                                <div class="environment-panel-heading"><h2>操作指引</h2><p>个人偏好只保存在当前浏览器与当前登录用户范围内，不改变 Gateway 运行配置。</p></div>
+                                <div class="environment-toggle-list">
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>启用操作指引</strong><span>首次使用时显示快速开始任务；关闭后不会再次自动弹出。</span></span><input type="checkbox" id="guideSettingToggle" data-guide-control="true" role="switch"><span class="toggle-slider"></span></label></div>
+                                </div>
+                                <div class="guide-settings-actions">
+                                    <button class="btn btn-secondary" id="guideReplayCurrentBtn" type="button" data-guide-control="true">重新播放当前页</button>
+                                    <button class="btn btn-secondary" id="guideResetProgressBtn" type="button" data-guide-control="true">重置本人进度</button>
+                                </div>
+                            </section>
+
+                            <section class="environment-settings-panel" id="environment-panel-basic" role="tabpanel" aria-labelledby="environment-tab-basic" data-settings-panel="basic" hidden>
                                 <div class="environment-panel-heading"><h2>基本参数</h2><p>控制单次响应、工具执行与外部调用的默认边界。</p></div>
                                 <div class="environment-field-grid environment-field-grid-three">
-                                    <div class="form-group"><label>最大 Token 数 <span class="help-tip" title="单次对话允许使用的最大 Token 数，数值越大可处理的上下文越长，但消耗也越多。">?</span></label><input type="number" class="form-control" id="cfgMaxTokens"></div>
                                     <div class="form-group"><label>温度参数 <span class="help-tip" title="控制回复随机性，范围 0~2；越低越稳定，越高越发散。通常建议使用 0~1。">?</span></label><input type="number" class="form-control" id="cfgTemperature" step="0.1" min="0" max="2"></div>
-                                    <div class="form-group"><label>最大工具迭代次数 <span class="help-tip" title="一次请求中 Agent 连续调用工具的最大轮数；越大越能完成复杂任务，也越可能消耗更多 Token。">?</span></label><input type="number" class="form-control" id="cfgMaxToolIterations"></div>
+                                    <div class="form-group"><label>最大工具迭代次数 <span class="help-tip" title="一次请求中智能体连续调用工具的最大轮数；越大越能完成复杂任务，也越可能消耗更多 Token。">?</span></label><input type="number" class="form-control" id="cfgMaxToolIterations"></div>
                                     <div class="form-group"><label>LLM 读取超时（秒） <span class="help-tip" title="AI 回复的最大等待时间，默认 300 秒（5 分钟）；超时后本次请求失败。">?</span></label><input type="number" class="form-control" id="cfgReadTimeoutSeconds" min="30" max="3600"></div>
                                     <div class="form-group"><label>命令执行超时（秒） <span class="help-tip" title="Shell 命令允许运行的最长时间，默认 60 秒；超时后命令会被终止。">?</span></label><input type="number" class="form-control" id="cfgExecTimeoutSeconds" min="5" max="3600"></div>
                                     <div class="form-group"><label>Hook 脚本超时（秒） <span class="help-tip" title="Hook 脚本允许运行的最长时间，默认 30 秒；超时后 Hook 会被终止。">?</span></label><input type="number" class="form-control" id="cfgHookTimeoutSeconds" min="5" max="3600"></div>
                                     <div class="form-group"><label>插件桥接超时（秒） <span class="help-tip" title="Node.js 插件桥接请求允许等待的最长时间，默认 30 秒；超时后本次桥接调用失败。">?</span></label><input type="number" class="form-control" id="cfgPluginBridgeTimeoutSeconds" min="5" max="3600"></div>
+                                    <div class="form-group"><label>子代理最长执行时间（分钟） <span class="help-tip" title="子代理开始执行后允许使用的最长时间，不包含排队时间；运行中的任务保留启动时的配置。">?</span></label><input type="number" class="form-control" id="cfgSubagentMaxExecutionMinutes" min="1" max="120"></div>
+                                    <div class="form-group"><label>生图成本自动放行阈值（元） <span class="help-tip" title="单次生图预估成本 ≤ 该阈值时自动放行不弹确认窗；默认 0 = 一律人工确认（安全第一）。调高后由你自负成本。">?</span></label><input type="number" class="form-control" id="cfgImageAutoApproveCost" step="0.01" min="0" max="1000"></div>
+                                    <div class="form-group"><label>改图上下文保留张数 <span class="help-tip" title="只保留最近 N 张生成图进入多模态上下文（用于「再改改」看图理解），更早的仍剥掉以控制 Token 成本；默认 3。">?</span></label><input type="number" class="form-control" id="cfgVisionContextRetentionCount" min="0" max="20"></div>
                                 </div>
                             </section>
 
@@ -285,14 +464,13 @@
                             <section class="environment-settings-panel" id="environment-panel-features" role="tabpanel" aria-labelledby="environment-tab-features" data-settings-panel="features" hidden>
                                 <div class="environment-panel-heading"><h2>功能开关</h2><p>设定智能体在日常会话中的默认运行方式。</p></div>
                                 <div class="environment-toggle-list">
-                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>心跳检测</strong><span>开启后按设定周期运行心跳任务；关闭后不再自动执行心跳检测。</span></span><input type="checkbox" class="bool-toggle" id="cfgHeartbeatEnabled" data-app-change-action="toggle-sub-item" data-app-target="heartbeat"><span class="toggle-slider"></span></label></div>
-                                    <div class="environment-dependent-row" id="sub-heartbeat"><div class="environment-setting-copy"><strong>周期间隔（分钟）</strong><span>两次心跳任务之间的间隔。数值越小检查越频繁，也会增加资源消耗。</span></div><input class="form-control" type="number" id="cfgHeartbeatInterval" min="1" max="1440" value="30"></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>AI 主动检查</strong><span>开启后按设定周期检查工作区、待办事项和潜在问题；不会触发自动记忆整理。</span></span><input type="checkbox" class="bool-toggle" id="cfgHeartbeatEnabled" data-app-change-action="toggle-sub-item" data-app-target="heartbeat"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-dependent-row" id="sub-heartbeat"><div class="environment-setting-copy"><strong>主动检查间隔（分钟）</strong><span>两次主动检查之间的间隔。数值越小检查越频繁，也会增加资源消耗；不影响 Dreaming 记忆整理计划。</span></div><input class="form-control" type="number" id="cfgHeartbeatInterval" min="1" max="1440" value="30"></div>
                                     <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>上下文压缩</strong><span>开启后在满足任一自动压缩阈值时，将较早消息汇总为摘要。</span></span><input type="checkbox" class="bool-toggle" id="cfgCompressionEnabled" data-app-change-action="toggle-sub-item" data-app-target="compress"><span class="toggle-slider"></span></label></div>
                                     <div class="environment-dependent-row" id="sub-compress"><div class="environment-setting-copy"><strong>保留消息数</strong><span>压缩后保留的最近消息条数。数值越大上下文更完整，但占用 Token 更多。</span></div><input class="form-control" type="number" id="cfgCompressRetainCount" min="5" max="500" value="40"></div>
-                                    <div class="environment-dependent-row" id="sub-compress-message-threshold"><div class="environment-setting-copy"><strong>消息数阈值</strong><span>会话历史消息数超过此值时自动压缩。与 Token 阈值满足任一即可触发。</span></div><input class="form-control" type="number" id="cfgCompressMessageThreshold" min="4" max="10000" value="50"></div>
+                                    <div class="environment-dependent-row" id="sub-compress-intensity"><div class="environment-setting-copy"><strong>对话压缩强度</strong><span>控制摘要的详细程度：简洁更省 Token，详细会保留更多背景、约束和未完成事项。</span></div><select class="form-control" id="cfgCompressIntensity"><option value="CONCISE">简洁</option><option value="BALANCED" selected>平衡</option><option value="DETAILED">详细</option></select></div>
                                     <div class="environment-dependent-row" id="sub-compress-token-threshold"><div class="environment-setting-copy"><strong>Token 占比阈值（%）</strong><span>会话历史估算 Token 超过模型上下文窗口的此比例时自动压缩。</span></div><input class="form-control" type="number" id="cfgCompressTokenPercentage" min="1" max="95" value="60"></div>
                                     <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>团队省 Token 模式</strong><span>开启后使用缓存优化的 Prompt 结构，适合高频协作；关闭后使用完整 Prompt，质量更高但消耗更多 Token。</span></span><input type="checkbox" class="bool-toggle" id="cfgTeamEconomyMode"><span class="toggle-slider"></span></label></div>
-                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>模型思考过程</strong><span>开启后请求模型输出思考过程，是否显示取决于模型和提供商；关闭后仅保留最终回答。</span></span><input type="checkbox" class="bool-toggle" id="cfgThinkingEnabled"><span class="toggle-slider"></span></label></div>
                                 </div>
                             </section>
 
@@ -316,31 +494,233 @@
                                     <div class="form-group"><label>自动路由最低置信度 <span class="help-tip" title="选型器可信程度的最低门槛，范围 0~1；只有达到该值才会自动采用选出的协同模式，默认 0.6。">?</span></label><input type="number" class="form-control" id="cfgHarnessAutoRouteThreshold" step="0.05" min="0" max="1"></div>
                                     <div class="form-group"><label>协同模式 <span class="help-tip" title="正常情况下按任务特征动态选型；指定后所有团队任务都强制使用该协同模式。">?</span></label><select class="form-control" id="cfgHarnessDefaultArchitecture"><option value="">动态选型（推荐）</option><option value="LOOP">LOOP 循环驱动</option><option value="GRAPH">GRAPH 图执行</option><option value="MICROKERNEL">MICROKERNEL 微内核</option><option value="MULTI_AGENT">MULTI_AGENT 多智能体</option></select></div>
                                     <div class="form-group"><label>微内核 Worker 池 <span class="help-tip" title="微内核模式同时执行的工作线程数量，默认 4；数值越大并行能力越强，也会占用更多资源。">?</span></label><input type="number" class="form-control" id="cfgHarnessWorkerPoolSize" min="1" max="32"></div>
-                                    <div class="form-group"><label>微内核 token 预算 <span class="help-tip" title="微内核模式本轮执行允许使用的 Token 总量；0 表示不限制，数值越小成本更可控但任务可能提前结束。">?</span></label><input type="number" class="form-control" id="cfgHarnessBudgetTokens" min="0"></div>
+                                    <div class="form-group"><label>团队 Token 预算 <span class="help-tip" title="Harness 团队一轮执行允许使用的 Token 总量；0 表示不限制。">?</span></label><input type="number" class="form-control" id="cfgHarnessBudgetTokens" min="0"></div>
+                                    <div class="form-group"><label>团队资源冲突策略 <span class="help-tip" title="团队任务申请同一资源时：拒绝立即失败、排队等待，或将所有资源任务串行执行。">?</span></label><select class="form-control" id="cfgHarnessResourceConflictPolicy"><option value="REJECT">拒绝冲突任务</option><option value="QUEUE">排队等待资源</option><option value="SERIAL">团队资源任务串行</option></select></div>
                                 </div>
-                                <div class="environment-architecture-guide" aria-label="协同模式说明"><div><strong>动态选型</strong><span>按任务特征自动选择</span></div><div><strong>LOOP</strong><span>单 Agent 循环处理简单任务</span></div><div><strong>GRAPH</strong><span>按固定步骤执行确定流程</span></div><div><strong>MICROKERNEL</strong><span>Worker、审批和预算可控</span></div><div><strong>MULTI_AGENT</strong><span>多个专业 Agent 分工协作</span></div></div>
+                                <div class="environment-architecture-guide" aria-label="协同模式说明"><div><strong>动态选型</strong><span>按任务特征自动选择</span></div><div><strong>LOOP</strong><span>单智能体循环处理简单任务</span></div><div><strong>GRAPH</strong><span>按固定步骤执行确定流程</span></div><div><strong>MICROKERNEL</strong><span>工作线程、审批和预算可控</span></div><div><strong>MULTI_AGENT</strong><span>多个专业智能体分工协作</span></div></div>
                             </section>
 
                             <section class="environment-settings-panel" id="environment-panel-security" role="tabpanel" aria-labelledby="environment-tab-security" data-settings-panel="security" hidden>
-                                <div class="environment-panel-heading"><h2>安全配置</h2><p>控制智能体可访问的文件范围和可执行的命令范围。</p></div>
-                                <div class="environment-security-heading"><div><strong>允许访问工作空间外部目录</strong><p>开启后可直接访问工作空间外路径；关闭后，外部路径访问必须进入审批流程。</p></div><label class="toggle-label"><input type="checkbox" id="cfgAllowWorkspaceOutsideAccess"><span class="toggle-slider"></span></label></div>
-                                <div class="environment-security-heading"><div><strong>沙箱后端</strong><p id="processSandboxDiagnostic">自动选择会优先使用系统级进程沙箱；强制系统沙箱在不可用时不执行；仅应用级拦截由程序检查路径和危险命令。</p></div><select class="form-control security-inline-select" id="cfgSandboxBackend"><option value="AUTO">自动选择（推荐）</option><option value="SYSTEM">强制系统沙箱</option><option value="APPLICATION">仅应用级拦截</option></select></div>
-                                <div class="environment-security-heading"><div><strong>系统沙箱不可用时</strong><p>选择“阻止 exec”会拒绝命令执行；选择“应用级拦截后继续执行”则按应用规则检查后继续。</p></div><select class="form-control security-inline-select" id="cfgApplicationFallback"><option value="BLOCK_EXEC">阻止 exec（推荐）</option><option value="APPLICATION_INTERCEPT">应用级拦截后继续执行</option></select></div>
-                                <div class="environment-security-heading"><div><strong>网络访问策略</strong><p>SSRF 防护会允许正常联网，但拦截内网和云元数据等危险目标；禁止网络访问会完全阻止联网；允许网络访问不做策略拦截。</p></div><select class="form-control security-inline-select" id="cfgNetworkPolicy"><option value="SSRF_GUARDED">SSRF 防护</option><option value="DISABLED">禁止网络访问</option><option value="ALLOW">允许网络访问</option></select></div>
-                                <div class="environment-security-heading"><div><strong>完全访问需要审批</strong><p>开启后，工作空间外路径或更高权限操作需要用户审批；关闭后不额外要求这项审批。</p></div><label class="toggle-label"><input type="checkbox" id="cfgRequireApprovalForDangerFullAccess"><span class="toggle-slider"></span></label></div>
-                                <div class="environment-security-heading"><div><strong>高危命令需要审批</strong><p>开启后，命中下方黑名单规则的高危命令（如 sudo、shutdown、rm 等）会先弹出审批卡片，批准后才执行本次命令；格式化、内核模块、fork 炸弹等极端高危向量始终硬拦截，不受此开关影响。</p></div><label class="toggle-label"><input type="checkbox" id="cfgRequireApprovalForSensitiveOperations"><span class="toggle-slider"></span></label></div>
-                                <div class="environment-security-heading"><div><strong>应用级兜底拦截</strong><p>开启后，按下方规则拦截危险命令；关闭后不再使用命令黑名单，可能允许危险操作。</p></div><label class="toggle-label"><input type="checkbox" id="cfgCommandBlacklistEnabled" checked data-app-change-action="toggle-blacklist"><span class="toggle-slider"></span></label></div>
-                                <p class="form-hint" id="blacklistHint" style="display:none;">已关闭命令黑名单，AI 可执行任意命令，包括危险操作。</p>
-                                <label id="blacklistTextareaLabel" class="environment-textarea-label">规则列表（每行一个命令关键词）</label>
-                                <p class="form-hint">每行填写一个命令关键词；例如填写 <code>rm</code> 会拦截以 <code>rm</code> 开头的命令。清空后保存会恢复系统默认安全规则。</p>
-                                <div id="blacklistTextareaContainer"><textarea class="form-control" id="cfgCommandBlacklist" rows="10" placeholder="每行输入一个命令关键词，无需正则表达式：&#10;rm -rf&#10;rm -r&#10;del /f&#10;del /q&#10;rmdir /s&#10;shutdown&#10;sudo&#10;...&#10;&#10;规则：输入 &quot;rm&quot; 将禁止所有以 rm 开头的命令，但不会误匹配 xterm 或 format。&#10;系统保留的默认规则在清空输入框保存后会回退到安全兜底策略。"></textarea></div>
+                                <div class="environment-panel-heading"><h2>安全配置</h2><p>安全模式、目录范围、命令规则和审计 AI 共同决定操作如何被授权；沙箱默认遮蔽敏感路径读取。</p></div>
+                                <p class="environment-security-summary" id="securitySummary" role="status" aria-live="polite">正在读取安全配置...</p>
+                                <div class="environment-security-recommendation" role="note"><strong>推荐设置</strong><span>普通使用建议保持“自动”与“仅工作空间”；需要访问外部目录时，再临时切换本轮范围。</span></div>
+
+                                <fieldset class="approval-preset-fieldset">
+                                    <legend>授权审批模式</legend>
+                                    <p class="form-hint">模式只决定操作如何被授权，不会改变账号权限、其他用户边界或敏感文件保护。</p>
+                                    <div class="approval-preset-grid">
+                                        <label class="approval-preset-card"><input type="radio" name="cfgApprovalMode" value="MANUAL"><span><strong>手动</strong><small>纯读取直接进行；修改文件、执行命令等有副作用的行为进入审批。</small></span></label>
+                                        <label class="approval-preset-card"><input type="radio" name="cfgApprovalMode" value="AUTO"><span><strong>自动</strong><small>当前身份与目录范围内的常规操作自动批准；命中规则、越界路径和完整性失败不被跳过。</small></span></label>
+                                        <label class="approval-preset-card approval-preset-card-danger"><input type="radio" name="cfgApprovalMode" value="FULL_AUTO"><span><strong>全自动</strong><small>风险确认后，AI 与子 Agent 的授权请求全部自动放行，不再逐项弹出授权窗口。</small></span><em>高风险</em></label>
+                                    </div>
+                                    <p class="form-hint" id="manualAuditHint" style="display:none;">命令可由审计 AI 代批；要逐条人工确认命令，请关闭 AI 代审。</p>
+                                </fieldset>
+
+                                <fieldset class="approval-preset-fieldset">
+                                    <legend>文件与工作空间访问</legend>
+                                    <p class="form-hint">这里只决定可访问哪些目录，不改变操作是否需要审批。</p>
+                                    <div class="approval-preset-grid approval-preset-grid-two">
+                                        <label class="approval-preset-card"><input type="radio" name="cfgFileAccess" value="WORKSPACE_ONLY"><span><strong>仅工作空间</strong><small>限当前工作空间目录；目录外路径可以申请单次例外。</small></span></label>
+                                        <label class="approval-preset-card"><input type="radio" name="cfgFileAccess" value="HOST_ACCESSIBLE"><span><strong>允许工作空间外访问</strong><small>允许当前系统账户可访问的工作空间外路径；不等于全部文件可读写，也不改变审批模式。</small></span></label>
+                                    </div>
+                                </fieldset>
+
+                                <details class="environment-security-details" id="commandRulesDetails">
+                                    <summary>命令审批规则 <span class="environment-security-details-hint">命中规则时要求授权</span></summary>
+                                    <div class="environment-security-details-body">
+                                <div class="environment-security-heading"><div><strong>命中规则即触发一次审批</strong><p>规则不是黑名单：命中只触发审批，不会硬拒绝；手动和自动模式都不能忽略规则。全自动模式以风险确认替代逐项授权。</p></div></div>
+                                <div id="commandRulesContainer" class="command-rules-list" aria-live="polite"></div>
+                                <div class="command-rule-editor">
+                                    <div class="environment-field-grid environment-field-grid-two">
+                                        <div class="form-group">
+                                            <label for="ruleNameInput">规则名称</label>
+                                            <input type="text" class="form-control" id="ruleNameInput" placeholder="例如：系统提权需审批">
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="ruleMatchTypeInput">匹配方式</label>
+                                            <select class="form-control" id="ruleMatchTypeInput">
+                                                <option value="EXECUTABLE">程序名/命令结构（推荐）</option>
+                                                <option value="REGEX">正则表达式（兼容旧规则）</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="rulePatternInput">匹配内容</label>
+                                        <input type="text" class="form-control" id="rulePatternInput" placeholder="例如：sudo 或 rm -rf">
+                                        <p class="form-hint">程序名匹配会检查管道、复合命令、sudo/env 包装与内联脚本中的每个程序；正则上限 256 字符。</p>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="ruleDescriptionInput">说明（可选）</label>
+                                        <input type="text" class="form-control" id="ruleDescriptionInput" placeholder="这条规则为什么需要审批">
+                                    </div>
+                                    <div class="command-rule-editor-actions">
+                                        <button type="button" class="btn btn-secondary" id="addCommandRuleBtn">新增规则</button>
+                                        <button type="button" class="btn btn-secondary" id="updateCommandRuleBtn" style="display:none;">保存修改</button>
+                                        <button type="button" class="btn btn-secondary" id="cancelCommandRuleEditBtn" style="display:none;">取消编辑</button>
+                                    </div>
+                                </div>
+                                <div class="command-rule-test">
+                                    <div class="form-group">
+                                        <label for="ruleTestInput">测试匹配（只分析，不执行、不调用模型）</label>
+                                        <input type="text" class="form-control" id="ruleTestInput" placeholder="输入一条命令，例如：echo ok &amp;&amp; sudo reboot">
+                                    </div>
+                                    <button type="button" class="btn btn-secondary" id="testCommandRuleBtn">测试匹配</button>
+                                    <p class="form-hint" id="ruleTestResult" role="status" aria-live="polite"></p>
+                                </div>
+                                    </div>
+                                </details>
+
+                                <details class="environment-security-details" id="auditAiDetails">
+                                    <summary>安全审计 AI <span class="environment-security-details-hint" id="auditAiSummary">未开启</span></summary>
+                                    <div class="environment-security-details-body">
+                                <div class="environment-security-heading"><div><strong>开启安全审计 AI</strong><p>开启后由审计模型代审需要审批的进程命令；只有模型明确允许且审计记录成功落盘才会自动通过。模型拒绝、超时或不可用会转人工，文件审批和普通自动放行操作不在当前覆盖范围内。</p></div><label class="toggle-label"><input type="checkbox" id="cfgAuditAiEnabled" data-app-change-action="toggle-audit-ai"><span class="toggle-slider"></span></label></div>
+                                <div class="environment-field-grid environment-field-grid-two" id="auditAiModelGroup">
+                                    <div class="form-group">
+                                        <label for="cfgAuditAiModel">审计模型路由</label>
+                                        <select class="form-control" id="cfgAuditAiModel"><option value="">请选择模型</option></select>
+                                        <p class="form-hint">复用已配置的模型路由，不需要重复填写 API key；开启时必须选择可用模型。</p>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>连接测试</label>
+                                        <button type="button" class="btn btn-secondary" id="testAuditAiBtn">测试审计模型连接</button>
+                                        <p class="form-hint">由你主动触发，会消耗少量 Token；保存配置本身不会自动发起请求。</p>
+                                    </div>
+                                </div>
+                                <p class="form-hint" id="auditAiTestResult" role="status" aria-live="polite"></p>
+                                    </div>
+                                </details>
+
+                                <div class="security-audit-link-panel"><span>已经发生的授权判断与执行结果在只读页面查看。</span><a class="btn btn-secondary" href="#security-audit">查看安全审计记录</a></div>
+
+                                <!-- N-17：临时授权聚合。只读包与执行包分列，支持单项/全部撤销。 -->
+                                <details class="environment-advanced" id="securityGrantsDetails">
+                                    <summary>临时授权（聚合管理）</summary>
+                                    <p class="form-hint">这里汇总当前生效的单次与会话授权。只读包只覆盖读取；执行包含写入或命令执行，范围更宽。撤销立即生效，不影响已完成的执行结果。</p>
+                                    <div class="security-grants-actions">
+                                        <button class="btn btn-secondary btn-sm" id="securityGrantsRefreshBtn" type="button">刷新列表</button>
+                                        <button class="btn btn-secondary btn-sm" id="securityGrantsRevokeAllBtn" type="button">撤销全部生效授权</button>
+                                    </div>
+                                    <p class="dreams-hint" id="securityGrantsHint" hidden aria-live="polite"></p>
+                                    <div class="security-grants-list" id="securityGrantsList">
+                                        <p class="empty-state">展开后加载…</p>
+                                    </div>
+                                </details>
+                                <!-- FR-BOT-S07：BOT 通道专用安全策略。只影响选中的插件 BOT 通道，
+                                     不改变上面的全局审批模式。 -->
+                                <details class="environment-security-details" id="botChannelSecurityDetails">
+                                    <summary>BOT 通道安全 <span class="environment-security-details-hint" id="botChannelSecuritySummary">未配置</span></summary>
+                                    <div class="environment-security-details-body">
+                                        <div class="environment-security-heading"><div><strong>为每个 BOT 通道单独设置远程策略</strong><p>BOT 远程安全策略只影响该通道，不会修改 Web、CLI 和其他通道的总体审批模式。远程安全模式不会弹出桌面授权窗口；需要人工确认的操作默认会被拒绝并返回原因。</p></div></div>
+                                        <p class="form-hint runtime-check-warning" role="note">⚠️ 通过 BOT 远程操作时你通常不在电脑旁。若保持“继承全局”，命中审批的操作会等待桌面授权窗口，可能长时间挂起直到超时。</p>
+
+                                        <div class="environment-field-grid environment-field-grid-two">
+                                            <div class="form-group">
+                                                <label for="botSecurityChannel">通道</label>
+                                                <select class="form-control" id="botSecurityChannel"></select>
+                                                <p class="form-hint" id="botSecurityChannelHint">选择一个已注册的插件 BOT 通道。多个 BOT 通道分别配置，不会共用一份策略。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityMode">安全策略来源</label>
+                                                <select class="form-control" id="botSecurityMode">
+                                                    <option value="INHERIT">继承全局</option>
+                                                    <option value="REMOTE_SAFE">远程安全（推荐）</option>
+                                                    <option value="REMOTE_CUSTOM">远程自定义</option>
+                                                    <option value="INHERIT_NO_UI_WAIT">继承全局但不等待桌面授权</option>
+                                                </select>
+                                                <p class="form-hint">远程安全 = 低风险操作自动放行，需要人工确认的操作按下面的回退策略处理。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityApprovalFallback">审批无 UI 回退</label>
+                                                <select class="form-control" id="botSecurityApprovalFallback">
+                                                    <option value="DENY">立即拒绝</option>
+                                                    <option value="INHERIT">继承全局</option>
+                                                    <option value="REMOTE_APPROVAL">远程审批（一次性审批码）</option>
+                                                </select>
+                                                <p class="form-hint">“立即拒绝”不会创建挂起的桌面审批卡，也不会阻塞 BOT 请求。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityFileAccess">文件访问范围</label>
+                                                <select class="form-control" id="botSecurityFileAccess">
+                                                    <option value="WORKSPACE_ONLY">仅工作空间</option>
+                                                    <option value="HOST_ACCESSIBLE">允许工作空间外</option>
+                                                </select>
+                                                <p class="form-hint">不能超过全局安全策略已经允许的范围，也不能关闭敏感文件保护。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityProcessPolicy">进程执行</label>
+                                                <select class="form-control" id="botSecurityProcessPolicy">
+                                                    <option value="ALLOWLIST">仅白名单</option>
+                                                    <option value="DENY">禁止</option>
+                                                    <option value="INHERIT">按全局</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityNetworkPolicy">网络访问</label>
+                                                <select class="form-control" id="botSecurityNetworkPolicy">
+                                                    <option value="DENY">禁止</option>
+                                                    <option value="ALLOWLIST">目标白名单</option>
+                                                    <option value="INHERIT">按全局</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityMediaOutbound">媒体外发</label>
+                                                <select class="form-control" id="botSecurityMediaOutbound">
+                                                    <option value="IMAGES_ONLY">允许图片</option>
+                                                    <option value="DENY">禁止</option>
+                                                    <option value="IMAGES_AND_FILES">允许图片和普通文件</option>
+                                                </select>
+                                                <p class="form-hint">敏感目录、可执行文件与超限附件始终被拒绝，与这里的选项无关。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityMaxExecutionSeconds">单次执行超时（秒）</label>
+                                                <input type="number" class="form-control" id="botSecurityMaxExecutionSeconds" min="30" max="1800" step="30">
+                                                <p class="form-hint">30-1800 秒，默认 300 秒；超时取消并写入审计。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityMaxPendingApprovals">待审批上限</label>
+                                                <input type="number" class="form-control" id="botSecurityMaxPendingApprovals" min="0" max="100" step="1">
+                                                <p class="form-hint">“立即拒绝”回退下必须为 0，避免 BOT 堆积审批卡。</p>
+                                            </div>
+                                        </div>
+
+                                        <details class="environment-advanced" id="botSecurityAdvancedDetails">
+                                            <summary>高级：工具与白名单</summary>
+                                            <div class="form-group">
+                                                <label for="botSecurityDeniedTools">拒绝工具（每行一个）</label>
+                                                <textarea class="form-control" id="botSecurityDeniedTools" rows="4"></textarea>
+                                                <p class="form-hint">默认拒绝控制面与权限管理工具（gateway、cron、sessions_spawn、sessions_send）。远程模式下这些工具始终被拒绝，即使从列表里删除。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityAllowedTools">允许工具（每行一个，留空表示不限制）</label>
+                                                <textarea class="form-control" id="botSecurityAllowedTools" rows="3"></textarea>
+                                                <p class="form-hint">只是工具级策略，不能替代操作级授权。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityAllowedExecutables">命令白名单（每行一个）</label>
+                                                <textarea class="form-control" id="botSecurityAllowedExecutables" rows="3"></textarea>
+                                                <p class="form-hint">按可执行文件名匹配，不接受 shell 元字符；不是任意字符串黑名单。</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="botSecurityNetworkAllowlist">网络目标白名单（每行一个）</label>
+                                                <textarea class="form-control" id="botSecurityNetworkAllowlist" rows="3"></textarea>
+                                                <p class="form-hint">按主机名前缀匹配；“目标白名单”模式下目标无法确认的请求会被拒绝。</p>
+                                            </div>
+                                        </details>
+
+                                        <p class="dreams-hint" id="botSecurityHint" hidden aria-live="polite"></p>
+                                        <div class="security-grants-actions">
+                                            <button class="btn btn-secondary btn-sm" id="botSecurityTestBtn" type="button">预览影响范围</button>
+                                            <button class="btn btn-primary btn-sm" id="botSecuritySaveBtn" type="button">保存该通道策略</button>
+                                        </div>
+                                    </div>
+                                </details>
                             </section>
 
                             <section class="environment-settings-panel" id="environment-panel-marketplace" role="tabpanel" aria-labelledby="environment-tab-marketplace" data-settings-panel="marketplace" hidden>
-                                <div class="environment-panel-heading"><h2>市场选择</h2><p>选择 SKILL 的来源。使用 ClawHub 时通过 clawhub.ai 获取插件，自定义市场时显示控制台中的 Skill 市场菜单。</p></div>
+                                <div class="environment-panel-heading"><h2>市场选择</h2><p>选择技能（Skill）的来源。使用 ClawHub 时通过 clawhub.ai 获取插件，自定义市场时显示控制台中的技能市场菜单。</p></div>
                                 <div class="environment-field-grid environment-field-grid-two">
                                     <div class="form-group">
-                                        <label for="cfgMarketSelection">市场来源 <span class="help-tip" title="clawhub：从 ClawHub 获取 Skill 和插件；自定义市场：使用你填写的市场 URL。切换后会影响 Skill 市场的数据来源。">?</span></label>
+                                        <label for="cfgMarketSelection">市场来源 <span class="help-tip" title="clawhub：从 ClawHub 获取技能和插件；自定义市场：使用你填写的市场 URL。切换后会影响技能市场的数据来源。">?</span></label>
                                         <select class="form-control" id="cfgMarketSelection">
                                             <option value="clawhub">clawhub</option>
                                             <option value="custom">自定义市场</option>
@@ -349,6 +729,7 @@
                                     <div class="form-group" id="customMarketplaceUrlGroup">
                                         <label for="cfgCustomMarketplaceUrl">自定义市场 URL <span class="help-tip" title="仅在市场来源选择“自定义市场”时生效；填写提供 Skill 注册表 JSON 的完整 URL。">?</span></label>
                                         <input type="url" class="form-control" id="cfgCustomMarketplaceUrl" placeholder="https://example.com/skills/registry.json">
+                                        <p class="form-hint runtime-check-warning">⚠️ 风险提示：自定义市场 URL 的远程同步不做协议/内网限制，服务端会代表本程序向该地址发起请求。仅可填写你信任的地址，避免被诱导请求内网或恶意服务。</p>
                                     </div>
                                 </div>
                             </section>
@@ -370,9 +751,384 @@
                                 <div class="environment-toggle-list">
                                     <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>强制使用 HTTPS 更新源</strong><span>开启后，更新源和更新包必须使用加密的 HTTPS；关闭后允许 HTTP 更新地址。</span></span><input type="checkbox" id="cfgRequireHttpsUpdates" checked><span class="toggle-slider"></span></label></div>
                                     <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>启动时自动检查更新</strong><span>开启后程序启动时自动请求更新检测地址；关闭后只在手动检查时请求。</span></span><input type="checkbox" class="bool-toggle" id="cfgAutoCheckEnabled"><span class="toggle-slider"></span></label></div>
+                                    <div class="environment-toggle-row"><label class="toggle-label"><span class="environment-setting-copy"><strong>允许无签名更新（仅校验MD5）</strong><span>开启后，即使未配置签名信任根也允许检查与下载更新，更新包仅靠 SHA-256 校验和保证完整性，安全性弱于 Ed25519 签名验证。</span></span><input type="checkbox" class="bool-toggle" id="cfgAllowUnsignedUpdates"><span class="toggle-slider"></span></label></div>
+                                    <p class="form-hint runtime-check-warning" id="unsignedUpdatesHint" style="display:none;">⚠️ 风险提示：当前允许无签名更新，更新包仅由校验和防篡改，请确保更新源可信，并建议使用 HTTPS 源。</p>
+                                </div>
+                            </section>
+
+                            <!-- 配置加密分享的离线解密器入口（设计 §8.1）。该面板没有可保存字段，
+                                 不能放任何 input/select/textarea，否则会进入保存快照与脏检查。 -->
+                            <section class="environment-settings-panel" id="environment-panel-tools" role="tabpanel" aria-labelledby="environment-tab-tools" data-settings-panel="tools" hidden>
+                                <div class="environment-panel-heading"><h2>配置分享工具</h2><p>把包含密钥的配置加密成一段文本或 .gladoss 文件，接收方可以在不联网、不运行 GLaDOS 的机器上解密。</p></div>
+                                <div class="environment-field-grid environment-field-grid-two">
+                                    <div class="form-group">
+                                        <strong>分享与导入</strong>
+                                        <p class="form-hint">在「模型管理」页的提供商配置区使用「📤 分享配置」导出；接收方用「📥 导入配置」预览后逐项选择是否写入。加密在本机后端完成，明文密钥不会进入浏览器。</p>
+                                    </div>
+                                    <div class="form-group">
+                                        <strong>离线解密器</strong>
+                                        <p class="form-hint">没有安装 GLaDOS 的接收方可以打开随发布分发的 <code>share-decrypt.html</code>（完全自包含，可直接双击用浏览器打开），或运行 <code>glados share decrypt</code>。</p>
+                                        <a class="btn btn-secondary" id="shareDecryptPageLink" href="/share-decrypt.html" target="_blank" rel="noopener noreferrer">在新标签页打开离线解密器</a>
+                                    </div>
                                 </div>
                             </section>
                         </div>
                     </div>
-                    <div class="environment-form-actions"><button class="btn btn-primary" id="saveAgentConfigBtn" title="仅保存当前菜单中的配置">保存基本参数</button></div>
+                    <div class="environment-form-actions">
+                        <span class="environment-save-status" id="environmentSaveStatus" role="status" aria-live="polite">正在读取配置...</span>
+                        <button class="btn btn-primary" id="saveAgentConfigBtn" type="button" title="仅保存当前菜单中的配置" disabled>保存基本参数</button>
+                    </div>
+                </div>
+
+                <!-- 需求 §4：记忆与梦境页面（原「记忆整理」）。
+                     四个一级视图：对话日记 / 记忆库 / 复盘与改进 / 梦境设置。
+                     技术指标、原始状态枚举与高级维护默认折叠在「梦境设置」里。 -->
+                <div id="page-dreams" class="page">
+                    <p class="page-desc">AI 会回顾主对话、整理重要信息，并在之后的交流中记住它们。</p>
+
+                    <!-- §4.3 顶部运行摘要：首屏只回答"是否正常运行 / 今天记住了什么 / 有什么要我确认" -->
+                    <section class="dreams-summary" id="dreamsSummary" aria-label="梦境当前状态">
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">梦境</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryState">读取中…</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">上次结果</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryResult">—</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">上次整理</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryLast">—</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">下次整理</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryNext">—</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">短期记忆</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryShort">—</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">长期记忆</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryLong">—</span>
+                        </div>
+                        <div class="dreams-summary-item">
+                            <span class="dreams-summary-label">待决策</span>
+                            <span class="dreams-summary-value" id="dreamsSummaryPending">—</span>
+                        </div>
+                    </section>
+                    <p class="dreams-hint" id="dreamsSummaryHint" hidden aria-live="polite"></p>
+                    <!-- 异常时的明确动作（§4.3）：重试 / 查看运行记录 -->
+                    <p class="dreams-hint dreams-summary-actions" id="dreamsSummaryActions" hidden>
+                        <button class="btn btn-secondary btn-sm" id="dreamsSummaryRetryBtn" type="button">重新读取状态</button>
+                        <button class="btn btn-text btn-sm" id="dreamsSummaryRunLogBtn" type="button">查看运行记录</button>
+                    </p>
+
+                    <!-- §5.5 四个任务导向视图：概览 / 记忆库 / 活动与决策 / 设置 -->
+                    <div class="dreams-tabs" role="tablist" aria-label="记忆与梦境视图">
+                        <button class="dreams-tab" type="button" role="tab" id="dreamsTabOverview"
+                                data-dreams-view="overview" aria-controls="dreamsViewOverview">概览</button>
+                        <button class="dreams-tab" type="button" role="tab" id="dreamsTabLibrary"
+                                data-dreams-view="library" aria-controls="dreamsViewLibrary">记忆库</button>
+                        <button class="dreams-tab" type="button" role="tab" id="dreamsTabActivity"
+                                data-dreams-view="activity" aria-controls="dreamsViewActivity">活动与决策</button>
+                        <button class="dreams-tab" type="button" role="tab" id="dreamsTabSettings"
+                                data-dreams-view="settings" aria-controls="dreamsViewSettings">设置</button>
+                    </div>
+
+                    <!-- ==================== 视图一：概览（§5.5） ==================== -->
+                    <section class="dreams-view" id="dreamsViewOverview" role="tabpanel" aria-labelledby="dreamsTabOverview">
+                        <div class="dreams-view-header">
+                            <h3>概览</h3>
+                            <div class="dreams-view-actions">
+                                <button class="btn btn-secondary" id="dreamsOverviewRefreshBtn" type="button">刷新</button>
+                            </div>
+                        </div>
+
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>已保存的长期记忆</h3>
+                                <span class="dreams-section-note">最近 3 条 · 按记录时间排序，可供后续回答参考</span>
+                            </div>
+                            <div class="dreams-review-items" id="dreamsOverviewSaved">
+                                <p class="empty-state">加载中…</p>
+                            </div>
+                            <div class="dreams-section-actions">
+                                <button class="btn btn-text btn-sm" id="dreamsOverviewSavedAllBtn" type="button">查看全部</button>
+                            </div>
+                        </section>
+
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>需要你决策</h3>
+                                <span class="dreams-section-note">只有这些会占用导航徽标</span>
+                            </div>
+                            <div class="dreams-review-counts" id="dreamsOverviewDecisions"></div>
+                            <p class="dreams-hint" id="dreamsOverviewDecisionsHint"></p>
+                        </section>
+
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>自动整理预览</h3>
+                                <span class="dreams-section-note" id="dreamsOverviewRecentNote"></span>
+                            </div>
+                            <div class="dreams-review-items" id="dreamsOverviewRecent">
+                                <p class="empty-state">加载中…</p>
+                            </div>
+                        </section>
+
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>自动策略</h3>
+                                <span class="dreams-section-note" id="dreamsOverviewPolicyNote">当前仅预览，不写入长期记忆</span>
+                            </div>
+                            <div class="dreams-kv" id="dreamsOverviewPolicy"></div>
+                            <div class="dreams-section-actions">
+                                <button class="btn btn-text btn-sm" id="dreamsOverviewPolicySettingsBtn" type="button">调整设置</button>
+                            </div>
+                        </section>
+                    </section>
+
+                    <!-- ==================== 视图二：记忆库（§7） ==================== -->
+                    <section class="dreams-view" id="dreamsViewLibrary" role="tabpanel" aria-labelledby="dreamsTabLibrary" hidden>
+                        <div class="dreams-view-header">
+                            <h3>记忆库</h3>
+                            <div class="dreams-view-actions">
+                                <button class="btn btn-secondary" id="dreamsLibraryRefreshBtn" type="button">刷新</button>
+                            </div>
+                        </div>
+                        <p class="dreams-view-meta">AI 从对话中提取的内容：还在观察的放在短期记忆，稳定或你确认过的进入长期记忆。</p>
+                        <div class="dreams-subtabs" role="tablist" aria-label="记忆库分类">
+                            <button class="dreams-subtab" type="button" role="tab" aria-controls="dreamsLibraryBody"
+                                    data-dreams-library="short_term">短期记忆</button>
+                            <button class="dreams-subtab" type="button" role="tab" aria-controls="dreamsLibraryBody"
+                                    data-dreams-library="long_term">长期记忆</button>
+                            <button class="dreams-subtab" type="button" role="tab" aria-controls="dreamsLibraryBody"
+                                    data-dreams-library="archived">已归档</button>
+                        </div>
+                        <div class="dreams-library-toolbar">
+                            <input type="search" class="form-control dreams-library-search" id="dreamsLibrarySearch"
+                                   placeholder="搜索记忆内容…" aria-label="搜索记忆内容">
+                            <select class="dreams-select" id="dreamsLibrarySort" aria-label="排序方式">
+                                <option value="created_desc">最近记录</option>
+                                <option value="recall_desc">最常使用</option>
+                            </select>
+                            <span class="dreams-section-note" id="dreamsLibraryTotal" aria-live="polite"></span>
+                        </div>
+                        <p class="dreams-hint" id="dreamsLibraryHint" hidden aria-live="polite"></p>
+                        <div class="dreams-library" id="dreamsLibraryBody">
+                            <p class="empty-state">加载中…</p>
+                        </div>
+                        <div class="dreams-pagination" id="dreamsLibraryPagination" hidden>
+                            <button class="btn btn-secondary btn-sm" id="dreamsLibraryPrev" type="button">上一页</button>
+                            <span class="dreams-section-note" id="dreamsLibraryPageInfo"></span>
+                            <button class="btn btn-secondary btn-sm" id="dreamsLibraryNext" type="button">下一页</button>
+                        </div>
+                    </section>
+
+                    <!-- ==================== 视图三：活动与决策（§5.5 / §8） ==================== -->
+                    <section class="dreams-view" id="dreamsViewActivity" role="tabpanel" aria-labelledby="dreamsTabActivity" hidden>
+                        <div class="dreams-view-header">
+                            <h3>活动与决策</h3>
+                            <div class="dreams-view-actions">
+                                <button class="btn btn-secondary" id="dreamsActivityRefreshBtn" type="button">刷新</button>
+                            </div>
+                        </div>
+                        <!-- 活动记录是只读回顾，需要你决策才是真正要判断的事项：两者不混在一列里 -->
+                        <div class="dreams-subtabs" role="tablist" aria-label="活动与决策分类">
+                            <!-- MX-11：二级标签补 aria-controls + 稳定 id，面板与标签可互相指认 -->
+                            <button class="dreams-subtab" type="button" role="tab" id="dreamsActivityTabJournal"
+                                    aria-controls="dreamsActivityJournal"
+                                    data-dreams-activity="journal">活动记录</button>
+                            <button class="dreams-subtab" type="button" role="tab" id="dreamsActivityTabDecisions"
+                                    aria-controls="dreamsActivityDecisions"
+                                    data-dreams-activity="decisions">需要你决策</button>
+                        </div>
+
+                        <!-- 活动记录：对话日记与梦境运行记录，只读为主 -->
+                        <div class="dreams-activity-panel" id="dreamsActivityJournal"
+                             role="tabpanel" aria-labelledby="dreamsActivityTabJournal">
+                            <div class="dreams-view-header">
+                                <h3 id="dreamsDiaryTitle">对话日记</h3>
+                                <div class="dreams-view-actions">
+                                    <button class="btn btn-primary" id="dreamsGenerateDiaryBtn" type="button">整理今天</button>
+                                </div>
+                            </div>
+                            <p class="dreams-view-meta" id="dreamsDiaryMeta"></p>
+                            <p class="dreams-hint" id="dreamsDiaryHint" hidden aria-live="polite"></p>
+                            <div class="dreams-diary-body" id="dreamsDiaryBody">
+                                <p class="empty-state">加载中…</p>
+                            </div>
+                            <p class="dreams-diary-footer" id="dreamsDiaryFooter" hidden></p>
+                        </div>
+
+                        <!-- 需要你决策：仅保留记忆冲突与低置信候选；Prompt 与工具修复已改为达标自动应用 -->
+                        <div class="dreams-activity-panel" id="dreamsActivityDecisions"
+                             role="tabpanel" aria-labelledby="dreamsActivityTabDecisions" hidden>
+                            <p class="dreams-view-meta">这里只列出需要你判断的记忆候选。回答方式改进和工具修复达到安全阈值后会自动应用。</p>
+                            <div class="dreams-review-counts" id="dreamsReviewCounts"></div>
+                            <div class="dreams-subtabs" role="tablist" aria-label="决策分类筛选">
+                                <button class="dreams-subtab" type="button" role="tab" aria-controls="dreamsReviewBody" data-dreams-review="all">全部</button>
+                                <button class="dreams-subtab" type="button" role="tab" aria-controls="dreamsReviewBody" data-dreams-review="memory">记忆</button>
+                            </div>
+                            <p class="dreams-hint" id="dreamsReviewHint" hidden aria-live="polite"></p>
+                            <div class="dreams-review-items" id="dreamsReviewBody">
+                                <p class="empty-state">加载中…</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- ==================== 视图四：设置与运行记录（§9） ==================== -->
+                    <section class="dreams-view" id="dreamsViewSettings" role="tabpanel" aria-labelledby="dreamsTabSettings" hidden>
+                        <div class="dreams-view-header">
+                            <h3>设置与运行记录</h3>
+                            <div class="dreams-view-actions">
+                                <button class="btn btn-secondary" id="dreamsRefreshBtn" type="button">刷新</button>
+                            </div>
+                        </div>
+
+                        <!-- MX-11：常用设置（启停/时间/档位）优先，阶段说明后置且可折叠 -->
+                        <!-- §9.1 普通设置：只展示用户真正需要改的东西 -->
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>整理设置</h3>
+                                <div class="dreams-section-actions">
+                                    <label class="dreams-toggle" title="启用后按计划自动整理记忆">
+                                        <input type="checkbox" id="dreamsEnabledToggle">
+                                        <span>启用梦境整理</span>
+                                    </label>
+                                    <button class="btn btn-secondary btn-sm" id="dreamsScheduleEditBtn" type="button">修改整理时间</button>
+                                </div>
+                            </div>
+                            <div class="card dreams-card">
+                                <div class="dreams-kv" id="dreamsSchedule"></div>
+                            </div>
+                        </section>
+
+                        <!-- §5.5 / §5.3 记忆自动化：只暴露预设档位，阈值由服务端推导 -->
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>记忆自动化</h3>
+                                <span class="dreams-section-note" id="dreamsAutomationMode"></span>
+                            </div>
+                            <p class="dreams-section-note" id="dreamsAutomationNote">
+                                当前只做预览：按策略判断「若自动晋升会怎样」并记录理由，不会写入长期记忆。
+                            </p>
+                            <div class="dreams-section-actions">
+                                <label class="dreams-field-label" for="dreamsAutomationTier">自动化档位</label>
+                                <select class="dreams-select" id="dreamsAutomationTier">
+                                    <option value="conservative">保守（默认）</option>
+                                    <option value="balanced">均衡</option>
+                                    <option value="eager">积极</option>
+                                </select>
+                                <button class="btn btn-secondary btn-sm" id="dreamsAutomationEvaluateBtn" type="button">立即评估一次</button>
+                            </div>
+                            <div class="dreams-kv" id="dreamsAutomationThresholds"></div>
+                            <p class="dreams-hint" id="dreamsAutomationHint" hidden aria-live="polite"></p>
+                        </section>
+
+                        <!-- §6.5 阶段状态卡片：用用户能懂的说明替代内部相位名；默认展开、可折叠 -->
+                        <details class="dreams-advanced" id="dreamsPhasesDetails" open>
+                            <summary>今晚的梦境整理（三个阶段在做什么）</summary>
+                            <p class="dreams-section-note" id="dreamsPhasesNote"></p>
+                            <div class="dreams-phase-list" id="dreamsPhases">
+                                <div class="dreams-phase">
+                                    <span class="dreams-phase-name">收集信息<small>浅睡</small></span>
+                                    <span class="dreams-phase-desc">收集最近主对话中可能有用的信息，暂时放入短期记忆。</span>
+                                    <span class="dreams-phase-state" id="dreamsPhaseLight">—</span>
+                                </div>
+                                <div class="dreams-phase">
+                                    <span class="dreams-phase-name">回顾纠错<small>快速眼动期</small></span>
+                                    <span class="dreams-phase-desc">回顾今天的纠错、失败和重要决定，形成可检查的反思。</span>
+                                    <span class="dreams-phase-state" id="dreamsPhaseRem">—</span>
+                                </div>
+                                <div class="dreams-phase">
+                                    <span class="dreams-phase-name">整理长期记忆<small>深睡</small></span>
+                                    <span class="dreams-phase-desc">合并稳定、重复出现或经过确认的信息，整理到长期记忆。</span>
+                                    <span class="dreams-phase-state" id="dreamsPhaseDeep">—</span>
+                                </div>
+                            </div>
+                            <p class="dreams-section-note" id="dreamsPhasesResult"></p>
+                        </details>
+
+                        <!-- §9.4 打开 DREAMS.md：跳转工作空间并选中文件，不重复做第二个编辑器 -->
+                        <section class="dreams-section">
+                            <div class="dreams-section-header">
+                                <h3>梦境日记文件</h3>
+                            </div>
+                            <p class="dreams-section-note">梦境整理和对话日记会写入工作空间根目录的 DREAMS.md，你可以在工作空间里查看和编辑。</p>
+                            <div class="dreams-section-actions">
+                                <button class="btn btn-secondary" id="dreamsOpenFileBtn" type="button">打开 DREAMS.md</button>
+                            </div>
+                        </section>
+
+                        <!-- §9.3 运行记录：技术诊断保留，但默认折叠、状态用户化 -->
+                        <details class="dreams-run-details" id="dreamsRunDetails">
+                            <summary>运行记录</summary>
+                            <div class="dreams-run-details-body">
+                                <section class="dreams-section">
+                                    <div class="dreams-section-header"><h3>本次整理成果</h3></div>
+                                    <div class="dreams-status-grid">
+                                        <div class="card dreams-card">
+                                            <div class="dreams-kv" id="dreamsCounters"></div>
+                                        </div>
+                                        <div class="card dreams-card">
+                                            <div class="dreams-card-title">不参与整理的会话</div>
+                                            <div class="dreams-kv" id="dreamsExclusions"></div>
+                                        </div>
+                                    </div>
+                                </section>
+                                <section class="dreams-section">
+                                    <div class="dreams-section-header">
+                                        <h3>整理记录</h3>
+                                        <span class="dreams-section-note" id="dreamsDiaryTimezone"></span>
+                                    </div>
+                                    <label class="dreams-toggle">
+                                        <input type="checkbox" id="dreamsIncludeDiary" checked>
+                                        <span>显示整理记录</span>
+                                    </label>
+                                    <pre class="dreams-diary" id="dreamsDiary" role="log" aria-label="整理记录">加载中…</pre>
+                                </section>
+
+                            </div>
+                        </details>
+
+                        <!-- §9.2 高级设置：折叠展示原始参数 -->
+                        <details class="dreams-advanced" id="dreamsAdvancedSettings">
+                            <summary>高级设置</summary>
+                            <p class="dreams-advanced-note">以下为内部参数，日常使用无需修改。原始表达式与阈值会直接影响整理行为。</p>
+                            <div class="dreams-kv" id="dreamsAdvancedParams"></div>
+                        </details>
+
+                        <!-- §9 高级维护：默认折叠，先预览再确认 -->
+                        <details class="dreams-advanced" id="dreamsAdvanced">
+                            <summary>高级维护</summary>
+                            <p class="dreams-advanced-note">以下操作面向历史回填与清理，日常使用无需操作。每个操作都可先预览再确认，均不会直接修改长期记忆索引。</p>
+                            <p class="dreams-unavailable" id="dreamsBackfillUnavailable"></p>
+
+                            <div class="dreams-maintenance-item">
+                                <div class="dreams-maintenance-desc">
+                                    <strong>将归档记忆摘录到日记</strong>
+                                    <span>读取归档记忆（MEMORIES_ARCHIVE.json）并摘录到整理记录。不会扫描原始聊天，也不会新增长期记忆候选；可通过“移除回填内容”恢复。</span>
+                                </div>
+                                <button class="btn btn-secondary" id="dreamsBackfillBtn" type="button" disabled>预览并执行</button>
+                            </div>
+
+                            <div class="dreams-maintenance-item">
+                                <div class="dreams-maintenance-desc">
+                                    <strong>移除回填内容</strong>
+                                    <span>删除整理记录中带标记的回填内容，归档已暂存的回填条目，并清除回填记录，使相同内容可以重新回填。不会删除普通记录、长期记忆或你自定义的内容。</span>
+                                </div>
+                                <button class="btn btn-secondary" id="dreamsResetBtn" type="button" disabled>预览并执行</button>
+                            </div>
+
+                            <div class="dreams-maintenance-item">
+                                <div class="dreams-maintenance-desc">
+                                    <strong>清理未使用的回填暂存记忆</strong>
+                                    <span>只归档“曾回填暂存但从未被召回”的条目；被召回过的条目与普通记录不受影响。</span>
+                                </div>
+                                <button class="btn btn-secondary" id="dreamsClearGroundedBtn" type="button" disabled>预览并执行</button>
+                            </div>
+                        </details>
+                    </section>
                 </div>

@@ -14,9 +14,11 @@ public class StringUtils {
         if (s == null) {
             return "";
         }
+        if (maxLen <= 0) return "";
         if (s.length() <= maxLen) {
             return s;
         }
+        if (maxLen <= 2) return s.substring(0, maxLen);
         return s.substring(0, maxLen) + "...";
     }
     

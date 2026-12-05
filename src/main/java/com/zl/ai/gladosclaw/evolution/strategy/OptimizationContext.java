@@ -5,15 +5,21 @@ import com.zl.ai.gladosclaw.evolution.VariantManager;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.providers.Message;
+import lombok.RequiredArgsConstructor;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
 import java.util.Map;
 
+@Getter
+@Setter
 /**
  * 优化上下文，封装策略执行所需的依赖。
  * <p>
  * 提供 LLM 调用能力、反馈数据、历史变体数据和配置参数。
  */
+@RequiredArgsConstructor
 public class OptimizationContext {
 
     private final LLMProvider provider;
@@ -26,14 +32,6 @@ public class OptimizationContext {
      */
     private List<String> recentSessionLog;
 
-    public OptimizationContext(LLMProvider provider, String model,
-                               EvolutionConfig config, VariantManager variantManager) {
-        this.provider = provider;
-        this.model = model;
-        this.config = config;
-        this.variantManager = variantManager;
-    }
-
     /**
      * 调用 LLM 进行聊天。
      *
@@ -42,7 +40,7 @@ public class OptimizationContext {
      * @return LLM 响应
      */
     public LLMResponse chat(List<Message> messages, Map<String, Object> options) {
-        return provider.chat(messages, null, model, options);
+        return provider.chat(messages, null, model, usageOptions(options, "OptimizationContext.chat"));
     }
 
     /**
@@ -56,7 +54,7 @@ public class OptimizationContext {
         Map<String, Object> options = Map.of(
                 "max_tokens", config.getOptimizationMaxTokens(),
                 "temperature", config.getOptimizationTemperature());
-        LLMResponse response = provider.chat(messages, null, model, options);
+        LLMResponse response = provider.chat(messages, null, model, usageOptions(options, "OptimizationContext.chatWithOptimizationParams"));
         return response.getContent();
     }
 
@@ -71,35 +69,19 @@ public class OptimizationContext {
         Map<String, Object> options = Map.of(
                 "max_tokens", config.getOptimizationMaxTokens(),
                 "temperature", 0.2);
-        LLMResponse response = provider.chat(messages, null, model, options);
+        LLMResponse response = provider.chat(messages, null, model, usageOptions(options, "OptimizationContext.chatWithLowTemperature"));
         return response.getContent();
     }
 
+    private static Map<String, Object> usageOptions(Map<String, Object> options, String origin) {
+        Map<String, Object> result = new java.util.HashMap<>();
+        if (options != null) result.putAll(options);
+        result.put("_usage_source", "evolution");
+        result.put("_usage_origin", origin);
+        return result;
+    }
+
     // ==================== Getters / Setters ====================
-
-    public LLMProvider getProvider() {
-        return provider;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public EvolutionConfig getConfig() {
-        return config;
-    }
-
-    public VariantManager getVariantManager() {
-        return variantManager;
-    }
-
-    public List<String> getRecentSessionLog() {
-        return recentSessionLog;
-    }
-
-    public void setRecentSessionLog(List<String> recentSessionLog) {
-        this.recentSessionLog = recentSessionLog;
-    }
 
     /**
      * 获取采纳阈值。

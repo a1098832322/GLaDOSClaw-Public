@@ -1,0 +1,12 @@
+{
+  "name": "glados-claw-web-regression",
+  "private": true,
+  "scripts": {
+    "test:browser": "playwright test",
+    "test:desktop": "playwright test --config desktop/test/browser/playwright.config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0",
+    "esbuild": "^0.28.2"
+  }
+}

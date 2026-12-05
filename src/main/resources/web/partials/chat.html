@@ -1,36 +1,47 @@
                 <!-- Chat 页面 -->
                 <div id="page-chat" class="page active">
                     <div class="chat-container">
-                        <div class="chat-sidebar">
-                            <button class="btn btn-primary btn-block" id="newChatBtn">+ 新建对话</button>
+                        <div class="chat-sidebar" id="chatSidebar" aria-label="历史会话">
+                            <div class="chat-history-controls" id="chatHistoryControls">
+                                <button class="btn btn-primary btn-block" id="newChatBtn" type="button">+ 新建对话</button>
+                                <input class="chat-history-search" id="chatHistorySearch" type="search" placeholder="搜索历史对话" aria-label="搜索历史对话" autocomplete="off">
+                            </div>
                             <div class="chat-history" id="chatHistory"></div>
                         </div>
                         <div class="chat-main">
+                            <div class="chat-mobile-toolbar" aria-label="聊天工具">
+                                <button class="btn btn-secondary" id="chatHistoryToggle" type="button" aria-controls="chatSidebar" aria-expanded="false">☰ <span>历史会话</span></button>
+                                <button class="btn btn-secondary" id="chatOutlineToggle" type="button" aria-controls="chatTurnOutline" aria-expanded="false">☷ <span>对话大纲</span></button>
+                            </div>
+                            <div class="chat-message-selection-toolbar" id="chatMessageSelectionToolbar" aria-label="消息选择与分享">
+                                <button class="btn btn-secondary chat-message-selection-start" id="chatMessageSelectModeBtn" type="button">
+                                    <span aria-hidden="true">☑</span> 选择消息
+                                </button>
+                                <span class="chat-message-selection-count" id="chatMessageSelectionCount" role="status" aria-live="polite" hidden>已选 0 条</span>
+                                <button class="btn chat-message-selection-all" id="chatMessageSelectAllBtn" type="button" hidden>全选</button>
+                                <button class="btn btn-primary chat-message-selection-share" id="chatMessageShareSelectedBtn" type="button" hidden disabled>分享</button>
+                                <button class="btn chat-message-selection-delete" id="chatMessageDeleteSelectedBtn" type="button" hidden disabled>删除</button>
+                                <button class="btn chat-message-selection-done" id="chatMessageSelectionCancelBtn" type="button" hidden>完成</button>
+                            </div>
                             <div class="chat-body">
                                 <div class="chat-messages" id="chatMessages">
                                 <div class="chat-welcome">
                                     <div class="welcome-icon">💻</div>
                                     <h2>你好，今天我能帮你什么？</h2>
-                                    <p>我是一个有用的助手，可以回答你的问题。</p>
+                                    <p id="chatWelcomeDescription">我是一个有用的助手，可以回答你的问题。</p>
+                                    <div class="chat-setup-status" id="chatSetupStatus" role="status" aria-live="polite">
+                                        <span class="chat-setup-status-dot" aria-hidden="true"></span>
+                                        <span>正在检查模型配置…</span>
+                                    </div>
                                     <div class="quick-prompts">
-                                        <div class="quick-prompt" data-prompt="你有哪些技能？">
+                                        <div class="quick-prompt" data-prompt="你有哪些可用能力？">
                                             <span class="prompt-icon">✦</span>
-                                            <span class="prompt-text">你有哪些技能？</span>
+                                            <span class="prompt-text">你有哪些可用能力？</span>
                                             <span class="prompt-arrow">→</span>
                                         </div>
-                                        <div class="quick-prompt" data-prompt="今天杭州天气怎么样？">
+                                        <div class="quick-prompt" data-prompt="总结这段文字：">
                                             <span class="prompt-icon">✦</span>
-                                            <span class="prompt-text">今天杭州天气怎么样？</span>
-                                            <span class="prompt-arrow">→</span>
-                                        </div>
-                                        <div class="quick-prompt" data-prompt="帮我创建一个每小时执行的定时任务">
-                                            <span class="prompt-icon">✦</span>
-                                            <span class="prompt-text">帮我创建一个每小时执行的定时任务</span>
-                                            <span class="prompt-arrow">→</span>
-                                        </div>
-                                        <div class="quick-prompt" data-prompt="读取我的工作目录有哪些文件">
-                                            <span class="prompt-icon">✦</span>
-                                            <span class="prompt-text">读取我的工作目录有哪些文件</span>
+                                            <span class="prompt-text">总结这段文字：</span>
                                             <span class="prompt-arrow">→</span>
                                         </div>
                                     </div>
@@ -51,18 +62,342 @@
                             <div class="chat-input-container">
                                 <div class="queued-message-list" id="queuedMessageList" aria-live="polite" style="display: none;"></div>
                                 <div class="chat-image-preview" id="chatImagePreview" style="display: none;"></div>
-                                <div class="chat-input-row">
-                                    <button class="btn btn-icon btn-upload" id="uploadBtn" title="上传文件">📎</button>
-                                    <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/gif,image/webp,.txt,.json,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" multiple style="display: none;">
+                                <!-- 本轮执行状态栏：常驻输入框上方，收起时只占一行摘要 -->
+                                <div class="turn-status" id="turnStatus" hidden></div>
+                                <div class="chat-task-status" id="chatTaskStatus" role="status" aria-live="polite" hidden></div>
+                                <div class="security-grant-status" id="securityGrantStatus" role="status" aria-live="polite" hidden></div>
+                                <!-- 安全审计横幅只在审核被触发/转人工/告警时出现；
+                                     稳态说明收进工具栏"审计"入口，不再常驻挤占正文高度。 -->
+                                <div class="security-audit-status" id="securityAuditStatus" data-state="loading" role="status" aria-live="polite" hidden>
+                                    <span class="security-audit-status-indicator" aria-hidden="true"></span>
+                                    <div class="security-audit-status-body" id="securityAuditStatusBody"></div>
+                                </div>
+                                <!-- ask_user 决策抽屉：输入框上方的可收起问询，收起不等于取消（AQD-01/03/04） -->
+                                <section class="user-question-drawer" id="userQuestionDrawer" role="region" aria-label="AI 问询" aria-expanded="false" hidden></section>
+                                <div class="chat-composer" id="chatComposer">
+                                    <!-- 机器可读的思考状态载体：保留原 ID，供发送逻辑与回归测试使用。
+                                         可见交互改由下方触发器 + 弹层承担（UI-06）。 -->
+                                    <div class="reasoning-state" aria-hidden="true">
+                                        <input type="checkbox" id="chatThinkingEnabled" tabindex="-1">
+                                        <select id="chatThinkingLevel" tabindex="-1" disabled>
+                                            <option value="">读取模型能力...</option>
+                                        </select>
+                                    </div>
                                     <textarea class="chat-input" id="chatInput" placeholder="输入消息...（Enter 发送，Shift+Enter 换行）" rows="1"></textarea>
-                                    <button class="btn btn-primary btn-send" id="sendBtn">
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <line x1="22" y1="2" x2="11" y2="13"></line>
-                                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                                        </svg>
-                                    </button>
+                                    <!-- 需求 §8.4：一个模式开关 + 一个共享工具栏槽位。
+                                         聊天工具组与生图工具组渲染在同一行、互斥显示（hidden 切换），
+                                         发送按钮锚点不动；生图参数不再常驻展开，改为图标 + 单一弹层。
+                                         产品模式切换（需求 §14 FR-09）不独占一行：它是这一行工具的
+                                         "归属标记"——切它，右侧工具组整组互换，两者同高同一基线。
+                                         省掉一整条 44px 带，也避免模式与它控制的工具分属两层菜单。
+                                         切换只改输入区状态，不新建会话、不丢历史（共用 chatSessionId
+                                         与同一条时间线）。 -->
+                                    <div class="chat-composer-toolbar" id="chatComposerToolbar" data-mode="chat">
+                                        <div class="chat-mode-switch" id="chatModeSwitch" role="group" aria-label="对话模式">
+                                            <button class="chat-mode-option" id="chatModeChatBtn" type="button" aria-pressed="true">聊天</button>
+                                            <button class="chat-mode-option" id="chatModeImageBtn" type="button" aria-pressed="false">生图</button>
+                                            <button class="chat-mode-option" id="chatModeVideoBtn" type="button" aria-pressed="false">视频</button>
+                                        </div>
+                                        <span class="chat-mode-switch-sep" aria-hidden="true"></span>
+                                        <!-- 工具行翻页（§8.4）：工具栏一行放不下时，溢出的控件不再只是被
+                                             切断——该侧出现翻页按钮，点击后条带整屏平移。按钮在滚动
+                                             容器之外，内容滚走时它不动；只在"该方向确实还有隐藏内容"
+                                             时出现，所以宽屏下它根本不占位。
+                                             条带与两个按钮共用一个槽位容器：窄屏工具栏换行时三者在
+                                             同一行整体移动。若让按钮直接做工具栏的子节点，条带巨大的
+                                             flex-basis 会吃满整行，把按钮挤到下一行去。 -->
+                                        <div class="chat-tools-slot" id="chatToolsSlot">
+                                            <button class="chat-tools-nav" id="chatToolsPrevBtn" type="button"
+                                                    aria-label="查看前面的工具" title="查看前面的工具" hidden>
+                                                <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <polyline points="11 6 5 12 11 18"></polyline>
+                                                    <polyline points="18 6 12 12 18 18"></polyline>
+                                                </svg>
+                                            </button>
+                                            <div class="chat-composer-tools" id="chatToolsChat" role="group" aria-label="聊天工具">
+                                                <!-- 附件入口是内联加号，不是独立圆形卡片：默认无底无框，靠 44px 热区保证可点。 -->
+                                                <button class="btn btn-icon btn-upload" id="uploadBtn" type="button" title="上传文件" aria-label="上传文件">
+                                                    <svg class="composer-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                                    </svg>
+                                                </button>
+                                                <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/gif,image/webp,.txt,.md,.markdown,.json,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.m4v,.webm,.mov,.avi,.mkv,.mpeg,.mpg,.3gp,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac" multiple style="display: none;">
+                                                <!-- 角色选择（专家身份）：紧跟上传入口，选择后当前会话绑定专家，
+                                                     后续消息注入该专家的预置身份 Prompt（不改变安全策略与审批）。
+                                                     只对 Web 主对话会话开放，BOT 通道会话隐藏此入口（§7.2 修订）。 -->
+                                                <div class="model-trigger-wrap role-trigger-wrap">
+                                                    <button class="model-trigger role-trigger" id="chatRoleTrigger" type="button"
+                                                            aria-haspopup="dialog" aria-expanded="false" aria-controls="chatRolePopover"
+                                                            aria-describedby="chatRoleStatus">
+                                                        <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                            <circle cx="12" cy="8" r="4"></circle>
+                                                            <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
+                                                        </svg>
+                                                        <span class="model-trigger-text" id="chatRoleTriggerText">角色：GLaDOS</span>
+                                                        <span class="model-trigger-caret" aria-hidden="true">▾</span>
+                                                    </button>
+                                                    <span class="model-status" id="chatRoleStatus" role="status" aria-live="polite"></span>
+                                                </div>
+                                                <!-- 模型入口放在第一位：本轮对话模型是比思考/审批更常调整的选项。
+                                                     图标用"层叠方块"，与思考的星形、审批的盾牌区分开。 -->
+                                                <div class="model-trigger-wrap">
+                                                    <button class="model-trigger" id="chatModelTrigger" type="button"
+                                                            aria-haspopup="dialog" aria-expanded="false" aria-controls="chatModelPopover"
+                                                            aria-describedby="chatModelStatus">
+                                                        <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                                                            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                                                            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                                                            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                                                        </svg>
+                                                        <span class="model-trigger-text" id="chatModelTriggerText">模型：读取中</span>
+                                                        <span class="model-trigger-caret" aria-hidden="true">▾</span>
+                                                    </button>
+                                                    <span class="model-status" id="chatModelStatus" role="status" aria-live="polite"></span>
+                                                </div>
+                                                <div class="reasoning-trigger-wrap">
+                                                    <button class="reasoning-trigger" id="chatReasoningTrigger" type="button"
+                                                            aria-haspopup="dialog" aria-expanded="false" aria-controls="chatReasoningPopover"
+                                                            aria-describedby="chatReasoningStatus">
+                                                        <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                            <path d="M12 3l2.2 5.4L19.6 10.6l-5.4 2.2L12 18.2l-2.2-5.4L4.4 10.6l5.4-2.2z"></path>
+                                                        </svg>
+                                                        <span class="reasoning-trigger-text" id="chatReasoningTriggerText">思考：读取中</span>
+                                                        <span class="reasoning-trigger-caret" aria-hidden="true">▾</span>
+                                                    </button>
+                                                    <span class="reasoning-status" id="chatReasoningStatus" role="status" aria-live="polite"></span>
+                                                </div>
+                                                <div class="security-trigger-wrap">
+                                                    <button class="security-trigger" id="chatSecurityTrigger" type="button"
+                                                            aria-haspopup="dialog" aria-expanded="false" aria-controls="chatSecurityPopover"
+                                                            aria-describedby="chatSecurityStatus">
+                                                        <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                            <path d="M12 3 5 6v5c0 4.6 2.9 8.5 7 10 4.1-1.5 7-5.4 7-10V6l-7-3Z"></path>
+                                                            <path d="m9.5 12 1.7 1.7 3.5-3.5"></path>
+                                                        </svg>
+                                                        <span class="security-trigger-text" id="chatSecurityTriggerText">审批：读取中</span>
+                                                        <span class="security-trigger-caret" aria-hidden="true">▾</span>
+                                                    </button>
+                                                    <span class="security-status" id="chatSecurityStatus" role="status" aria-live="polite"></span>
+                                                </div>
+                                                <!-- 安全审计 AI 独立入口：与模型/思考/审批同构的触发器 + 弹层；
+                                                     稳态在这里常驻，动态计数随轮询刷新。 -->
+                                                <div class="audit-trigger-wrap">
+                                                    <button class="audit-trigger" id="chatAuditTrigger" type="button"
+                                                            aria-haspopup="dialog" aria-expanded="false" aria-controls="chatAuditPopover"
+                                                            data-tone="idle" title="安全审计 AI：读取中">
+                                                        <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                            <circle cx="11" cy="11" r="7"></circle>
+                                                            <line x1="21" y1="21" x2="16.2" y2="16.2"></line>
+                                                            <line x1="8.5" y1="11" x2="13.5" y2="11"></line>
+                                                        </svg>
+                                                        <span class="audit-trigger-dot" aria-hidden="true"></span>
+                                                        <span class="audit-trigger-text" id="chatAuditTriggerText">审计：读取中</span>
+                                                        <span class="audit-trigger-caret" aria-hidden="true">▾</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <!-- AI 生图工具组（§8.4.3/§8.4.4）：常驻只放决定任务类型的操作与参考图入口，
+                                                 画幅/模型/数量/更多为图标按钮，各自打开一个弹层（同一时间最多一个）。 -->
+                                            <div class="chat-composer-tools chat-image-tools" id="chatToolsImage" role="group" aria-label="AI 生图工具" hidden>
+                                                <div class="chat-image-ops" role="group" aria-label="生图操作">
+                                                    <button class="chat-image-op" id="chatImageOpCreative" type="button" aria-pressed="true" title="创意生图：文生图">✦ 创意生图</button>
+                                                    <button class="chat-image-op" id="chatImageOpEdit" type="button" aria-pressed="false" title="智能修图：基于参考图编辑">✎ 智能修图</button>
+                                                </div>
+                                                <button class="chat-image-tool" id="chatImageRefBtn" type="button" aria-label="添加参考图" title="添加参考图">
+                                                    <span class="chat-image-tool-icon" aria-hidden="true">＋</span>
+                                                    <span class="chat-image-tool-text" id="chatImageRefSummary">参考图</span>
+                                                </button>
+                                                <span class="chat-image-tools-sep" aria-hidden="true"></span>
+                                                <button class="chat-image-tool" id="chatImageSizeTrigger" type="button" data-image-popover="chatImageSizePopover"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="chatImageSizePopover" title="画幅">
+                                                    <span class="chat-image-tool-icon" aria-hidden="true">▧</span>
+                                                    <span class="chat-image-tool-text" id="chatImageSizeSummary">跟随模型</span>
+                                                </button>
+                                                <button class="chat-image-tool" id="chatImageModelTrigger" type="button" data-image-popover="chatImageModelPopover"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="chatImageModelPopover" title="图像模型">
+                                                    <span class="chat-image-tool-icon" aria-hidden="true">▣</span>
+                                                    <span class="chat-image-tool-text" id="chatImageModelSummary">自动选型</span>
+                                                </button>
+                                                <button class="chat-image-tool" id="chatImageCountTrigger" type="button" data-image-popover="chatImageCountPopover"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="chatImageCountPopover" title="生成数量">
+                                                    <span class="chat-image-tool-icon" aria-hidden="true">#</span>
+                                                    <span class="chat-image-tool-text" id="chatImageCountSummary">1 张</span>
+                                                </button>
+                                                <button class="chat-image-tool" id="chatImageMoreTrigger" type="button" data-image-popover="chatImageMorePopover"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="chatImageMorePopover" title="更多设置">
+                                                    <span class="chat-image-tool-icon" aria-hidden="true">⚙</span>
+                                                    <span class="chat-image-tool-text" id="chatImageMoreSummary">更多</span>
+                                                </button>
+                                                <!-- 生图模式提示（修图缺参考图等）：只作读屏播报，放在工具组内部，
+                                                     不占输入面板的布局行（§8.4.2 第 3 条）；可见提醒落在参考图按钮的警示态上。 -->
+                                                <span class="chat-image-mode-note" id="chatImageModeNote" role="status" aria-live="polite">
+                                                    生图模式直接提交输入框原文给图像模型，不改写、不拼接聊天上下文。
+                                                </span>
+                                            </div>
+                                            <!-- AI 视频工具组（VGI-07）：常驻只放模型/时长/分辨率三个下拉，
+                                                 视频按秒计费，时长默认较短；提示词走主输入框，提交走 /api/video/tasks。 -->
+                                            <div class="chat-composer-tools chat-image-tools chat-video-tools" id="chatToolsVideo" role="group" aria-label="AI 视频工具" hidden>
+                                                <select class="chat-video-select" id="chatVideoModelSelect" aria-label="视频模型" title="视频模型">
+                                                    <option value="">读取中…</option>
+                                                </select>
+                                                <select class="chat-video-select" id="chatVideoDurationSelect" aria-label="时长" title="视频时长（秒）">
+                                                    <option value="">时长（默认）</option>
+                                                    <option value="2">2 秒</option>
+                                                    <option value="3">3 秒</option>
+                                                    <option value="5">5 秒</option>
+                                                    <option value="8">8 秒</option>
+                                                    <option value="10">10 秒</option>
+                                                    <option value="15">15 秒</option>
+                                                </select>
+                                                <select class="chat-video-select" id="chatVideoResolutionSelect" aria-label="分辨率" title="分辨率">
+                                                    <option value="">分辨率（默认）</option>
+                                                    <option value="1080P">1080P</option>
+                                                    <option value="720P">720P</option>
+                                                    <option value="480P">480P</option>
+                                                    <option value="768P">768P</option>
+                                                    <option value="2K">2K</option>
+                                                </select>
+                                                <span class="chat-image-mode-note" id="chatVideoModeNote" role="status" aria-live="polite">
+                                                    视频按秒计费、成本高于图片，请尽量选择较短时长。
+                                                </span>
+                                            </div>
+                                            <button class="chat-tools-nav" id="chatToolsNextBtn" type="button"
+                                                    aria-label="查看更多工具" title="查看更多工具" hidden>
+                                                <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <polyline points="6 6 12 12 6 18"></polyline>
+                                                    <polyline points="13 6 19 12 13 18"></polyline>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        <!-- AI 优化描述入口（PPO-01）：聊天与生图输入共用；能力不可用时隐藏（PPO-09）。 -->
+                                        <button class="btn btn-icon btn-optimize" id="chatOptimizeBtn" type="button"
+                                                title="AI 优化描述：对比原文与优化文案后确认" aria-label="AI 优化描述">
+                                            <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path>
+                                                <path d="M19 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"></path>
+                                            </svg>
+                                        </button>
+                                        <!-- 不再常驻 Enter 提示：快捷键说明收进发送按钮的 title。 -->
+                                        <button class="btn btn-primary btn-send" id="sendBtn" type="button" aria-label="发送消息" title="发送消息（Enter 发送，Shift+Enter 换行）">
+                                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                    <!-- 弹层挂在面板上、向上展开：既不遮挡正文输入，也不会撑宽页面。 -->
+                                    <div class="reasoning-popover model-popover" id="chatModelPopover" role="dialog"
+                                         aria-label="本轮对话模型" hidden>
+                                        <div class="reasoning-popover-title">本轮对话模型</div>
+                                        <div class="reasoning-popover-model" id="chatModelDefaultNote">环境默认：读取中</div>
+                                        <!-- FR-02：仅生图模型（type=image）不能作为对话模型。异常配置时
+                                             在这里给出可读原因，而不是让下拉静默少一项。 -->
+                                        <div class="model-popover-warning" id="chatModelImageOnlyWarning" role="note" hidden></div>
+                                        <!-- FR-09.4：生图模型选择只在 AI 生图模式内生效，
+                                             这里不再有"点名生图模型"的 Tab 与角标。 -->
+                                        <input type="search" class="model-search" id="chatModelSearch"
+                                               placeholder="搜索模型或提供商…" aria-label="搜索模型" autocomplete="off">
+                                        <div class="model-options" id="chatModelOptions" role="radiogroup"
+                                             aria-label="本轮对话模型"></div>
+                                        <div class="reasoning-popover-note">仅影响本会话后续消息，不修改环境配置。</div>
+                                        <!-- 与安全设置弹层的"跟随环境配置"按钮同构：一键清除本轮覆盖。 -->
+                                        <button class="btn btn-secondary btn-sm model-reset" id="chatModelReset" type="button" disabled>跟随环境配置</button>
+                                    </div>
+                                    <div class="reasoning-popover model-popover role-popover" id="chatRolePopover" role="dialog"
+                                         aria-label="选择角色" hidden>
+                                        <div class="reasoning-popover-title">选择角色</div>
+                                        <input type="search" class="model-search" id="chatRoleSearch"
+                                               placeholder="搜索专家名称或简介…" aria-label="搜索专家" autocomplete="off">
+                                        <div class="model-options" id="chatRoleOptions" role="radiogroup"
+                                             aria-label="角色选择"></div>
+                                        <div class="reasoning-popover-note" id="chatRoleNote">
+                                            专家身份只注入预置 Prompt 与模型/工具约束，不改变安全策略与审批。
+                                        </div>
+                                        <!-- P1 增强：长上下文时另起一轮专家会话 -->
+                                        <button class="btn btn-secondary btn-sm role-new-session" id="chatRoleNewSession"
+                                                type="button" hidden>为当前专家新建会话</button>
+                                    </div>
+                                    <div class="reasoning-popover" id="chatReasoningPopover" role="dialog"
+                                         aria-label="本轮模型思考设置" hidden>
+                                        <div class="reasoning-popover-title">本轮模型思考</div>
+                                        <div class="reasoning-popover-model" id="chatReasoningModelName"></div>
+                                        <div class="reasoning-options" id="chatReasoningOptions" role="radiogroup"
+                                             aria-label="本轮思考模式"></div>
+                                        <div class="reasoning-popover-note" id="chatReasoningNote">仅影响下一次发送，不修改全局。</div>
+                                        <button class="btn btn-secondary btn-sm reasoning-retry" id="chatReasoningRetry"
+                                                type="button" data-app-action="retry-chat-reasoning" hidden>重新读取模型能力</button>
+                                    </div>
+                                    <div class="reasoning-popover security-popover" id="chatSecurityPopover" role="dialog"
+                                         aria-label="本轮安全设置" hidden>
+                                        <div class="reasoning-popover-title">本轮安全设置</div>
+                                        <div class="reasoning-popover-model" id="chatSecurityConfigNote">默认跟随环境配置</div>
+                                        <div class="security-mode-options" id="chatSecurityModeOptions" role="radiogroup"
+                                             aria-label="本轮授权审批模式"></div>
+                                        <label class="security-access-option">
+                                            <input type="checkbox" id="chatSecurityOutsideAccess">
+                                            <span><strong>允许读取工作空间外目录</strong><small>仅影响本轮文件读取与目录查看，不改变环境配置。</small></span>
+                                        </label>
+                                        <div class="security-popover-warning" id="chatSecurityWarning" role="note"></div>
+                                        <button class="btn btn-secondary btn-sm security-reset" id="chatSecurityReset" type="button">跟随环境配置</button>
+                                    </div>
+                                    <div class="reasoning-popover audit-popover" id="chatAuditPopover" role="dialog"
+                                         aria-label="安全审计 AI" hidden>
+                                        <div class="reasoning-popover-title">安全审计 AI</div>
+                                        <div class="reasoning-popover-model" id="chatAuditStateNote">状态：读取中…</div>
+                                        <div class="reasoning-popover-note">符合条件的命令与文件变更将先由 AI 审核，明确允许后自动放行；AI 不确定时转人工确认。</div>
+                                        <button class="btn btn-secondary btn-sm audit-settings" id="chatAuditSettingsBtn" type="button">打开安全设置</button>
+                                    </div>
+                                    <!-- AI 生图设置弹层（§8.4.4）：保留原控件 ID，提交链路不变；
+                                         所有参数由用户显式表达，不支持的选项禁用并说明，不静默丢弃（FR-11）。 -->
+                                    <div class="reasoning-popover chat-image-popover" id="chatImageSizePopover" role="dialog" aria-label="画幅" hidden>
+                                        <div class="reasoning-popover-title">画幅</div>
+                                        <div class="chat-image-field">
+                                            <span class="chat-image-field-label">画面尺寸</span>
+                                            <div class="reasoning-options" id="chatImageSizeOptions" role="radiogroup" aria-label="画面尺寸"></div>
+                                        </div>
+                                        <div class="reasoning-popover-note">尺寸按“宽×高”提交；模型不支持的尺寸由服务端直接拒绝，不会静默改尺寸。</div>
+                                    </div>
+                                    <div class="reasoning-popover chat-image-popover" id="chatImageModelPopover" role="dialog" aria-label="图像模型" hidden>
+                                        <div class="reasoning-popover-title">图像模型</div>
+                                        <div class="chat-image-field">
+                                            <span class="chat-image-field-label">图像模型</span>
+                                            <div class="model-options" id="chatImageModelOptions" role="radiogroup" aria-label="图像模型"></div>
+                                        </div>
+                                        <div class="reasoning-popover-note" id="chatImageModelNote">只列出已授权、支持当前操作且配置了生图协议的模型。</div>
+                                    </div>
+                                    <div class="reasoning-popover chat-image-popover" id="chatImageCountPopover" role="dialog" aria-label="生成数量" hidden>
+                                        <div class="reasoning-popover-title">生成数量</div>
+                                        <div class="chat-image-field">
+                                            <span class="chat-image-field-label">数量</span>
+                                            <div class="reasoning-options" id="chatImageCountOptions" role="radiogroup" aria-label="生成数量"></div>
+                                        </div>
+                                        <div class="reasoning-popover-note">单次最多 4 张，受模型与服务端资源上限约束。</div>
+                                    </div>
+                                    <div class="reasoning-popover chat-image-popover" id="chatImageMorePopover" role="dialog" aria-label="更多生图设置" hidden>
+                                        <div class="reasoning-popover-title">更多设置</div>
+                                        <label class="chat-image-field" for="chatImageNegativeInput">负面提示词
+                                            <input type="text" id="chatImageNegativeInput" maxlength="500" autocomplete="off"
+                                                   placeholder="不希望出现的内容（可选）" aria-describedby="chatImageNegativeNote">
+                                        </label>
+                                        <div class="reasoning-popover-note" id="chatImageNegativeNote"></div>
+                                        <div class="chat-image-more-row">
+                                            <label class="chat-image-mask" for="chatImageMaskToggle">
+                                                <input type="checkbox" id="chatImageMaskToggle" disabled>
+                                                <span>遮罩编辑</span>
+                                            </label>
+                                            <button class="chat-image-mask-pick" id="chatImageMaskPick" type="button" hidden>选择遮罩图</button>
+                                            <span class="chat-image-mask-name" id="chatImageMaskName"></span>
+                                            <input type="file" id="chatImageMaskUpload" accept="image/png,image/jpeg,image/webp" style="display: none;">
+                                        </div>
+                                        <div class="reasoning-popover-note" id="chatImageMaskNote" role="note"></div>
+                                        <div class="reasoning-popover-note" id="chatImageOptimizeNote">AI 优化描述：点击输入区右侧 ✨ 按钮，对比原文与优化文案后确认。</div>
+                                        <div class="reasoning-popover-note">生图请求同样受团队权限与安全策略约束；任务状态与失败原因见图片卡片。</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <button class="chat-drawer-backdrop" id="chatDrawerBackdrop" type="button" aria-label="关闭聊天抽屉" hidden></button>
                 </div>

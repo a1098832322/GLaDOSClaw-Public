@@ -97,7 +97,9 @@ public class DemoCommand extends CliCommand {
             }
             
             System.out.println("使用 Provider: " + providerName + " (model: " + modelName + ")");
-            provider = new HTTPProvider(apiKey, apiBase, providerName);
+            provider = new HTTPProvider(apiKey, apiBase, providerName,
+                    config.getAgent().getReadTimeoutSeconds(), providerConfig.resolveStreamRecovery(),
+                    config.getModels().getDefinitions().get(config.getAgent().getModel()));
         } catch (Exception e) {
             System.err.println("Error creating provider: " + e.getMessage());
             return 1;

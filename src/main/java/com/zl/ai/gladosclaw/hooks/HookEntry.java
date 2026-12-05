@@ -1,8 +1,11 @@
 package com.zl.ai.gladosclaw.hooks;
 
+import lombok.Getter;
+
 import java.util.Collections;
 import java.util.List;
 
+@Getter
 /**
  * 单条 hook 配置项：一个事件上按 matcher 过滤后挂载的一组 handler。
  *
@@ -35,11 +38,4 @@ public final class HookEntry {
         this.handlers = Collections.unmodifiableList(handlers);
     }
 
-    public HookMatcher getMatcher() {
-        return matcher;
-    }
-
-    public List<HookHandler> getHandlers() {
-        return handlers;
-    }
 }

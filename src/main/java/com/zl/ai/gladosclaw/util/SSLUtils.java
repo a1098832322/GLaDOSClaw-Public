@@ -1,88 +1,19 @@
 package com.zl.ai.gladosclaw.util;
 
-import com.zl.ai.gladosclaw.logger.GladosClawLogger;
-
 import javax.net.ssl.*;
-import java.security.SecureRandom;
-import java.security.cert.X509Certificate;
 
 /**
  * SSL 工具类
- * 
- * 提供 SSL 配置工具方法，包括：
- * - 系统默认证书验证（推荐生产环境使用）
- * - 信任所有证书（仅限开发/内网环境，存在中间人攻击风险）
- * 
- * ⚠️ 安全警告：trust-all 模式会跳过所有证书验证，仅应在以下场景使用：
- * - 企业内网环境（中间代理、自签名证书）
- * - 本地开发调试
- * 生产环境务必使用 getDefaultSSLSocketFactory() / getDefaultTrustManager()。
+ *
+ * <p>只提供"使用系统默认信任库"的安全实现。历史上本类曾暴露
+ * {@code getTrustAllManager()} / {@code getTrustAllSSLSocketFactory()} /
+ * {@code getTrustAllHostnameVerifier()} 三个跳过证书校验的公开 API
+ * （QUAL-P2-17）。即使生产路径未使用，这类公开危险 API 也极易被误用，
+ * 因此已整体删除；如确需在测试中校验自签名证书，请在测试代码内自行构建
+ * 专用的 {@code SSLContext}，不要再把它放回生产源码。</p>
  */
 public class SSLUtils {
-    
-    private static final GladosClawLogger logger = GladosClawLogger.getLogger("ssl");
-    
-    /**
-     * 信任所有证书的 TrustManager。
-     * 
-     * ⚠️ 安全风险：此 TrustManager 不验证任何证书，存在中间人攻击风险。
-     * 仅限开发环境或企业内网使用。
-     */
-    private static final X509TrustManager TRUST_ALL_MANAGER = new X509TrustManager() {
-        @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType) {
-        }
-        
-        @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType) {
-        }
-        
-        @Override
-        public X509Certificate[] getAcceptedIssuers() {
-            return new X509Certificate[0];
-        }
-    };
-    
-    /**
-     * 获取信任所有证书的 TrustManager。
-     * 
-     * ⚠️ 安全风险：仅限开发环境或企业内网使用。
-     * 生产环境请使用 {@link #getDefaultTrustManager()}。
-     */
-    public static X509TrustManager getTrustAllManager() {
-        logger.warn("Using trust-all TrustManager - certificates will NOT be verified. " +
-                "This is insecure and should only be used in dev/intranet environments.");
-        return TRUST_ALL_MANAGER;
-    }
-    
-    /**
-     * 获取信任所有证书的 SSLSocketFactory。
-     * 
-     * ⚠️ 安全风险：仅限开发环境或企业内网使用。
-     * 生产环境请使用 {@link #getDefaultSSLSocketFactory()}。
-     */
-    public static SSLSocketFactory getTrustAllSSLSocketFactory() {
-        logger.warn("Using trust-all SSLSocketFactory - certificates will NOT be verified. " +
-                "This is insecure and should only be used in dev/intranet environments.");
-        try {
-            SSLContext sslContext = SSLContext.getInstance("TLS");
-            sslContext.init(null, new TrustManager[]{TRUST_ALL_MANAGER}, new SecureRandom());
-            return sslContext.getSocketFactory();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to create trust-all SSLSocketFactory", e);
-        }
-    }
-    
-    /**
-     * 获取不验证主机名的 HostnameVerifier。
-     * 
-     * ⚠️ 安全风险：仅限开发环境或企业内网使用。
-     */
-    public static HostnameVerifier getTrustAllHostnameVerifier() {
-        logger.warn("Using trust-all HostnameVerifier - hostname will NOT be verified.");
-        return (hostname, session) -> true;
-    }
-    
+
     /**
      * 获取使用系统默认证书链的 SSLSocketFactory。
      * 

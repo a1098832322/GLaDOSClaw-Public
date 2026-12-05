@@ -1,0 +1,61 @@
+{
+  "smoke": {
+    "description": "启动、后端状态和关键设置入口的快速门禁",
+    "unit": ["boot-transition.test.js", "backend.test.js"],
+    "browser": ["boot.spec.js", "backend-overlay.spec.js", "status-sync.spec.js"],
+    "e2e": ["startup-animation.e2e.js"]
+  },
+  "chat": {
+    "description": "对话、会话、流式输出、队列、恢复、导出和工作空间",
+    "unit": ["chat-composer.test.js", "chat-export.test.js", "chat-mention.test.js", "clipboard.test.js"],
+    "browser": [
+      "chat-activity-collapse.spec.js", "chat-activity-history.spec.js", "chat-compaction.spec.js",
+      "chat-export.spec.js", "chat-interactions.spec.js", "chat-media.spec.js", "chat-pet-layout.spec.js",
+      "chat-queue.spec.js", "chat-recovery.spec.js", "chat-session-groups.spec.js",
+      "chat-session-lifecycle.spec.js", "chat-streaming.spec.js", "chat-workspace.spec.js",
+      "context-usage.spec.js"
+    ],
+    "e2e": ["chat.e2e.js", "chat-interactions.e2e.js", "desktop-assistant.e2e.js", "tasks.e2e.js"]
+  },
+  "models": {
+    "description": "模型、专家、能力包、媒体适配器和模型路由",
+    "unit": ["capability-packs.test.js"],
+    "browser": ["capability-packs.spec.js", "experts.spec.js", "media-adapters.spec.js", "model-copy.spec.js", "model-search.spec.js"],
+    "e2e": ["capabilities.e2e.js", "extras.e2e.js"]
+  },
+  "knowledge": {
+    "description": "本地知识库、配置分享和文件导入",
+    "browser": ["features.spec.js"],
+    "e2e": ["workspace.e2e.js"]
+  },
+  "extensions": {
+    "description": "技能导入、插件市场和扩展安装",
+    "browser": ["plugin-market.spec.js", "skill-import.spec.js"]
+  },
+  "pet": {
+    "description": "桌宠、皮肤、动作包、审批和重型引擎",
+    "unit": [
+      "pet-activity.test.js", "pet-approval.test.js", "pet-defaults.test.js", "pet-preview-csp.test.js",
+      "pet-shimeji-events.test.js", "pet-shimeji-import.test.js", "pet-shimeji.test.js",
+      "pet-skin-preview.test.js", "pet-validator.test.js", "pet-zip-import.test.js"
+    ],
+    "browser": ["pet-approval.spec.js", "pet-heavy-settings.spec.js", "pet-settings-refresh.spec.js", "pet-settings.spec.js", "pet-skin-preview-audit.spec.js", "pet-skin-preview.spec.js"],
+    "e2e": ["extras.e2e.js"]
+  },
+  "settings": {
+    "description": "设置、更新、目录选择、字体和用户手册",
+    "unit": ["directory-picker.test.js", "dist-select.test.js", "external-links.test.js", "main-modules.test.js", "menu.test.js", "notify.test.js", "release-version.test.js", "updater.test.js", "workspace-index.test.js"],
+    "browser": ["account-menu.spec.js", "app-update.spec.js", "directory-browser.spec.js", "fonts.spec.js", "settings-search.spec.js", "user-guide.spec.js"],
+    "e2e": ["settings.e2e.js", "settings-security-memory.e2e.js", "user-guide.e2e.js"]
+  },
+  "shell": {
+    "description": "桌面壳、后端重启和启动恢复",
+    "unit": ["backend.test.js", "boot-transition.test.js", "main-modules.test.js", "updater.test.js"],
+    "browser": ["boot.spec.js", "backend-overlay.spec.js", "app-update.spec.js"],
+    "e2e": ["backend-restart.e2e.js", "shell.e2e.js", "startup-animation.e2e.js"]
+  },
+  "full": {
+    "description": "Desktop 全量单元、浏览器和 Electron E2E 回归",
+    "all": true
+  }
+}

@@ -12,8 +12,17 @@
     flex-wrap: wrap;
 }
 
+/* 搜索与创建/刷新同排：搜索占剩余宽度，操作按钮靠右 */
+.agent-toolbar .filter-input {
+    flex: 1;
+    min-width: 200px;
+    max-width: 420px;
+}
+
 .agent-count {
+    margin-left: 4px;
     font-size: 13px;
+    color: var(--text-secondary);
 }
 
 /* --- Agent Card --- */

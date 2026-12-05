@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Setter;
 
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -43,6 +44,7 @@ public class ToolCallRecorder implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** 失败检测器（可选，注入后每个事件会同步触发失败检测）。 */
+    @Setter
     private volatile FailureDetector failureDetector;
 
     /** 被丢弃的事件数（队列满时） */
@@ -57,13 +59,6 @@ public class ToolCallRecorder implements AutoCloseable {
         this.worker.setDaemon(true);
         this.worker.start();
         logger.info("ToolCallRecorder started", Map.of("queue_capacity", QUEUE_CAPACITY));
-    }
-
-    /**
-     * 注入失败检测器，使每个事件在实时聚合后触发失败检测。
-     */
-    public void setFailureDetector(FailureDetector failureDetector) {
-        this.failureDetector = failureDetector;
     }
 
     /**

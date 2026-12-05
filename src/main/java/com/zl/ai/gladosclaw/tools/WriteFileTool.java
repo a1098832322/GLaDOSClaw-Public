@@ -1,8 +1,10 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
-import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.OperationApproval;
+import com.zl.ai.gladosclaw.security.OperationDescriptor;
 import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
+import com.zl.ai.gladosclaw.security.ApprovalCardSanitizer;
 
 /**
  * 文件写入工具
@@ -34,14 +37,16 @@ import java.util.Map;
  * - 记录日志信息
  * - 编辑现有文件内容
  */
-public class WriteFileTool implements Tool, SecurityApprovalAware {
+public class WriteFileTool implements Tool, SecurityApprovalAware, WorkspaceAware {
     
     private static final long MAX_CONTENT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
     
     private final SecurityGuard securityGuard;
     private volatile SecurityApprovalService approvalService;
     private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
-    
+    private final ThreadLocal<AgentExecutionContext> approvalExecutionContext = new ThreadLocal<>();
+    private final ThreadLocal<String> executionWorkspace = new ThreadLocal<>();
+
     public WriteFileTool() {
         this.securityGuard = null;
     }
@@ -91,9 +96,12 @@ public class WriteFileTool implements Tool, SecurityApprovalAware {
      * 此方法确保相对路径始终基于 workspace 解析。
      */
     private String resolveAgainstWorkspace(String path) {
-        if (securityGuard == null || Paths.get(path).isAbsolute()) {
+        if (Paths.get(path).isAbsolute()) {
             return path;
         }
+        String base = executionWorkspace.get();
+        if (base != null && !base.isBlank()) return Paths.get(base, path).normalize().toString();
+        if (securityGuard == null) return path;
         return Paths.get(securityGuard.getWorkspace(), path).normalize().toString();
     }
 
@@ -112,15 +120,42 @@ public class WriteFileTool implements Tool, SecurityApprovalAware {
         // 将相对路径解析为相对于 workspace 的绝对路径，防止路径被解析到 JVM 工作目录
         String resolvedPathString = resolveAgainstWorkspace(path);
 
-        // 安全检查
+        // 统一授权：目录范围与操作策略在一次决策里处理，只产生一张卡（A14）。
         if (securityGuard != null) {
-            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
-                    approvalSessionKey.get(), resolvedPathString, true);
-            if (error != null) {
-                throw new SecurityException(error);
+            String isolatedWorkspace = executionWorkspace.get();
+            boolean isolated = com.zl.ai.gladosclaw.security.FileOperationApproval
+                    .isIsolatedWorkspace(securityGuard, isolatedWorkspace);
+            String oldContent = "";
+            try {
+                if (Files.isRegularFile(Paths.get(resolvedPathString))) {
+                    oldContent = Files.readString(Paths.get(resolvedPathString));
+                }
+            } catch (IOException ignored) {
+                // The write policy still decides; an unavailable preview is not authorization.
             }
+            OperationDescriptor operation = OperationDescriptor.builder(name(),
+                            OperationDescriptor.OperationKind.FILE_WRITE)
+                    .path(resolvedPathString).write(true).read(true)
+                    .risk(OperationDescriptor.Risk.NORMAL)
+                    .withinWorkspace(isolated
+                            || !securityGuard.isPathOutsideWorkspace(resolvedPathString))
+                    .hardDeny(isolated
+                            && securityGuard.checkWritePathWithinWorkspace(resolvedPathString, isolatedWorkspace) != null)
+                    .authority(approvalExecutionContext.get(), approvalSessionKey.get())
+                    .build();
+            if (approvalService != null) {
+                approvalService.registerPreview(operation, ApprovalCardSanitizer.diff(
+                        resolvedPathString, oldContent, content));
+            }
+            String policyError = com.zl.ai.gladosclaw.security.FileOperationApproval.check(
+                    securityGuard, approvalService, approvalSessionKey.get(),
+                    approvalExecutionContext.get(), name(), OperationDescriptor.OperationKind.FILE_WRITE,
+                    resolvedPathString, true, true,
+                    "Agent 请求修改项目文件：" + resolvedPathString,
+                    "write " + resolvedPathString, isolatedWorkspace, isolatedWorkspace);
+            if (policyError != null) throw new SecurityException(policyError);
         }
-        
+
         // 检查内容大小
         long contentBytes = content.getBytes().length;
         if (contentBytes > MAX_CONTENT_SIZE_BYTES) {
@@ -142,5 +177,10 @@ public class WriteFileTool implements Tool, SecurityApprovalAware {
 
     @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
     @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
-    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
+    @Override public void setApprovalExecutionContext(AgentExecutionContext context) {
+        if (context == null) approvalExecutionContext.remove(); else approvalExecutionContext.set(context);
+    }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); approvalExecutionContext.remove(); }
+    @Override public void setExecutionWorkspace(String workspace) { if (workspace == null) executionWorkspace.remove(); else executionWorkspace.set(workspace); }
+    @Override public void clearExecutionWorkspace() { executionWorkspace.remove(); }
 }

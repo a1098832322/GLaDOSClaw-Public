@@ -1,0 +1,823 @@
+{
+  "schemaVersion" : 1,
+  "clockBasis" : "audio-relative-ms",
+  "trackProfile" : "still-alive-reference-176.4s",
+  "cols" : 40,
+  "timeline" : [ {
+    "text" : "This was a triumph.",
+    "timeMs" : 200,
+    "interval" : 2.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "",
+    "timeMs" : 2200,
+    "interval" : 0.0,
+    "mode" : 5,
+    "type" : "CREDITS"
+  }, {
+    "text" : "I'm making a note here:",
+    "timeMs" : 4130,
+    "interval" : 2.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "HUGE SUCCESS.",
+    "timeMs" : 6370,
+    "interval" : 1.7,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "It's hard to overstate",
+    "timeMs" : 9170,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "my satisfaction.",
+    "timeMs" : 11630,
+    "interval" : 2.6,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Aperture Science",
+    "timeMs" : 16400,
+    "interval" : 1.8,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 16400,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "We do what we must",
+    "timeMs" : 20230,
+    "interval" : 1.6,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "because we can.",
+    "timeMs" : 22000,
+    "interval" : 1.5,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "For the good of all of us.",
+    "timeMs" : 25270,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "1",
+    "timeMs" : 27900,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "Except the ones who are dead.",
+    "timeMs" : 28570,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 30070,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "But there's no sense crying",
+    "timeMs" : 30770,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "over every mistake.",
+    "timeMs" : 32630,
+    "interval" : 1.77,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "You just keep on trying",
+    "timeMs" : 34600,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "till you run out of cake.",
+    "timeMs" : 36600,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "2",
+    "timeMs" : 37900,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "And the Science gets done.",
+    "timeMs" : 38600,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "And you make a neat gun.",
+    "timeMs" : 40570,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 41930,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "For the people who are",
+    "timeMs" : 42630,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 44000,
+    "interval" : 1.6,
+    "mode" : 1,
+    "type" : "LYRIC_CONTINUE"
+  }, {
+    "text" : "",
+    "timeMs" : 46430,
+    "interval" : 0.0,
+    "mode" : 3,
+    "type" : "CLEAR_LYRICS"
+  }, {
+    "text" : "I'm not even angry.",
+    "timeMs" : 51900,
+    "interval" : 1.86,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "I'm being so sincere right now.",
+    "timeMs" : 56100,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Even though you broke my heart.",
+    "timeMs" : 61170,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "3",
+    "timeMs" : 63100,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "And killed me.",
+    "timeMs" : 64600,
+    "interval" : 1.43,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "4",
+    "timeMs" : 65900,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "And tore me to pieces.",
+    "timeMs" : 67900,
+    "interval" : 1.83,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "And threw every piece into a fire.",
+    "timeMs" : 71900,
+    "interval" : 1.8,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "5",
+    "timeMs" : 73700,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "As they burned it hurt because",
+    "timeMs" : 77200,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "6",
+    "timeMs" : 79800,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "I was so happy for you!",
+    "timeMs" : 80500,
+    "interval" : 1.67,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Now, these points of data",
+    "timeMs" : 82500,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "make a beautiful line.",
+    "timeMs" : 84570,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "And we're out of beta.",
+    "timeMs" : 86470,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "We're releasing on time.",
+    "timeMs" : 88500,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "4",
+    "timeMs" : 89900,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "So I'm GLaD I got burned.",
+    "timeMs" : 90600,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "2",
+    "timeMs" : 92030,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "Think of all the things we learned",
+    "timeMs" : 92730,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 94100,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "For the people who are",
+    "timeMs" : 94800,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Still alive.",
+    "timeMs" : 96170,
+    "interval" : 1.8,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "",
+    "timeMs" : 98930,
+    "interval" : 0.0,
+    "mode" : 3,
+    "type" : "CLEAR_LYRICS"
+  }, {
+    "text" : "Go ahead and leave me.",
+    "timeMs" : 104200,
+    "interval" : 0.5,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "I think I'd prefer to stay inside.",
+    "timeMs" : 107970,
+    "interval" : 1.13,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Maybe you'll find someone else",
+    "timeMs" : 113270,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "To help you.",
+    "timeMs" : 116800,
+    "interval" : 1.23,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Maybe Black Mesa...",
+    "timeMs" : 120270,
+    "interval" : 2.7,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "7",
+    "timeMs" : 120770,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "THAT WAS A JOKE. HAHA. FAT CHANCE.",
+    "timeMs" : 124270,
+    "interval" : 1.1,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "Anyway, this cake is great.",
+    "timeMs" : 129100,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "8",
+    "timeMs" : 129600,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "It's so delicious and moist.",
+    "timeMs" : 130300,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "9",
+    "timeMs" : 134130,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "Look at me still talking",
+    "timeMs" : 134830,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "1",
+    "timeMs" : 136100,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "when there's science to do.",
+    "timeMs" : 136800,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 138170,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "When I look out there,",
+    "timeMs" : 138870,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "It makes me GLaD I'm not you.",
+    "timeMs" : 140570,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "2",
+    "timeMs" : 142030,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "I've experiments to run.",
+    "timeMs" : 142730,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "4",
+    "timeMs" : 144100,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "There is research to be done.",
+    "timeMs" : 144800,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "0",
+    "timeMs" : 146100,
+    "interval" : 0.0,
+    "mode" : 2,
+    "type" : "FRAME"
+  }, {
+    "text" : "On the people who are",
+    "timeMs" : 146800,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 148430,
+    "interval" : 2.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "",
+    "timeMs" : 149870,
+    "interval" : 0.0,
+    "mode" : 3,
+    "type" : "CLEAR_LYRICS"
+  }, {
+    "text" : "PS: And believe me I am still alive.",
+    "timeMs" : 150470,
+    "interval" : 1.13,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "PPS: I'm doing Science and I'm",
+    "timeMs" : 154400,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 156530,
+    "interval" : 1.13,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "PPPS: I feel FANTASTIC and I'm",
+    "timeMs" : 158400,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 160500,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "While you're dying I'll be",
+    "timeMs" : 162830,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 164470,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "And when you're dead I will be",
+    "timeMs" : 166570,
+    "interval" : -1.0,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "still alive.",
+    "timeMs" : 168400,
+    "interval" : 1.13,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "STILL ALIVE",
+    "timeMs" : 170500,
+    "interval" : 1.13,
+    "mode" : 0,
+    "type" : "LYRIC_LINE"
+  }, {
+    "text" : "",
+    "timeMs" : 177900,
+    "interval" : 0.0,
+    "mode" : 9,
+    "type" : "END"
+  } ],
+  "ascii" : [ [ "              .,-:;//;:=,               ", "          . :H@@@MM@M#H/.,+%;,          ", "       ,/X+ +M@@M@MM%=,-%HMMM@X/,       ", "     -+@MM; #M@@MH+-,;XMMMM@MMMM@+-     ", "    ;@M@@M- XM@X;. -+XXXXXHHH@M@M#@/.   ", "  ,%MM@@MH ,@%=            .---=-=:=,.  ", "  =@#@@@MX .,              -%HX##%%%+;  ", " =-./@M@M$                  .;@MMMM@MM: ", " X@/ -#MM/                    .+MM@@@M$ ", ",@M@H: :@:                    . =X#@@@@-", ",@@@MMX, .                    /H- ;@M@M=", ".H@@@@M@+,                    %MM+..%#$.", " /MMMM@MMH/.                  XM@MH; =; ", "  /%+%#XHH@$=              , .H@@@@MX,  ", "   .=--------.           -%H.,@@@@@MX,  ", "   .%MM@@@HHHXX###%+= .:#MMX =M@@MM%.   ", "     =XMMM@MM@MM#H;,-+HMM@M+ /MMMX=     ", "       =%@M@M#@$-.=#@MM@@@M; %M%=       ", "         ,:+$+-,/H#MMMMMMM@= =,         ", "               =++%%%%+/:-.             " ], [ "             =+$HM####@H%;,             ", "          /H###############M$,          ", "          ,@################+           ", "           .H##############+            ", "             X############/             ", "              $##########/              ", "               %########/               ", "                /X/;;+X/                ", "                 -XHHX-                 ", "                ,######,                ", "#############X  .M####M.  X#############", "##############-   -//-   -##############", "X##############%,      ,+##############X", "-##############X        X##############-", " %############%          %############% ", "  %##########;            ;##########%  ", "   ;#######M=              =M#######;   ", "    .+M###@,                ,@###M+.    ", "       :XH.                  .HX:       ", "                                        " ], [ "                 =/;;/-                 ", "                +:    //                ", "               /;      /;               ", "              -X        H.              ", ".//;;;:;;-,   X=        :+   .-;:=;:;%;.", "M-       ,=;;;#:,      ,:#;;:=,       ,@", ":%           :%.=/++++/=.$=           %=", " ,%;         %/:+/;,,/++:+/         ;+. ", "   ,+/.    ,;@+,        ,%H;,    ,/+,   ", "      ;+;;/= @.  .H##X   -X :///+;      ", "      ;+=;;;.@,  .XM@$.  =X.//;=%/.     ", "   ,;:      :@%=        =$H:     .+%-   ", " ,%=         %;-///==///-//         =%, ", ";+           :%-;;;:;;;;-X-           +:", "@-      .-;;;;M-        =M/;;;-.      -X", " :;;::;;-.    %-        :+    ,-;;-;:== ", "              ,X        H.              ", "               ;/      %=               ", "                //    +;                ", "                 ,////,                 " ], [ "                          .,---.        ", "                        ,/XM#MMMX;,     ", "                      -%##########M%,   ", "                     -@######%  $###@=  ", "      .,--,         -H#######$   $###M: ", "   ,;$M###MMX;     .;##########$;HM###X=", " ,/@##########H=      ;################+", "-+#############M/,      %##############+", "%M###############=      /##############:", "H################      .M#############;.", "@###############M      ,@###########M:. ", "X################,      -$=X#######@:   ", "/@##################%-     +######$-    ", ".;##################X     .X#####+,     ", " .;H################/     -X####+.      ", "   ,;X##############,       .MM/        ", "      ,:+$H@M#######M#$-    .$$=        ", "           .,-=;+$@###X:    ;/=.        ", "                  .,/X$;   .::,         ", "                      .,    ..          " ], [ "            .+                          ", "             /M;                        ", "              H#@:              ;,      ", "              -###H-          -@/       ", "               %####$.  -;  .%#X        ", "                M#####+;#H :M#M.        ", "..          .+/;%#########X###-         ", " -/%H%+;-,    +##############/          ", "    .:$M###MH$%+############X  ,--=;-   ", "        -/H#####################H+=.    ", "           .+#################X.        ", "         =%M####################H;.     ", "            /@###############+;;/%%;,   ", "         -%###################$.        ", "       ;H######################M=       ", "    ,%#####MH$%;+#####M###-/@####%      ", "  :$H%+;=-      -####X.,H#   -+M##@-    ", " .              ,###;    ;      =$##+   ", "                .#H,               :XH, ", "                 +                   .;-" ], [ "                     -$-                ", "                    .H##H,              ", "                   +######+             ", "                .+#########H.           ", "              -$############@.          ", "            =H###############@  -X:     ", "          .$##################:  @#@-   ", "     ,;  .M###################;  H###;  ", "   ;@#:  @###################@  ,#####: ", " -M###.  M#################@.  ;######H ", " M####-  +###############$   =@#######X ", " H####$   -M###########+   :#########M, ", "  /####X-   =########%   :M########@/.  ", "    ,;%H@X;   .$###X   :##MM@%+;:-      ", "                 ..                     ", "  -/;:-,.              ,,-==+M########H ", " -##################@HX%%+%%$%%%+:,,    ", "   .-/H%%%+%%$H@###############M@+=:/+: ", "/XHX%:#####MH%=    ,---:;;;;/%%XHM,:###$", "$@#MX %+;-                           .  " ], [ "                                     :X-", "                                  :X### ", "                                ;@####@ ", "                              ;M######X ", "                            -@########$ ", "                          .$##########@ ", "                         =M############-", "                        +##############$", "                      .H############$=. ", "         ,/:         ,M##########M;.    ", "      -+@###;       =##########M;       ", "   =%M#######;     :#########M/         ", "-$M###########;   :#########/           ", " ,;X###########; =########$.            ", "     ;H#########+#######M=              ", "       ,+##############+                ", "          /M#########@-                 ", "            ;M######%                   ", "              +####:                    ", "               ,$M-                     " ], [ "           .-;+$XHHHHHHX$+;-.           ", "        ,;X@@X%/;=----=:/%X@@X/,        ", "      =$@@%=.              .=+H@X:      ", "    -XMX:                      =XMX=    ", "   /@@:                          =H@+   ", "  %@X,                            .$@$  ", " +@X.                               $@% ", "-@@,                                .@@=", "%@%                                  +@$", "H@:                                  :@H", "H@:         :HHHHHHHHHHHHHHHHHHX,    =@H", "%@%         ;@M@@@@@@@@@@@@@@@@@H-   +@$", "=@@,        :@@@@@@@@@@@@@@@@@@@@@= .@@:", " +@X        :@@@@@@@@@@@@@@@M@@@@@@:%@% ", "  $@$,      ;@@@@@@@@@@@@@@@@@M@@@@@@$. ", "   +@@HHHHHHH@@@@@@@@@@@@@@@@@@@@@@@+   ", "    =X@@@@@@@@@@@@@@@@@@@@@@@@@@@@X=    ", "      :$@@@@@@@@@@@@@@@@@@@M@@@@$:      ", "        ,;$@@@@@@@@@@@@@@@@@@X/-        ", "           .-;+$XXHHHHHX$+;-.           " ], [ "            ,:/+/-                      ", "            /M/              .,-=;//;-  ", "       .:/= ;MH/,    ,=/+%$XH@MM#@:     ", "      -$##@+$###@H@MMM#######H:.    -/H#", " .,H@H@ X######@ -H#####@+-     -+H###@ ", "  .,@##H;      +XM##M/,     =%@###@X;-  ", "X%-  :M##########$.    .:%M###@%:       ", "M##H,   +H@@@$/-.  ,;$M###@%,          -", "M####M=,,---,.-%%H####M$:          ,+@##", "@##################@/.         :%H##@$- ", "M###############H,         ;HM##M$=     ", "#################.    .=$M##M$=         ", "################H..;XM##M$=          .:+", "M###################@%=           =+@MH%", "@################M/.          =+H#X%=   ", "=+M##############M,       -/X#X+;.      ", "  .;XM##########H=    ,/X#H+:,          ", "     .=+HM######M+/+HM@+=.              ", "         ,:/%XM####H/.                  ", "              ,.:=-.                    " ], [ "       #+ @      # #              M#@   ", " .    .X  X.%##@;# #   +@#######X. @#%  ", "   ,==.   ,######M+  -#####%M####M-    #", "  :H##M%:=##+ .M##M,;#####/+#######% ,M#", " .M########=  =@#@.=#####M=M#######=  X#", " :@@MMM##M.  -##M.,#######M#######. =  M", "             @##..###:.    .H####. @@ X,", "   ############: ###,/####;  /##= @#. M ", "           ,M## ;##,@#M;/M#M  @# X#% X# ", ".%=   ######M## ##.M#:   ./#M ,M #M ,#$ ", "##/         $## #+;#: #### ;#/ M M- @# :", "#+ #M@MM###M-;M #:$#-##$H# .#X @ + $#. #", "      ######/.: #%=# M#:MM./#.-#  @#: H#", "+,.=   @###: /@ %#,@  ##@X #,-#@.##% .@#", "#####+;/##/ @##  @#,+       /#M    . X, ", "   ;###M#@ M###H .#M-     ,##M  ;@@; ###", "   .M#M##H ;####X ,@#######M/ -M###$  -H", "    .M###%  X####H  .@@MM@;  ;@#M@      ", "      H#M    /@####/      ,++.  / ==-,  ", "               ,=/:, .+X@MMH@#H  #####$=" ] ],
+  "frames" : [ {
+    "id" : 0,
+    "name" : "GLaDOS 核心眼",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "圆环 + 中心机械结构"
+  }, {
+    "id" : 1,
+    "name" : "Companion Cube 井字块",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 18, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "大方块 + 井字格"
+  }, {
+    "id" : 2,
+    "name" : "示意图",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "节点/连线示意图"
+  }, {
+    "id" : 3,
+    "name" : "菱形构造",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "##### 菱形块"
+  }, {
+    "id" : 4,
+    "name" : "斜线构造",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "##### 斜向带"
+  }, {
+    "id" : 5,
+    "name" : "菱形构造二",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "##### 菱形块（第二段）"
+  }, {
+    "id" : 6,
+    "name" : "斜楼梯",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "##### 斜向阶梯"
+  }, {
+    "id" : 7,
+    "name" : "中央核心",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "圆环 + 嵌套内核"
+  }, {
+    "id" : 8,
+    "name" : "井字带",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "##### 井字形带"
+  }, {
+    "id" : 9,
+    "name" : "片尾文字",
+    "rows" : 20,
+    "cols" : 40,
+    "inkBounds" : [ 0, 0, 19, 39 ],
+    "targetAspectRatio" : 1.0,
+    "aspectTolerance" : 0.15,
+    "description" : "credits 文字列"
+  } ],
+  "visualSchemaVersion" : 1,
+  "visualClockBasis" : "audio-relative-ms",
+  "visualFrames" : [ {
+    "artId" : "aperture-logo",
+    "defaultSourceFrameIndex" : 0,
+    "name" : "Aperture 光圈标志",
+    "svgPath" : "/assets/easter-egg/aperture-logo.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 68, 68, 444, 444 ],
+    "description" : "八片快门叶片、中央空孔的 Aperture Science 标志",
+    "assetVersion" : "fd596072"
+  }, {
+    "artId" : "radiation",
+    "defaultSourceFrameIndex" : 1,
+    "name" : "辐射三叶警示",
+    "svgPath" : "/assets/easter-egg/radiation.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 84, 84, 428, 428 ],
+    "description" : "中央圆与三瓣宽扇形的辐射警示符号",
+    "assetVersion" : "e1816370"
+  }, {
+    "artId" : "atom",
+    "defaultSourceFrameIndex" : 2,
+    "name" : "原子",
+    "svgPath" : "/assets/easter-egg/atom.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 78, 95, 434, 417 ],
+    "description" : "三条椭圆轨道与原子核的科学符号",
+    "assetVersion" : "f7acd1fd"
+  }, {
+    "artId" : "broken-heart",
+    "defaultSourceFrameIndex" : 3,
+    "name" : "破碎爱心",
+    "svgPath" : "/assets/easter-egg/broken-heart.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 112, 116, 412, 414 ],
+    "description" : "双瓣红心与中央锯齿断裂",
+    "assetVersion" : "ba4f912b"
+  }, {
+    "artId" : "explosion",
+    "defaultSourceFrameIndex" : 4,
+    "name" : "爆炸",
+    "svgPath" : "/assets/easter-egg/explosion.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 72, 72, 448, 438 ],
+    "description" : "放射状尖角冲击轮廓",
+    "assetVersion" : "a29a8d87"
+  }, {
+    "artId" : "fire",
+    "defaultSourceFrameIndex" : 5,
+    "name" : "火焰",
+    "svgPath" : "/assets/easter-egg/fire.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 112, 78, 408, 435 ],
+    "description" : "三层橙金火苗与燃烧底座",
+    "assetVersion" : "481c9999"
+  }, {
+    "artId" : "checkmark",
+    "defaultSourceFrameIndex" : 6,
+    "name" : "对勾",
+    "svgPath" : "/assets/easter-egg/checkmark.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 108, 124, 415, 378 ],
+    "description" : "实验成功的对勾",
+    "assetVersion" : "169c37bc"
+  }, {
+    "artId" : "black-mesa",
+    "defaultSourceFrameIndex" : 7,
+    "name" : "Black Mesa 徽记",
+    "svgPath" : "/assets/easter-egg/black-mesa.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 65, 65, 447, 447 ],
+    "description" : "圆环与下半平顶台地的实验室徽记",
+    "assetVersion" : "3b3067d7"
+  }, {
+    "artId" : "cake",
+    "defaultSourceFrameIndex" : 8,
+    "name" : "Portal 蛋糕",
+    "svgPath" : "/assets/easter-egg/cake.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 79, 117, 433, 433 ],
+    "description" : "巧克力圆蛋糕、奶油、樱桃与单根蜡烛",
+    "assetVersion" : "1fba3052"
+  }, {
+    "artId" : "glados-head",
+    "defaultSourceFrameIndex" : 9,
+    "name" : "GLaDOS 机械头部",
+    "svgPath" : "/assets/easter-egg/glados-head.svg",
+    "viewBox" : [ 0, 0, 512, 512 ],
+    "artBounds" : [ 126, 68, 404, 434 ],
+    "description" : "白色机械面壳、黑面板与单只黄色机械眼",
+    "assetVersion" : "c0d7c0b3"
+  } ],
+  "visualCues" : [ {
+    "cueKey" : "frame:16400:0",
+    "timeMs" : 16400,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:27900:1",
+    "timeMs" : 27900,
+    "sourceFrameIndex" : 1,
+    "artId" : "radiation",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:30070:0",
+    "timeMs" : 30070,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:37900:2",
+    "timeMs" : 37900,
+    "sourceFrameIndex" : 2,
+    "artId" : "atom",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:41930:0",
+    "timeMs" : 41930,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:63100:3",
+    "timeMs" : 63100,
+    "sourceFrameIndex" : 3,
+    "artId" : "broken-heart",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:65900:4",
+    "timeMs" : 65900,
+    "sourceFrameIndex" : 4,
+    "artId" : "explosion",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:73700:5",
+    "timeMs" : 73700,
+    "sourceFrameIndex" : 5,
+    "artId" : "fire",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:79800:6",
+    "timeMs" : 79800,
+    "sourceFrameIndex" : 6,
+    "artId" : "checkmark",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:89900:4",
+    "timeMs" : 89900,
+    "sourceFrameIndex" : 4,
+    "artId" : "fire",
+    "semanticOverride" : true
+  }, {
+    "cueKey" : "frame:92030:2",
+    "timeMs" : 92030,
+    "sourceFrameIndex" : 2,
+    "artId" : "atom",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:94100:0",
+    "timeMs" : 94100,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:120770:7",
+    "timeMs" : 120770,
+    "sourceFrameIndex" : 7,
+    "artId" : "black-mesa",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:129600:8",
+    "timeMs" : 129600,
+    "sourceFrameIndex" : 8,
+    "artId" : "cake",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:134130:9",
+    "timeMs" : 134130,
+    "sourceFrameIndex" : 9,
+    "artId" : "glados-head",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:136100:1",
+    "timeMs" : 136100,
+    "sourceFrameIndex" : 1,
+    "artId" : "radiation",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:138170:0",
+    "timeMs" : 138170,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:142030:2",
+    "timeMs" : 142030,
+    "sourceFrameIndex" : 2,
+    "artId" : "atom",
+    "semanticOverride" : false
+  }, {
+    "cueKey" : "frame:144100:4",
+    "timeMs" : 144100,
+    "sourceFrameIndex" : 4,
+    "artId" : "atom",
+    "semanticOverride" : true
+  }, {
+    "cueKey" : "frame:146100:0",
+    "timeMs" : 146100,
+    "sourceFrameIndex" : 0,
+    "artId" : "aperture-logo",
+    "semanticOverride" : false
+  } ]
+}

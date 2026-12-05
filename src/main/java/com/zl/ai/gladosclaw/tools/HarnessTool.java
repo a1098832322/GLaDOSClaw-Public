@@ -133,6 +133,10 @@ public class HarnessTool implements Tool {
             case RUNNING -> sb.append("【结果】").append(result.getOutput() == null ? "任务已提交，异步执行中" : result.getOutput())
                     .append("（executionId: ").append(result.getExecutionId()).append("）");
             case BLOCKED -> sb.append("【结果】资源预算耗尽，任务未完成。");
+            case ABORTED -> sb.append("【结果】执行已被中止。")
+                    .append(result.getOutput() == null ? "" : "（已产生部分结果：" + result.getOutput() + "）");
+            case ABORTING -> sb.append("【结果】正在中止执行，请稍后查询状态。");
+            case QUEUED -> sb.append("【结果】任务已排队，尚未开始执行。");
             default -> sb.append("【失败】").append(result.getError() == null ? "未知错误" : result.getError());
         }
         return sb.toString();

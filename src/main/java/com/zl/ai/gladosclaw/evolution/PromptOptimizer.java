@@ -146,11 +146,25 @@ public class PromptOptimizer {
      * 如果配置了自动应用且结果建议采用，则自动激活优化后的 Prompt。
      */
     private void maybeAutoApply(OptimizationResult result) {
-        if (config.isAutoApplyOptimization() && result.isRecommendAdoption()) {
+        // Prompt 改进不再进入人工审批队列：达到既有采用门槛的结果直接生效。
+        // 兼容旧配置中的 autoApplyOptimization=false，但不再让它阻塞自动应用。
+        if (!result.isRecommendAdoption() || result.getOptimizedPrompt() == null
+                || result.getOptimizedPrompt().isBlank()) return;
+
+        var matchingVariant = variantManager.getAllVariants().stream()
+                .filter(variant -> result.getOptimizedPrompt().equals(variant.prompt))
+                .filter(variant -> variant.metadata == null
+                        || (!"REJECTED".equalsIgnoreCase(String.valueOf(variant.metadata.get("state")))
+                        && !"ADOPTED".equalsIgnoreCase(String.valueOf(variant.metadata.get("state")))))
+                .findFirst();
+        if (matchingVariant.isPresent()) {
+            variantManager.applyVariant(matchingVariant.get().id);
+        } else {
             variantManager.setActivePrompt(result.getOptimizedPrompt());
-            logger.info("Auto-applied optimized prompt", Map.of(
-                    "strategy", result.getStrategy() != null ? result.getStrategy() : "unknown"));
         }
+        logger.info("Auto-applied threshold-qualified prompt", Map.of(
+                "strategy", result.getStrategy() != null ? result.getStrategy() : "unknown",
+                "threshold", String.valueOf(config.getAdoptionThreshold())));
     }
 
     // ==================== 活跃 Prompt 管理（委托给 VariantManager） ====================
@@ -204,12 +218,24 @@ public class PromptOptimizer {
         return variantManager.getAllVariants();
     }
 
+    public java.util.Collection<VariantManager.PromptVariantInfo> getPendingVariants() {
+        return variantManager.getAllVariants().stream()
+                .filter(variant -> variant.metadata == null
+                        || !"REJECTED".equalsIgnoreCase(String.valueOf(variant.metadata.get("state")))
+                        && !"ADOPTED".equalsIgnoreCase(String.valueOf(variant.metadata.get("state"))))
+                .toList();
+    }
+
     public boolean applyVariant(String variantId) {
         return variantManager.applyVariant(variantId);
     }
 
     public boolean rejectVariant(String variantId) {
         return variantManager.removeVariant(variantId);
+    }
+
+    public boolean rollbackOptimization() {
+        return variantManager.rollback();
     }
 
     public VariantManager.PromptVariantInfo getVariant(String variantId) {

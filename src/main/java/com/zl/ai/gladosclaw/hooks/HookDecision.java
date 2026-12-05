@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.hooks;
 
+import lombok.Getter;
+
+@Getter
 /**
  * Hook handler 返回的决策。
  *
@@ -99,30 +102,6 @@ public final class HookDecision {
         }
         String ctx = (additionalContext == null || additionalContext.isEmpty()) ? null : additionalContext;
         return new HookDecision(Permission.ALLOW, null, modifiedInput, modifiedOutput, modifiedPrompt, ctx);
-    }
-
-    public Permission getPermission() {
-        return permission;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public java.util.Map<String, Object> getModifiedInput() {
-        return modifiedInput;
-    }
-
-    public String getModifiedOutput() {
-        return modifiedOutput;
-    }
-
-    public String getModifiedPrompt() {
-        return modifiedPrompt;
-    }
-
-    public String getAdditionalContext() {
-        return additionalContext;
     }
 
     public boolean isDeny() {

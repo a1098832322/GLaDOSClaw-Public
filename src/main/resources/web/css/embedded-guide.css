@@ -1,0 +1,200 @@
+/* Embedded guidance is intentionally non-modal: the application remains usable.
+   The mask/spotlight are click-through so the user can still operate the page. */
+.guide-launch-button {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--card-functional, var(--card));
+    color: var(--text);
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.guide-launch-button:hover,
+.guide-launch-button:focus-visible {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.embedded-guide {
+    position: fixed;
+    z-index: 1150;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* 高优先级安全/审批弹层打开时，JS 会主动收起首次指引；该层级兜底保证
+   指引不会覆盖全局安全 modal（z-index 9999）或形成双重聚焦。
+
+   注意这里是两条规则而不是一条 `.modal.active .embedded-guide`：
+   #embeddedGuide（首访快速开始）与 #pageGuide（页面级指引）共用
+   .embedded-guide 类，但对「普通弹窗」的处理并不相同——
+   页面级指引要在 Prompt 详情这类普通弹窗之上继续聚光灯定位（卡片本身
+   pointer-events:auto，无差别隐藏会让它彻底消失），因此只在真正的
+   安全审批/全自动确认弹层打开时才收起。 */
+body:has(.modal.active) #embeddedGuide { visibility: hidden; }
+
+/* WT-11：网络工具页面级内网确认框（z-index 10050）会盖住快速指引，
+   指引层必须先整体收起，避免说明/按钮被遮挡或形成双重聚焦。
+   #embeddedGuide 与 #pageGuide 是两个独立指引层，这里一并处理。 */
+body:has(.wt-modal-backdrop:not([hidden])) #embeddedGuide,
+body:has(.wt-modal-backdrop:not([hidden])) #pageGuide {
+    visibility: hidden;
+}
+
+body:has(.modal[data-modal-kind="security-approval"].active) #pageGuide,
+body:has(.modal[data-modal-kind="full-auto-risk"].active) #pageGuide {
+    visibility: hidden;
+}
+
+.embedded-guide-welcome,
+.embedded-guide-step {
+    pointer-events: none;
+    position: absolute;
+    /* MX-11：默认位置下移，避开各页顶部「刷新/主 tab/开关」操作行，避免首次
+       引导的「开始」按钮截获关键操作点击；卡片本身仍是点击穿透的非模态层。 */
+    top: 150px;
+    right: 20px;
+    width: min(380px, calc(100vw - 32px));
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card-reading, var(--card));
+    -webkit-backdrop-filter: blur(22px) saturate(1.05);
+    backdrop-filter: blur(22px) saturate(1.05);
+    color: var(--text);
+    box-shadow: 0 16px 40px color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+/* light-luxury 的 --card-reading 只有 0.80 不透明度，指引卡需要能完全
+   遮住其覆盖区域，不能让底层字段与卡内文字混读。 */
+body:not(.dark-theme):not(.minimal-mode) .embedded-guide-welcome,
+body:not(.dark-theme):not(.minimal-mode) .embedded-guide-step {
+    background: rgba(255, 255, 255, 0.97);
+}
+
+body.dark-theme .embedded-guide-welcome,
+body.dark-theme .embedded-guide-step { border-color: rgba(167, 139, 250, .34); }
+
+/* minimal-mode 全局清 box-shadow 会连带清掉聚光灯的功能性压暗投影，这里保功能。 */
+body.minimal-mode .embedded-guide-spotlight {
+    box-shadow: 0 0 0 9999px rgba(9, 12, 24, .5) !important;
+}
+
+.embedded-guide button { pointer-events: auto; }
+
+/* 全页遮罩：pointer-events 穿透，聚光灯挖孔处保持原亮度 */
+.embedded-guide-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+
+.embedded-guide-spotlight {
+    position: fixed;
+    border: 2px solid var(--primary);
+    border-radius: 12px;
+    box-shadow: 0 0 0 9999px rgba(9, 12, 24, .55), 0 0 22px color-mix(in srgb, var(--primary) 45%, transparent);
+    transition: top .2s ease, left .2s ease, width .2s ease, height .2s ease;
+}
+
+.embedded-guide-spotlight::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border: 2px solid var(--primary);
+    border-radius: 16px;
+    animation: embedded-guide-pulse 1.8s ease-out infinite;
+    pointer-events: none;
+}
+
+@keyframes embedded-guide-pulse {
+    0% { transform: scale(.97); opacity: .95; }
+    70% { transform: scale(1.06); opacity: 0; }
+    100% { transform: scale(1.06); opacity: 0; }
+}
+
+.embedded-guide-heading,
+.embedded-guide-step-heading,
+.embedded-guide-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.embedded-guide-actions { justify-content: flex-end; margin-top: 16px; }
+.embedded-guide-kicker { color: var(--primary); font-size: 12px; font-weight: 700; }
+.embedded-guide-close { margin-left: auto; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 22px; }
+.embedded-guide button:focus-visible { outline: 2px solid var(--focus-ring, var(--primary)); outline-offset: 3px; }
+.embedded-guide h2 { margin: 10px 0 7px; font-size: 18px; line-height: 1.35; }
+.embedded-guide p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.embedded-guide-task-list { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.embedded-guide-task-list li { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-size: 13px; }
+.embedded-guide-task-list li.is-complete { color: var(--success-text, var(--success)); }
+.embedded-guide-task-marker { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; border: 1px solid var(--border); border-radius: 50%; font-size: 11px; font-weight: 700; }
+.embedded-guide-task-list li.is-complete .embedded-guide-task-marker { border-color: currentColor; }
+.embedded-guide-status { margin-top: 12px; padding: 9px 10px; border-left: 3px solid var(--primary); background: var(--surface-subtle, var(--bg)); color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+
+.guide-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+body.dark-theme .embedded-guide-welcome,
+body.dark-theme .embedded-guide-step { box-shadow: 0 16px 40px rgba(0, 0, 0, .42); }
+
+@media (max-width: 640px) {
+    .embedded-guide-welcome,
+    .embedded-guide-step {
+        top: auto;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        width: auto;
+        max-height: 40vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 15px;
+    }
+    .embedded-guide[data-guide-page="chat"] .embedded-guide-welcome { top: 72px; bottom: auto; }
+    .embedded-guide-actions .btn { min-height: 44px; }
+    .guide-launch-button { width: 40px; height: 40px; min-width: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .embedded-guide-spotlight { transition: none; }
+    .embedded-guide-spotlight::after { animation: none; opacity: .6; }
+}
+
+/* ---- 页面级首次提示卡（app-page-guide.js）----
+   默认位置复用 .embedded-guide-step 的右上角；按住标题栏可临时挪开，
+   但不记忆位置（关闭/换页即恢复默认）。任务流卡片是 click-through 的，
+   页面级提示卡需要整体接收指针（悬停说明项、拖拽标题栏），故恢复 auto。 */
+.page-guide-card { pointer-events: auto; }
+.page-guide-drag-handle { cursor: grab; touch-action: none; }
+.page-guide-card.is-dragging { cursor: grabbing; user-select: none; }
+.page-guide-items { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+.page-guide-item {
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+    cursor: default;
+}
+.page-guide-item:hover,
+.page-guide-item:focus-visible {
+    border-color: var(--border);
+    background: var(--surface-subtle, var(--bg));
+    outline: none;
+}
+.page-guide-item-label { color: var(--text); font-weight: 600; }
+.page-guide-item-desc { color: var(--text-secondary); }
+.page-guide-item:focus-visible { outline: 2px solid var(--focus-ring, var(--primary)); outline-offset: -2px; }
+
+@media (max-width: 640px) {
+    .page-guide-drag-handle { cursor: default; }
+    .page-guide-item { min-height: 44px; }
+}

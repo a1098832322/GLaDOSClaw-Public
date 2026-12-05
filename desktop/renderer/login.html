@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>登录 - GLaDOS</title>
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="auth-body">
+    <div class="auth-drag drag"></div>
+    <main class="auth-main">
+        <div class="auth-card">
+            <div class="auth-brand">
+                <img class="logo-dark" src="assets/logo-dark.png" alt=""><img class="logo-light" src="assets/logo-light.png" alt="">
+                <div><div class="name">GLaDOS</div><div class="sub">登录以继续</div></div>
+            </div>
+            <form id="loginForm" class="auth-form" autocomplete="on">
+                <div class="field"><label for="username">用户名</label><input class="input" type="text" id="username" autocomplete="username" required></div>
+                <div class="field"><label for="password">密码</label><input class="input" type="password" id="password" autocomplete="current-password" required></div>
+                <label class="remember" id="rememberRow"><input class="check" type="checkbox" id="remember"><span id="rememberText">记住我（加密保存凭据，下次自动登录）</span></label>
+                <p id="loginNotice" class="notice warning" hidden></p>
+                <p id="loginError" class="error-box" role="alert" hidden></p>
+                <button type="submit" id="loginBtn" class="btn btn-primary btn-block">登录</button>
+                <button type="button" id="forgotBtn" class="auth-link" data-beta="inline" aria-label="忘记密码" title="「忘记密码 / 恢复码重置」为测试版功能" aria-description="「忘记密码 / 恢复码重置」为测试版功能">忘记密码</button>
+            </form>
+            <form id="recoverForm" class="auth-form" autocomplete="off" hidden>
+                <p class="auth-hint">用一次性恢复码重设本机登录密码；重置成功后旧密码和已记住的凭据都会失效。没有恢复码？登录后打开左下角头像 →「恢复码」生成。</p>
+                <div class="field"><label for="recoverUsername">用户名</label><input class="input" type="text" id="recoverUsername" autocomplete="username" required></div>
+                <div class="field"><label for="recoverCode">恢复码</label><input class="input" type="text" id="recoverCode" placeholder="XXXX-XXXX-XXXX-XXXX" spellcheck="false" required></div>
+                <div class="field"><label for="recoverPassword">新密码（8-256 位）</label><input class="input" type="password" id="recoverPassword" autocomplete="new-password" required></div>
+                <div class="field"><label for="recoverRepeat">确认新密码</label><input class="input" type="password" id="recoverRepeat" autocomplete="new-password" required></div>
+                <p id="recoverNotice" class="notice" hidden></p>
+                <p id="recoverError" class="error-box" role="alert" hidden></p>
+                <button type="submit" id="recoverBtn" class="btn btn-primary btn-block">重置密码</button>
+                <button type="button" id="recoverBack" class="auth-link">返回登录</button>
+            </form>
+        </div>
+    </main>
+    <script src="js/login.js"></script>
+</body>
+</html>

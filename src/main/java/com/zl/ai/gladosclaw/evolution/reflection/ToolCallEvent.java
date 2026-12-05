@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -51,34 +53,68 @@ public class ToolCallEvent {
         NONE
     }
 
+    @Getter
+    @Setter
     private String eventId;
+    @Getter
+    @Setter
     private String traceId;
+    @Getter
+    @Setter
     private String sessionKey;
+    @Getter
+    @Setter
     private String toolName;
+    @Getter
+    @Setter
     private String modelName;
+    @Getter
+    @Setter
     private String providerName;
 
     /** 参数原文（脱敏后的），用于回溯具体失败样本。 */
+    @Getter
     private Map<String, Object> rawArgs;
 
     /** 参数指纹：对 rawArgs 做归一化后用于聚类的 key，例如 "path:/abs/*" */
+    @Getter
+    @Setter
     private String argsFingerprint;
 
+    @Getter
+    @Setter
     private boolean success;
+    @Getter
+    @Setter
     private ErrorType errorType;
+    @Getter
+    @Setter
     private String errorClass;
+    @Getter
+    @Setter
     private String errorMessage;
     /** 栈前 N 帧的 hash，用于去重相同根因 */
+    @Getter
+    @Setter
     private String stackHash;
 
+    @Getter
+    @Setter
     private long durationMs;
+    @Getter
+    @Setter
     private int retryCount;
+    @Getter
+    @Setter
     private Instant timestamp;
 
     /** 用户原始消息的前 120 字符（脱敏截断） */
+    @Getter
     private String userMessageSnippet;
 
     /** 本轮之前已经调用过的工具名列表（用于识别"重复失败重试"模式） */
+    @Getter
+    @Setter
     private List<String> priorToolsInTurn;
 
     public ToolCallEvent() {
@@ -127,62 +163,10 @@ public class ToolCallEvent {
 
     // ==================== Getter / Setter ====================
 
-    public String getEventId() { return eventId; }
-    public void setEventId(String eventId) { this.eventId = eventId; }
-
-    public String getTraceId() { return traceId; }
-    public void setTraceId(String traceId) { this.traceId = traceId; }
-
-    public String getSessionKey() { return sessionKey; }
-    public void setSessionKey(String sessionKey) { this.sessionKey = sessionKey; }
-
-    public String getToolName() { return toolName; }
-    public void setToolName(String toolName) { this.toolName = toolName; }
-
-    public String getModelName() { return modelName; }
-    public void setModelName(String modelName) { this.modelName = modelName; }
-
-    public String getProviderName() { return providerName; }
-    public void setProviderName(String providerName) { this.providerName = providerName; }
-
-    public Map<String, Object> getRawArgs() { return rawArgs; }
     public void setRawArgs(Map<String, Object> rawArgs) { this.rawArgs = rawArgs; }
 
-    public String getArgsFingerprint() { return argsFingerprint; }
-    public void setArgsFingerprint(String argsFingerprint) { this.argsFingerprint = argsFingerprint; }
-
-    public boolean isSuccess() { return success; }
-    public void setSuccess(boolean success) { this.success = success; }
-
-    public ErrorType getErrorType() { return errorType; }
-    public void setErrorType(ErrorType errorType) { this.errorType = errorType; }
-
-    public String getErrorClass() { return errorClass; }
-    public void setErrorClass(String errorClass) { this.errorClass = errorClass; }
-
-    public String getErrorMessage() { return errorMessage; }
-    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
-
-    public String getStackHash() { return stackHash; }
-    public void setStackHash(String stackHash) { this.stackHash = stackHash; }
-
-    public long getDurationMs() { return durationMs; }
-    public void setDurationMs(long durationMs) { this.durationMs = durationMs; }
-
-    public int getRetryCount() { return retryCount; }
-    public void setRetryCount(int retryCount) { this.retryCount = retryCount; }
-
-    public Instant getTimestamp() { return timestamp; }
-    public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
-
-    public String getUserMessageSnippet() { return userMessageSnippet; }
     public void setUserMessageSnippet(String userMessageSnippet) {
         this.userMessageSnippet = truncate(userMessageSnippet, 120);
-    }
-
-    public List<String> getPriorToolsInTurn() { return priorToolsInTurn; }
-    public void setPriorToolsInTurn(List<String> priorToolsInTurn) {
-        this.priorToolsInTurn = priorToolsInTurn;
     }
 
     // ==================== 工具方法 ====================

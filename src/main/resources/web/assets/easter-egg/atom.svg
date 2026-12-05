@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>原子</title>
+  <desc>三条相交椭圆轨道与原子核构成的科学符号。</desc>
+
+  <g>
+  <g data-part="orbit" transform="rotate(0 256 256)">
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="var(--art-cyan, #32B7E8)" stroke-width="7"/>
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="#BDE8FF" stroke-width="2" opacity="0.5"/>
+  </g>
+  <g data-part="orbit" transform="rotate(60 256 256)">
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="var(--art-cyan, #32B7E8)" stroke-width="7"/>
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="#BDE8FF" stroke-width="2" opacity="0.5"/>
+  </g>
+  <g data-part="orbit" transform="rotate(120 256 256)">
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="var(--art-cyan, #32B7E8)" stroke-width="7"/>
+    <ellipse cx="256" cy="256" rx="178" ry="64" fill="none" stroke="#BDE8FF" stroke-width="2" opacity="0.5"/>
+  </g>
+
+  <g data-part="electron">
+    <circle cx="417.3" cy="283" r="12" fill="var(--art-amber, #FFC75E)" opacity="0.25"/>
+    <circle cx="417.3" cy="283" r="9" fill="var(--art-amber, #FFC75E)"/>
+  </g>
+  <g data-part="electron">
+    <circle cx="151.2" cy="138.5" r="12" fill="var(--art-amber, #FFC75E)" opacity="0.25"/>
+    <circle cx="151.2" cy="138.5" r="9" fill="var(--art-amber, #FFC75E)"/>
+  </g>
+  <g data-part="electron">
+    <circle cx="311.4" cy="288" r="12" fill="var(--art-amber, #FFC75E)" opacity="0.25"/>
+    <circle cx="311.4" cy="288" r="9" fill="var(--art-amber, #FFC75E)"/>
+  </g>
+  <g data-part="nucleus">
+    <circle cx="248" cy="251" r="18" fill="var(--art-amber, #FFC75E)"/>
+    <circle cx="266" cy="253" r="17" fill="var(--art-amber, #FFC75E)"/>
+    <circle cx="256" cy="269" r="16" fill="var(--art-amber, #FFC75E)"/>
+    <circle cx="250" cy="255" r="7" fill="var(--art-fire-light, #FFE39A)" opacity="0.85"/>
+  </g>
+  </g>
+</svg>
+

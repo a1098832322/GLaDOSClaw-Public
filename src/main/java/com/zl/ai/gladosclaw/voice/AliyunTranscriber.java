@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.voice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.net.ProxySupport;
 import okhttp3.*;
 
 import java.io.File;
@@ -52,7 +53,7 @@ public class AliyunTranscriber implements Transcriber {
      */
     public AliyunTranscriber(String apiKey) {
         this.apiKey = apiKey;
-        this.httpClient = new OkHttpClient.Builder()
+        this.httpClient = ProxySupport.apply(new OkHttpClient.Builder())
                 .connectTimeout(60, TimeUnit.SECONDS)
                 .readTimeout(120, TimeUnit.SECONDS)
                 .writeTimeout(60, TimeUnit.SECONDS)

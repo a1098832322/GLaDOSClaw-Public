@@ -106,7 +106,7 @@ public class SecurityMiddleware {
      */
     public boolean checkAuth(HttpExchange exchange) throws IOException {
         GatewayConfig gatewayConfig = config.getGateway();
-        if (!gatewayConfig.isAuthEnabled()) {
+        if (!config.isAuthEnabled()) {
             return true;
         }
 
@@ -154,6 +154,12 @@ public class SecurityMiddleware {
             return authHeader.substring("Bearer ".length()).trim();
         }
         return WebUtils.cookieValue(exchange, WebUtils.COOKIE_SESSION);
+    }
+
+    /** Returns the authenticated identity used by the optional team layer. */
+    public String currentUsername(HttpExchange exchange) {
+        if (!config.isAuthEnabled()) return "owner";
+        return sessionStore.validate(currentSessionToken(exchange)).orElse("");
     }
 
     private boolean requiresCsrfProtection(HttpExchange exchange) {

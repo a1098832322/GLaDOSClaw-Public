@@ -152,7 +152,7 @@ public class SkillInstaller {
 
     private void downloadFile(String url, Path targetPath, int redirectCount) throws IOException {
         if (redirectCount > 3) throw new IOException("下载重定向次数过多");
-        RemoteUrlValidator.requirePublicHttps(url);
+        RemoteUrlValidator.requireResolvableUrl(url);
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod("GET");
@@ -165,7 +165,7 @@ public class SkillInstaller {
             connection.disconnect();
             if (location == null || location.isBlank()) throw new IOException("下载重定向缺少 Location");
             String redirected = new URL(new URL(url), location).toString();
-            RemoteUrlValidator.requireSameHttpsOrigin(url, redirected);
+            RemoteUrlValidator.requireSameOrigin(url, redirected);
             downloadFile(redirected, targetPath, redirectCount + 1);
             return;
         }
@@ -217,7 +217,7 @@ public class SkillInstaller {
 
                 Path filePath = targetDir.resolve(entry.getName()).normalize();
                 rejectSymlinkPath(targetDir, filePath);
-                
+
                 if (entry.isDirectory()) {
                     Files.createDirectories(filePath);
                 } else {
@@ -247,7 +247,7 @@ public class SkillInstaller {
     private boolean isSecurePath(String entryName, Path targetDir) throws IOException {
         Path canonicalTarget = targetDir.toAbsolutePath().normalize();
         Path resolvedPath = canonicalTarget.resolve(entryName).normalize();
-        
+
         // 确保解析后的路径在目标目录内
         return resolvedPath.startsWith(canonicalTarget);
     }

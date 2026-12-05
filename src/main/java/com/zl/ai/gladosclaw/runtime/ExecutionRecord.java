@@ -1,18 +1,27 @@
 package com.zl.ai.gladosclaw.runtime;
 
 import com.zl.ai.gladosclaw.harness.ArchitectureType;
+import lombok.Getter;
 
 import java.util.Map;
 
 /** Mutable projection of one execution; the event stream remains the source of truth. */
 public final class ExecutionRecord {
+    @Getter
     private final String executionId;
+    @Getter
     private final String parentExecutionId;
+    @Getter
     private final String rootSessionId;
+    @Getter
     private final ArchitectureType architectureType;
+    @Getter
     private final long startedAt;
+    @Getter
     private volatile long endedAt;
+    @Getter
     private volatile String status = "IDLE";
+    @Getter
     private volatile String summary = "";
 
     public ExecutionRecord(String executionId, String parentExecutionId,
@@ -40,12 +49,4 @@ public final class ExecutionRecord {
         if (error != null) summary = String.valueOf(error);
     }
 
-    public String getExecutionId() { return executionId; }
-    public String getParentExecutionId() { return parentExecutionId; }
-    public String getRootSessionId() { return rootSessionId; }
-    public ArchitectureType getArchitectureType() { return architectureType; }
-    public long getStartedAt() { return startedAt; }
-    public long getEndedAt() { return endedAt; }
-    public String getStatus() { return status; }
-    public String getSummary() { return summary; }
 }

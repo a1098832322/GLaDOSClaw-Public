@@ -50,7 +50,8 @@ public class LLMRequestBuilder {
         
         // 添加消息
         ArrayNode messagesArray = requestBody.putArray("messages");
-        for (Message msg : messages) {
+        // 修复整段历史，调用与对应 tool 结果必须一起处理，不能只过滤声明。
+        for (Message msg : normalizeSystemFirst(com.zl.ai.gladosclaw.agent.ToolCallPairing.repair(messages))) {
             messagesArray.add(buildMessageNode(msg));
         }
         
@@ -65,13 +66,14 @@ public class LLMRequestBuilder {
         
         // 添加选项参数
         addOptions(requestBody, model, options);
-        
+        RequestParameterFilter.apply(requestBody, options);
+
         return requestBody;
     }
     
     /**
      * 将请求体对象序列化为 JSON 字符串。
-     * 
+     *
      * @param requestBody 请求体对象
      * @return JSON 字符串
      * @throws JsonProcessingException 序列化失败时抛出异常
@@ -79,7 +81,43 @@ public class LLMRequestBuilder {
     public String toJson(ObjectNode requestBody) throws JsonProcessingException {
         return objectMapper.writeValueAsString(requestBody);
     }
-    
+
+    /**
+     * 保证 system 消息只出现在消息列表开头（防御性兜底）。
+     *
+     * <p>OpenAI 兼容 API 要求 system 必须位于消息列表最前，否则返回
+     * "System message must be at the beginning"。个别路径（如空响应恢复提示）
+     * 曾把 system 追加到已有 user/assistant/tool 消息之后，这里在序列化前统一
+     * 把非开头的 system 提前到开头 system 块之后，防止任一上游路径触发该错误。</p>
+     */
+    private List<Message> normalizeSystemFirst(List<Message> messages) {
+        if (messages == null || messages.isEmpty()) return messages;
+        int firstNonSystem = 0;
+        while (firstNonSystem < messages.size()
+                && "system".equals(messages.get(firstNonSystem).getRole())) {
+            firstNonSystem++;
+        }
+        boolean hasLateSystem = false;
+        for (int i = firstNonSystem; i < messages.size(); i++) {
+            if ("system".equals(messages.get(i).getRole())) {
+                hasLateSystem = true;
+                break;
+            }
+        }
+        if (!hasLateSystem) return messages;
+        logger.warn("Normalized misplaced system message(s) to the beginning of the request", Map.of(
+                "total_messages", messages.size(),
+                "leading_system", firstNonSystem));
+        java.util.List<Message> normalized = new java.util.ArrayList<>();
+        for (Message m : messages) {
+            if ("system".equals(m.getRole())) normalized.add(m);
+        }
+        for (Message m : messages) {
+            if (!"system".equals(m.getRole())) normalized.add(m);
+        }
+        return normalized;
+    }
+
     /**
      * 构建单个消息节点，支持多模态内容（文本+图片）。
      * 
@@ -90,7 +128,7 @@ public class LLMRequestBuilder {
      * @return JSON 消息节点
      * @throws Exception 构建失败时抛出异常
      */
-    private ObjectNode buildMessageNode(Message msg) throws Exception {
+    ObjectNode buildMessageNode(Message msg) throws Exception {
         ObjectNode msgNode = objectMapper.createObjectNode();
         msgNode.put("role", msg.getRole());
         
@@ -101,14 +139,7 @@ public class LLMRequestBuilder {
             
             // 非图片附件引用缓冲区；文档实际读取交给模型的 skill/tool。
             StringBuilder textContent = new StringBuilder();
-            
-            // 添加文本内容
-            if (msg.getContent() != null && !msg.getContent().isEmpty()) {
-                ObjectNode textNode = contentArray.addObject();
-                textNode.put("type", "text");
-                textNode.put("text", msg.getContent());
-            }
-            
+
             // 添加图片和文档内容
             for (String filePath : msg.getImages()) {
                 // 判断是 Base64 数据还是文件路径
@@ -126,7 +157,12 @@ public class LLMRequestBuilder {
                     if (isImageFile(filePath)) {
                         // 图片：读取并添加
                         String imageUrl = readImageAsBase64(filePath);
-                        if (imageUrl != null) {
+                        if (imageUrl == null) {
+                            // 历史消息可能引用已被清理或改名的图片（如渲染产物重跑后帧号变化）。
+                            // 这类失效引用不能阻断整轮请求，否则该会话永久无法继续；降级为文本占位，
+                            // 让模型知道图片原本存在但已不可用，从而用文字继续推进对话。
+                            appendUnavailableImageReference(textContent, filePath);
+                        } else {
                             addImageToContent(contentArray, imageUrl);
                         }
                     } else {
@@ -137,25 +173,18 @@ public class LLMRequestBuilder {
                 }
             }
             
-            // 如果有附件引用，添加到文本部分
+            // 文本与附件说明合并成一个 text 节点，且只发一次。
+            // 此前文本先作为独立节点加入、随后又拼进 fullContent 再发一次，导致用户输入重复。
+            String textPart = msg.getContent() != null ? msg.getContent() : "";
             if (!textContent.isEmpty()) {
-                // 在原有文本内容后面追加文档内容
-                String fullContent = (msg.getContent() != null ? msg.getContent() : "") + "\n\n" + textContent.toString();
-                
-                // 如果还没有文本节点，创建一个
-                if (msg.getContent() == null || msg.getContent().isEmpty()) {
-                    // 移除之前可能添加的空文本节点
-                    for (int i = contentArray.size() - 1; i >= 0; i--) {
-                        var node = contentArray.get(i);
-                        if (node.has("type") && node.get("type").asText().equals("text")) {
-                            contentArray.remove(i);
-                        }
-                    }
-                }
-                
-                ObjectNode textNode = contentArray.addObject();
+                textPart = textPart.isEmpty() ? textContent.toString() : textPart + "\n\n" + textContent;
+            }
+            if (!textPart.isBlank()) {
+                ObjectNode textNode = objectMapper.createObjectNode();
                 textNode.put("type", "text");
-                textNode.put("text", fullContent.trim());
+                textNode.put("text", textPart.trim());
+                // 插到首位，保持“先文字后图片”的阅读顺序
+                contentArray.insert(0, textNode);
             }
         } else {
             // 纯文本格式
@@ -236,7 +265,7 @@ public class LLMRequestBuilder {
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
         return "application/octet-stream";  // 默认二进制流
     }
-    
+
     /**
      * 判断文件路径是否为图片文件。
      */
@@ -265,6 +294,22 @@ public class LLMRequestBuilder {
                 .append("文件名: ").append(fileName).append('\n')
                 .append("存储路径: ").append(path).append('\n')
                 .append("请根据文件类型调用合适的技能或工具读取该文件。\n");
+    }
+
+    /**
+     * 为已失效的图片附件写入说明文本。
+     *
+     * <p>历史消息里的图片可能是临时产物，重跑生成任务后被清理或改名。此处只标注
+     * “已失效”并保留原路径，不提示模型去读取，避免它在不存在的文件上做无效工具调用。</p>
+     */
+    private void appendUnavailableImageReference(StringBuilder textContent, String path) {
+        if (textContent.length() > 0) {
+            textContent.append("\n\n");
+        }
+        textContent.append("[图片附件已失效]\n")
+                .append("原路径: ").append(path).append('\n')
+                .append("该图片已不在磁盘上（可能已被清理或重新生成），本轮无法查看其内容，")
+                .append("请基于文字信息继续处理，如需画面细节请让用户重新上传。\n");
     }
     
     /**
@@ -309,8 +354,11 @@ public class LLMRequestBuilder {
      * @param options 选项映射
      */
     private void addOptions(ObjectNode requestBody, String model, Map<String, Object> options) {
-        if (options == null) {
-            return;
+        options = RequestParameterFilter.options(options);
+        RequestParameterFilter.apply(requestBody, options);
+        if (options == null) return;
+        if (options.get("prompt_cache_key") instanceof String cacheKey && !cacheKey.isBlank()) {
+            requestBody.put("prompt_cache_key", cacheKey);
         }
 
         if (options.containsKey("max_tokens")) {
@@ -320,6 +368,13 @@ public class LLMRequestBuilder {
                     ? "max_completion_tokens"
                     : "max_tokens";
             requestBody.put(paramName, ((Number) options.get("max_tokens")).intValue());
+        }
+
+        if (options.containsKey("stream")) {
+            requestBody.put("stream", Boolean.TRUE.equals(options.get("stream")));
+        }
+        if (options.get("parallel_tool_calls") instanceof Boolean parallel) {
+            requestBody.put("parallel_tool_calls", parallel);
         }
 
         if (options.containsKey("temperature")) {
@@ -332,12 +387,14 @@ public class LLMRequestBuilder {
             requestBody.put("reasoning_effort", String.valueOf(options.get("reasoning_effort")));
         }
 
-        // 启用模型思考/推理过程
-        // DashScope 格式：enable_thinking: true
-        if (options.containsKey("enable_thinking") && Boolean.TRUE.equals(options.get("enable_thinking"))) {
-            requestBody.put("enable_thinking", true);
+        // 启用/显式关闭模型思考
+        // DashScope 格式：enable_thinking: true / false
+        // 必须无条件写入：此前只在 TRUE 时写入，会把显式关闭（false）静默吞掉，
+        // 使用户以为已关闭而实际仍走模型默认。
+        if (options.containsKey("enable_thinking")) {
+            requestBody.put("enable_thinking", Boolean.TRUE.equals(options.get("enable_thinking")));
         }
-        // DeepSeek 格式：thinking: {type: "enabled"}
+        // DeepSeek 格式：thinking: {type: "enabled" | "disabled"}
         if (options.containsKey("thinking")) {
             Object thinkingValue = options.get("thinking");
             if (thinkingValue instanceof Map) {

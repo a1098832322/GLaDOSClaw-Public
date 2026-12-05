@@ -3,6 +3,10 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 dependency-reduced-pom.xml
+test-results
+.subagent-worktrees/
+.github
+.workbuddy
 
 ### IntelliJ IDEA ###
 .idea
@@ -33,6 +37,8 @@ dependency-reduced-pom.xml
 build/
 !**/src/main/**/build/
 !**/src/test/**/build/
+!desktop/build/
+!desktop/build/**
 
 ### VS Code ###
 .vscode/
@@ -43,9 +49,41 @@ build/
 
 ### Mac OS ###
 .DS_Store
+/gen_ppt_template.py
+/gen_ppt.py
+/PPT大纲与演讲稿_GLaDOS_Claw.md
+*.pptx
+/node_modules/
 
-### 环境变量 / 密钥 ###
-.env
-.env.*
-!.env.example
-config.json
+### Playwright ###
+test-results/
+playwright-report/
+
+### 文档配图与 Deck 产物（docs/）###
+# 这两处内容都是可再生成的产物 / 截图，文件多且体积大，整目录忽略
+docs/product-deck/
+docs/screenshots/
+docs/**/screenshots/
+
+# 导出成品与 Office 临时锁文件
+docs/**/*.pdf
+docs/**/*.pptx
+~$*.pptx
+
+# 误写路径时生成的 ~ 目录（应为 $HOME）
+/~
+
+# 文档目录里的系统垃圾
+docs/**/.DS_Store
+docs/**/._*
+/desktop/resources/jre/
+/desktop/.build-resources/backend/glados-claw.jar
+/desktop/build/*
+!/desktop/build/release-notes.md
+/.claude/
+desktop/~/.glados/workspace/
+/design-demos/
+
+# 工作空间文件索引产物（desktop 后台预读生成，隐藏目录，勿入库）
+/.gladosclaw/
+/UI检视/shots/

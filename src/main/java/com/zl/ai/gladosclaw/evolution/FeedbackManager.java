@@ -14,8 +14,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -30,7 +33,7 @@ import java.util.stream.Collectors;
  * - {workspace}/evolution/feedback.json：当前活跃反馈
  * - {workspace}/evolution/feedback_archive.json：归档反馈
  */
-public class FeedbackManager {
+public class FeedbackManager implements AutoCloseable {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("evolution.feedback");
 
@@ -47,7 +50,9 @@ public class FeedbackManager {
     private final EvolutionConfig config;
 
     /** 持久化反馈列表，线程安全 */
-    private final CopyOnWriteArrayList<EvaluationFeedback> feedbacks;
+    private final List<EvaluationFeedback> feedbacks;
+    private final ReentrantLock persistenceLock = new ReentrantLock();
+    private final ScheduledExecutorService cleanupExecutor;
 
     /** 会话级别的隐式指标追踪，线程安全 */
     private final Map<String, SessionMetrics> sessionMetrics;
@@ -69,11 +74,24 @@ public class FeedbackManager {
         this.objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
         this.objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
-        this.feedbacks = new CopyOnWriteArrayList<>();
+        this.feedbacks = Collections.synchronizedList(new ArrayList<>());
         this.sessionMetrics = new ConcurrentHashMap<>();
 
         ensureDirectoryExists();
         load();
+        this.cleanupExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "feedback-cleanup");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.cleanupExecutor.scheduleWithFixedDelay(() -> {
+            try {
+                cleanup();
+                cleanupEndedSessions();
+            } catch (RuntimeException e) {
+                logger.warn("Periodic feedback cleanup failed", Map.of("error", String.valueOf(e.getMessage())));
+            }
+        }, 1, 1, TimeUnit.HOURS);
     }
 
     // ==================== 隐式反馈收集 ====================
@@ -128,6 +146,7 @@ public class FeedbackManager {
             logger.info("Generated implicit feedback for ended session", Map.of(
                     "session", sessionKey, "score", feedback.getPrimaryScore()));
         }
+        cleanupEndedSessions();
     }
 
     // ==================== 反馈查询与聚合 ====================
@@ -140,7 +159,7 @@ public class FeedbackManager {
      */
     public List<EvaluationFeedback> getRecentAggregatedFeedbacks(int days) {
         Instant cutoff = Instant.now().minus(days, ChronoUnit.DAYS);
-        List<EvaluationFeedback> recentFeedbacks = feedbacks.stream()
+        List<EvaluationFeedback> recentFeedbacks = snapshotFeedbacks().stream()
                 .filter(fb -> fb.getTimestamp() != null && fb.getTimestamp().isAfter(cutoff))
                 .collect(Collectors.toList());
 
@@ -166,7 +185,7 @@ public class FeedbackManager {
      * @return 汇总后的反馈，无反馈时返回 null
      */
     public EvaluationFeedback aggregateSessionFeedback(String sessionKey) {
-        List<EvaluationFeedback> sessionFeedbacks = feedbacks.stream()
+        List<EvaluationFeedback> sessionFeedbacks = snapshotFeedbacks().stream()
                 .filter(fb -> sessionKey.equals(fb.getSessionKey()))
                 .collect(Collectors.toList());
 
@@ -206,12 +225,13 @@ public class FeedbackManager {
             return stats;
         }
 
-        DoubleSummaryStatistics scoreStats = feedbacks.stream()
+        List<EvaluationFeedback> currentFeedbacks = snapshotFeedbacks();
+        DoubleSummaryStatistics scoreStats = currentFeedbacks.stream()
                 .mapToDouble(EvaluationFeedback::getPrimaryScore)
                 .summaryStatistics();
         stats.put("avg_score", String.format("%.2f", scoreStats.getAverage()));
-        stats.put("positive_count", feedbacks.stream().filter(EvaluationFeedback::isPositive).count());
-        stats.put("negative_count", feedbacks.stream().filter(EvaluationFeedback::isNegative).count());
+        stats.put("positive_count", currentFeedbacks.stream().filter(EvaluationFeedback::isPositive).count());
+        stats.put("negative_count", currentFeedbacks.stream().filter(EvaluationFeedback::isNegative).count());
 
         return stats;
     }
@@ -225,7 +245,7 @@ public class FeedbackManager {
         int retentionDays = config.getFeedbackRetentionDays();
         Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
 
-        List<EvaluationFeedback> toArchive = feedbacks.stream()
+        List<EvaluationFeedback> toArchive = snapshotFeedbacks().stream()
                 .filter(fb -> fb.getTimestamp() != null && fb.getTimestamp().isBefore(cutoff))
                 .collect(Collectors.toList());
 
@@ -325,11 +345,20 @@ public class FeedbackManager {
     }
 
     private void persist() {
+        persistenceLock.lock();
         try {
-            Files.writeString(Paths.get(feedbackFile),
-                    objectMapper.writeValueAsString(new ArrayList<>(feedbacks)));
+            com.zl.ai.gladosclaw.util.AtomicJsonStore.write(Paths.get(feedbackFile),
+                    objectMapper.writeValueAsString(snapshotFeedbacks()));
         } catch (IOException e) {
             logger.error("Failed to persist feedbacks", Map.of("error", e.getMessage()));
+        } finally {
+            persistenceLock.unlock();
+        }
+    }
+
+    private List<EvaluationFeedback> snapshotFeedbacks() {
+        synchronized (feedbacks) {
+            return new ArrayList<>(feedbacks);
         }
     }
 
@@ -345,7 +374,8 @@ public class FeedbackManager {
                 }
             }
             existing.addAll(toArchive);
-            Files.writeString(archivePath, objectMapper.writeValueAsString(existing));
+            com.zl.ai.gladosclaw.util.AtomicJsonStore.write(archivePath,
+                    objectMapper.writeValueAsString(existing));
         } catch (IOException e) {
             logger.error("Failed to archive feedbacks", Map.of("error", e.getMessage()));
         }
@@ -357,6 +387,11 @@ public class FeedbackManager {
         } catch (IOException e) {
             logger.warn("Failed to create evolution directory: " + e.getMessage());
         }
+    }
+
+    @Override
+    public void close() {
+        cleanupExecutor.shutdownNow();
     }
 
     // ==================== 会话指标内部类 ====================

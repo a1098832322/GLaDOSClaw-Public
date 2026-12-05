@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,6 +28,16 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @DisplayName("Session 会话类测试")
 class SessionTest {
+    @Test
+    void snapshotPreservesCachedTokenCount() {
+        Session session = new Session("cache");
+        Message message = Message.assistant("answer");
+        var usage = new Message.TokenUsage(100, 10, 110);
+        usage.setCachedTokens(98);
+        message.setTokenUsage(usage);
+        session.addFullMessage(message);
+        assertEquals(98, session.getHistory().get(0).getTokenUsage().getCachedTokens());
+    }
 
     private Session session;
 
@@ -237,5 +248,44 @@ class SessionTest {
         
         assertEquals(2, session.getMessages().size());
         assertEquals("new1", session.getMessages().get(0).getContent());
+    }
+
+    @Test
+    @DisplayName("removeMessagesByIds: 删除指定气泡记录并重排工具索引")
+    void removeMessagesByIds_RemovesSourcesAndRemapsSidecarIndexes() {
+        Message userBefore = new Message("user", "保留的问题");
+        Message assistantPartOne = new Message("assistant", "第一段");
+        Message toolResult = new Message("tool", "工具结果");
+        Message assistantPartTwo = new Message("assistant", "第二段");
+        Message assistantAfter = new Message("assistant", "后续回复");
+        Message userAfter = new Message("user", "后续问题");
+        session.addFullMessage(userBefore);
+        session.addFullMessage(assistantPartOne);
+        session.addFullMessage(toolResult);
+        session.addFullMessage(assistantPartTwo);
+        session.addFullMessage(assistantAfter);
+        session.addFullMessage(userAfter);
+
+        session.addToolCallRecord(new ToolCallRecord("search", "{}", "结果", true, 4));
+        ExecutionEventRecord removedEvent = new ExecutionEventRecord(
+                "removed", 1, session.getKey(), "turn-1", 1, "tool", "complete", "success", "旧事件", "", "");
+        removedEvent.setMessageId(assistantPartOne.getMessageId());
+        session.addExecutionEvent(removedEvent);
+        ExecutionEventRecord retainedEvent = new ExecutionEventRecord(
+                "retained", 2, session.getKey(), "turn-2", 4, "tool", "complete", "success", "保留事件", "", "");
+        retainedEvent.setMessageId(assistantAfter.getMessageId());
+        session.addExecutionEvent(retainedEvent);
+
+        int removed = session.removeMessagesByIds(Set.of(
+                assistantPartOne.getMessageId(), toolResult.getMessageId(), assistantPartTwo.getMessageId()));
+
+        assertEquals(3, removed);
+        assertEquals(List.of(userBefore.getMessageId(), assistantAfter.getMessageId(), userAfter.getMessageId()),
+                session.getHistory().stream().map(Message::getMessageId).toList());
+        assertEquals(1, session.getToolCallRecords().size());
+        assertEquals(1, session.getToolCallRecords().get(0).getMessageIndex());
+        assertEquals(1, session.getExecutionEvents().size());
+        assertEquals(1, session.getExecutionEvents().get(0).getMessageIndex());
+        assertEquals("retained", session.getExecutionEvents().get(0).getActivityId());
     }
 }

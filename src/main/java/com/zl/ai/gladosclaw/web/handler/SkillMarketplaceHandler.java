@@ -16,6 +16,7 @@ import com.zl.ai.gladosclaw.skills.SkillCategories;
 import com.zl.ai.gladosclaw.skills.SkillCategoriesManager;
 import com.zl.ai.gladosclaw.skills.SkillInstaller;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
+import com.zl.ai.gladosclaw.web.SafeHttpFetcher;
 import com.zl.ai.gladosclaw.web.RemoteUrlValidator;
 import com.zl.ai.gladosclaw.web.WebUtils;
 
@@ -92,7 +93,7 @@ public class SkillMarketplaceHandler {
                     String url = json.path("url").asText().trim();
                     if (!isLocalMarketplacePath(url)) {
                         try {
-                            RemoteUrlValidator.requirePublicHttps(url);
+                            RemoteUrlValidator.requireResolvableUrl(url);
                         } catch (IOException e) {
                             WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
                             return;
@@ -114,6 +115,29 @@ public class SkillMarketplaceHandler {
                 }
                 
                 WebUtils.sendJson(exchange, 200, WebUtils.successJson("配置已保存"), corsOrigin);
+
+            // POST /api/skill-marketplace/refresh - 从配置的市场 URL 重新同步技能。
+            // 浏览器 CSP (connect-src 'self') 禁止前端跨域请求，远程市场统一由服务端拉取。
+            } else if (path.equals("/api/skill-marketplace/refresh") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                if (MarketplaceConfig.CLAWHUB.equals(config.getMarketplace().getSource())) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("ClawHub 模式无需手动刷新"), corsOrigin);
+                    return;
+                }
+                String url = getMarketplaceUrl();
+                if (url == null || url.isBlank()) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson("未配置市场 URL"), corsOrigin);
+                    return;
+                }
+                try {
+                    syncSkillsFromMarketplace(url);
+                    ObjectNode result = WebUtils.MAPPER.createObjectNode();
+                    result.put("success", true);
+                    result.put("syncedCount", categoriesManager.getAllSkills().size());
+                    WebUtils.sendJson(exchange, 200, result, corsOrigin);
+                } catch (Exception e) {
+                    logger.warn("Failed to refresh marketplace skills", Map.of("error", e.getMessage()));
+                    WebUtils.sendJson(exchange, 502, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                }
 
             // GET /api/skill-marketplace/skills - 获取技能列表（带本地版本对比）
             } else if (path.equals("/api/skill-marketplace/skills") && WebUtils.HTTP_METHOD_GET.equals(method)) {
@@ -175,7 +199,7 @@ public class SkillMarketplaceHandler {
                     // 如果下载URL是相对路径，自动拼接市场URL的host
                     String fullDownloadUrl = resolveDownloadUrl(downloadUrl);
                     try {
-                        RemoteUrlValidator.requireSameHttpsOrigin(getMarketplaceUrl(), fullDownloadUrl);
+                        RemoteUrlValidator.requireSameOrigin(getMarketplaceUrl(), fullDownloadUrl);
                     } catch (IOException e) {
                         WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
                         return;
@@ -302,6 +326,8 @@ public class SkillMarketplaceHandler {
                 node.put("description", nonBlank(item.getDescription(), ""));
                 node.put("author", nonBlank(item.getAuthor(), "ClawHub"));
                 node.put("downloadUrl", nonBlank(item.getDownloadUrl(), ""));
+                node.put("source", nonBlank(item.getSource(), "clawhub"));
+                node.put("external", item.isExternal());
                 String localName = safeResourceName(id, name);
                 String localVersion = skillInstaller.getLocalVersion(localName);
                 node.put("localVersion", nonBlank(localVersion, ""));
@@ -332,7 +358,12 @@ public class SkillMarketplaceHandler {
             } catch (Exception e) {
                 if (archive != null) Files.deleteIfExists(archive);
                 logger.error("ClawHub skill install failed", Map.of("name", name, "error", e.getMessage()));
-                WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+                // 第三方托管等可说明的原因直接回显给前端，避免误导性的 500/HTTP 404。
+                if (e instanceof IOException && e.getMessage() != null && !e.getMessage().isBlank()) {
+                    WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                } else {
+                    WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+                }
             }
             return true;
         }
@@ -450,27 +481,13 @@ public class SkillMarketplaceHandler {
             return;
         }
 
-        RemoteUrlValidator.requirePublicHttps(marketplaceUrl);
-        // 从远程 URL 获取 registry.json
-        URL url = new URL(marketplaceUrl);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("GET");
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(30000);
-
-        int responseCode = conn.getResponseCode();
-        if (responseCode != HttpURLConnection.HTTP_OK) {
-            throw new IOException("HTTP error: " + responseCode);
+        // 统一走安全抓取器：禁止自动重定向、逐跳同源与地址校验、响应体上限（SEC-P0-04）。
+        // 此前这里直接使用 HttpURLConnection 且未关闭自动重定向，会静默跟随 3xx。
+        SafeHttpFetcher.Result result = SafeHttpFetcher.get(marketplaceUrl);
+        if (result.status() != HttpURLConnection.HTTP_OK) {
+            throw new IOException("HTTP error: " + result.status());
         }
-
-        // 读取响应内容
-        String jsonResponse;
-        try (var reader = new java.io.BufferedReader(
-                new java.io.InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-            jsonResponse = reader.lines().collect(java.util.stream.Collectors.joining("\n"));
-        } finally {
-            conn.disconnect();
-        }
+        String jsonResponse = result.bodyString();
 
         // 解析 JSON - 支持两种格式：
         // 1. {"skills": [...]}

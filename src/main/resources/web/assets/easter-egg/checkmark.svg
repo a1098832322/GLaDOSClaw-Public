@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>对勾</title>
+  <desc>实验成功的绿色对勾。</desc>
+
+  <g data-part="check-stroke">
+    <polyline points="132 263 220 354 391 148" fill="none" stroke="#2D8E89" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" transform="translate(3 3)"/>
+    <polyline points="132 263 220 354 391 148" fill="none" stroke="var(--art-success, #6BD5BF)" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="132 263 220 354 391 148" fill="none" stroke="#BDF6E7" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" transform="translate(-5 -5)"/>
+  </g>
+</svg>
+

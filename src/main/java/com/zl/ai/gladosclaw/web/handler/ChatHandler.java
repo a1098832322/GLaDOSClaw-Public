@@ -4,24 +4,36 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.agent.AgentRuntime;
+import com.zl.ai.gladosclaw.agent.ModelSelection;
+import com.zl.ai.gladosclaw.agent.ReasoningSelection;
+import com.zl.ai.gladosclaw.agent.SecuritySelection;
+import com.zl.ai.gladosclaw.agent.TurnRegistry;
 import com.zl.ai.gladosclaw.channels.ChannelManager;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.providers.LLMFailureMessages;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
 import com.zl.ai.gladosclaw.util.StringUtils;
 import com.zl.ai.gladosclaw.web.AttachmentPolicy;
+import com.zl.ai.gladosclaw.web.ConversationWorkspaceResolver;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import com.zl.ai.gladosclaw.team.TeamSessionStore;
+import com.zl.ai.gladosclaw.tools.SpawnTool;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
@@ -38,7 +50,11 @@ public class ChatHandler {
     private final AgentRuntime agentRuntime;
     private final SecurityMiddleware security;
     private final ChannelManager channelManager;
+    private final TeamSessionStore teamSessionStore;
+    private final com.zl.ai.gladosclaw.web.session.AttachmentOwnershipStore ownership;
     private final ConcurrentHashMap<String, StreamSnapshot> streamSnapshots = new ConcurrentHashMap<>();
+    /** 已接收重试或续写的会话：按会话拒绝并发恢复请求。 */
+    private final ConcurrentHashMap<String, Boolean> continuationsInFlight = new ConcurrentHashMap<>();
     private final Semaphore streamPermits;
 
     /**
@@ -50,11 +66,37 @@ public class ChatHandler {
 
     public ChatHandler(Config config, AgentRuntime agentRuntime, SecurityMiddleware security,
                        ChannelManager channelManager) {
+        this(config, agentRuntime, security, channelManager, null);
+    }
+
+    public ChatHandler(Config config, AgentRuntime agentRuntime, SecurityMiddleware security,
+                       ChannelManager channelManager, TeamSessionStore teamSessionStore) {
+        this(config, agentRuntime, security, channelManager, teamSessionStore,
+                new com.zl.ai.gladosclaw.web.session.AttachmentOwnershipStore(config.getWorkspacePath()));
+    }
+
+    /**
+     * 完整构造：注入共享的附件归属登记（N-02）。生产路径由 WebConsoleServer
+     * 注入与 UploadHandler/FilesHandler 共用的同一实例。
+     */
+    public ChatHandler(Config config, AgentRuntime agentRuntime, SecurityMiddleware security,
+                       ChannelManager channelManager, TeamSessionStore teamSessionStore,
+                       com.zl.ai.gladosclaw.web.session.AttachmentOwnershipStore ownership) {
         this.config = config;
         this.agentRuntime = agentRuntime;
         this.security = security;
         this.channelManager = channelManager;
+        this.teamSessionStore = teamSessionStore;
+        this.ownership = ownership;
         this.streamPermits = new Semaphore(config.getGateway().effectiveMaxConcurrentStreams(), true);
+    }
+
+    /**
+     * 共享的流式/上游并发额度（需求 §7.5）。暴露给同样打上游的旁路端点
+     * （如 Prompt 优化）复用同一上限，避免旁路绕过聊天链路的准入控制。
+     */
+    public Semaphore getStreamPermits() {
+        return streamPermits;
     }
 
     /**
@@ -73,6 +115,8 @@ public class ChatHandler {
                 handleChatStreamWithAdmission(exchange, corsOrigin);
             } else if (WebUtils.API_CHAT_ABORT.equals(path) && WebUtils.HTTP_METHOD_POST.equals(method)) {
                 handleChatAbort(exchange);
+            } else if ((WebUtils.API_CHAT_CONTINUE.equals(path) || "/api/chat/retry".equals(path)) && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                handleChatContinueWithAdmission(exchange, corsOrigin);
             } else if (WebUtils.API_CHAT_STATUS.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 handleChatStatus(exchange);
             } else {
@@ -103,13 +147,135 @@ public class ChatHandler {
     }
 
     /**
+     * "继续生成"的准入控制：与普通流式请求共用全局并发上限（需求 §7.5）。
+     */
+    private void handleChatContinueWithAdmission(HttpExchange exchange, String corsOrigin)
+            throws IOException {
+        if (!streamPermits.tryAcquire()) {
+            exchange.getResponseHeaders().set("Retry-After", "5");
+            WebUtils.sendJson(exchange, 503,
+                    WebUtils.errorJson("当前流式请求较多，请稍后重试"), corsOrigin);
+            return;
+        }
+        try {
+            handleChatContinue(exchange, corsOrigin);
+        } finally {
+            streamPermits.release();
+        }
+    }
+
+    /**
+     * 处理"继续生成"（需求 §7.5）：把中断的部分回复接着写完。
+     *
+     * <p>执行前校验（属于本会话、未被新用户消息覆盖、没有未处理的工具调用、
+     * 同一会话没有正在运行的生成任务、同一部分消息没有并发续写），校验失败返回
+     * 明确的可操作错误；成功后以 SSE 流式返回续写内容，服务端把结果追加到原
+     * assistant 消息上，不产生第二条消息。</p>
+     */
+    private void handleChatContinue(HttpExchange exchange, String corsOrigin) throws IOException {
+        JsonNode json;
+        try {
+            json = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
+        } catch (Exception e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("请求体不是合法 JSON"), corsOrigin);
+            return;
+        }
+        boolean retry = "/api/chat/retry".equals(exchange.getRequestURI().getPath());
+        String sessionId = json == null ? "" : json.path("sessionId").asText("");
+        String partialMessageId = json == null ? "" : json.path(retry ? "messageId" : "partialMessageId").asText("");
+        String partialContentHash = json == null || !json.hasNonNull("partialContentHash")
+                ? null : json.path("partialContentHash").asText("");
+        if (sessionId.isBlank() || partialMessageId.isBlank()) {
+            WebUtils.sendJson(exchange, 400,
+                    WebUtils.errorJson(retry ? "sessionId 与 messageId 均不能为空" : "sessionId 与 partialMessageId 均不能为空"), corsOrigin);
+            return;
+        }
+        if (!authorizeSession(exchange, sessionId, true, corsOrigin)) return;
+        if (!checkExpertIdentity(exchange, sessionId, corsOrigin)) return;
+
+        ReasoningSelection reasoningSelection;
+        SecuritySelection securitySelection;
+        ModelSelection modelSelection;
+        try {
+            reasoningSelection = ReasoningSelection.fromJson(json);
+            securitySelection = SecuritySelection.fromJson(json);
+            modelSelection = ModelSelection.fromJson(json);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        // FR-09.4：聊天请求点名生图模型不再有任何效果，明确拒绝而不是静默忽略，
+        // 避免"看起来像生图模式"的错觉；生图请在输入框切换到「AI 生图」模式。
+        if (modelSelection != null && modelSelection.imageModel() != null) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(
+                    "聊天请求不接受生图模型选择（imageModel）：请切换到「AI 生图」模式生成图片"),
+                    corsOrigin);
+            return;
+        }
+
+        // 同一会话不允许并发重试或续写：第二次请求直接拒绝。
+        String recoveryKey = sessionId;
+        if (continuationsInFlight.putIfAbsent(recoveryKey, Boolean.TRUE) != null) {
+            WebUtils.sendJson(exchange, 409,
+                    WebUtils.errorJson("该会话正在重试或续写，请勿重复提交"), corsOrigin);
+            return;
+        }
+        try {
+            // 会话已有生成任务时不得并发继续（需求 §7.5）
+            if (agentRuntime.isTaskRunning(sessionId)) {
+                WebUtils.sendJson(exchange, 409,
+                        WebUtils.errorJson("该会话正在生成中，请先停止或等待完成后再继续"), corsOrigin);
+                return;
+            }
+            try {
+                if (retry) agentRuntime.validateRetry(sessionId, partialMessageId);
+                else agentRuntime.validateContinuation(sessionId, partialMessageId, partialContentHash);
+            } catch (IllegalArgumentException e) {
+                WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            } catch (IllegalStateException e) {
+                WebUtils.sendJson(exchange, 409, WebUtils.errorJson(e.getMessage()), corsOrigin);
+                return;
+            }
+
+            setupSSEHeaders(exchange);
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream os = exchange.getResponseBody()) {
+                try {
+                    streamAgentResponse(null, List.of(), List.of(), sessionId, null, null,
+                            security.currentUsername(exchange), reasoningSelection, securitySelection,
+                            modelSelection, partialMessageId, null, null, os, retry);
+                    writeSSEDone(os);
+                } catch (Exception e) {
+                    logger.error("Chat continue failed", Map.of(
+                            "sessionId", sessionId, "error", String.valueOf(e.getMessage())));
+                    writeSSEError(os, "继续生成失败，请稍后重试");
+                }
+            }
+        } finally {
+            continuationsInFlight.remove(recoveryKey);
+        }
+    }
+
+    /**
      * 处理中断请求：中断当前正在执行的 LLM 任务。
      */
-    private void handleChatAbort(HttpExchange exchange) throws IOException {
-        String corsOrigin = config.getGateway().getCorsOrigin();
+    private void handleChatAbort(HttpExchange exchange) throws IOException {        String corsOrigin = config.getGateway().getCorsOrigin();
         try {
             JsonNode json = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
             String sessionId = json == null ? "" : json.path("sessionId").asText("");
+            String turnId = json == null ? "" : json.path("turnId").asText("");
+            if (!sessionId.isBlank()) {
+                if (!authorizeSession(exchange, sessionId, true, corsOrigin)) return;
+                if (!turnId.isBlank()) {
+                    TurnRegistry.TurnSnapshot current = agentRuntime.getTurnRegistry() == null
+                            ? null : agentRuntime.getTurnRegistry().current(sessionId);
+                    if (current == null || !turnId.equals(current.turnId())) {
+                        WebUtils.sendJson(exchange, 409, WebUtils.errorJson("当前轮次已变化，拒绝取消旧任务"), corsOrigin);
+                        return;
+                    }
+                }
+            }
             boolean aborted = sessionId.isBlank()
                     ? agentRuntime.abortCurrentTask()
                     : agentRuntime.abortTask(sessionId);
@@ -137,7 +303,18 @@ public class ChatHandler {
         StreamSnapshot snapshot = sessionId == null || sessionId.isBlank()
                 ? null : streamSnapshots.get(sessionId);
         ObjectNode result = WebUtils.MAPPER.createObjectNode();
-        result.put("running", snapshot != null);
+        if (sessionId == null || sessionId.isBlank()) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("sessionId 不能为空"), corsOrigin);
+            return;
+        }
+        if (!authorizeSession(exchange, sessionId, false, corsOrigin)) return;
+        var turn = agentRuntime.getTurnRegistry() == null ? null : agentRuntime.getTurnRegistry().current(sessionId);
+        result.put("running", snapshot != null || agentRuntime.isTaskRunning(sessionId));
+        if (turn != null) {
+            result.put("turnId", turn.turnId());
+            result.put("state", turn.state());
+            result.put("startedAt", turn.startedAt());
+        }
         if (snapshot != null) {
             result.put("runningSessionId", sessionId);
             result.put("streamingSessionId", sessionId);
@@ -145,6 +322,7 @@ public class ChatHandler {
             result.put("streamingUpdatedAt", snapshot.getUpdatedAt());
             result.put("streamingProgress", snapshot.getProgress());
             result.put("streamingProgressUpdatedAt", snapshot.getProgressUpdatedAt());
+            result.put("petActivity", snapshot.getPetActivity());
         }
         WebUtils.sendJson(exchange, 200, result, corsOrigin);
     }
@@ -158,19 +336,49 @@ public class ChatHandler {
         JsonNode json = WebUtils.MAPPER.readTree(body);
         String message = json.path("message").asText();
         String sessionId = json.path("sessionId").asText(WebUtils.DEFAULT_SESSION_ID);
+        ReasoningSelection reasoningSelection;
+        SecuritySelection securitySelection;
+        ModelSelection modelSelection;
+        try {
+            reasoningSelection = ReasoningSelection.fromJson(json);
+            securitySelection = SecuritySelection.fromJson(json);
+            modelSelection = ModelSelection.fromJson(json);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        // FR-09.4：聊天请求点名生图模型不再有任何效果，明确拒绝而不是静默忽略，
+        // 避免"看起来像生图模式"的错觉；生图请在输入框切换到「AI 生图」模式。
+        if (modelSelection != null && modelSelection.imageModel() != null) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(
+                    "聊天请求不接受生图模型选择（imageModel）：请切换到「AI 生图」模式生成图片"),
+                    corsOrigin);
+            return;
+        }
+        if (!authorizeSession(exchange, sessionId, true, corsOrigin)) return;
+        if (!checkExpertIdentity(exchange, sessionId, corsOrigin)) return;
         String outboundChannel = optionalText(json, "outboundChannel");
         String outboundChatId = optionalText(json, "outboundChatId");
+        String actor = security.currentUsername(exchange);
+        setSubagentOwner(actor, sessionId);
+        message = resolveWorkspaceMentions(message, sessionId);
 
         try {
-            String response = agentRuntime.processDirect(message, sessionId);
+            String response = agentRuntime.processDirect(message, sessionId, actor, reasoningSelection,
+                    securitySelection, modelSelection);
             sendToExternalChannel(outboundChannel, outboundChatId, response);
             ObjectNode result = WebUtils.MAPPER.createObjectNode();
             result.put("response", response);
             result.put("sessionId", sessionId);
             WebUtils.sendJson(exchange, 200, result, corsOrigin);
+        } catch (com.zl.ai.gladosclaw.multiagent.ExpertIdentityService.ExpertUnavailableException e) {
+            // 专家在预检之后、执行之前失效：与流式路径同一处理，返回 409 而不是 500
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson(e.getMessage()), corsOrigin);
         } catch (Exception e) {
             logger.error("Agent processing error", Map.of("error", e.getMessage()));
             WebUtils.sendJson(exchange, 500, WebUtils.internalErrorJson(), corsOrigin);
+        } finally {
+            clearSubagentOwner(sessionId);
         }
     }
 
@@ -191,8 +399,34 @@ public class ChatHandler {
         JsonNode json = WebUtils.MAPPER.readTree(body);
         String message = json.path("message").asText();
         String sessionId = json.path("sessionId").asText(WebUtils.DEFAULT_SESSION_ID);
+        ReasoningSelection reasoningSelection;
+        SecuritySelection securitySelection;
+        ModelSelection modelSelection;
+        try {
+            reasoningSelection = ReasoningSelection.fromJson(json);
+            securitySelection = SecuritySelection.fromJson(json);
+            modelSelection = ModelSelection.fromJson(json);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        // FR-09.4：聊天请求点名生图模型不再有任何效果，明确拒绝而不是静默忽略，
+        // 避免"看起来像生图模式"的错觉；生图请在输入框切换到「AI 生图」模式。
+        if (modelSelection != null && modelSelection.imageModel() != null) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(
+                    "聊天请求不接受生图模型选择（imageModel）：请切换到「AI 生图」模式生成图片"),
+                    corsOrigin);
+            return;
+        }
+        if (!authorizeSession(exchange, sessionId, true, corsOrigin)) return;
+        if (!checkExpertIdentity(exchange, sessionId, corsOrigin)) return;
         String outboundChannel = optionalText(json, "outboundChannel");
         String outboundChatId = optionalText(json, "outboundChatId");
+        // PPO-06：解析「优化→确认→发送」元数据。仅用户确认过优化文案后前端才携带；
+        // 未携带时保持 null/false，普通聊天行为完全不变。
+        String promptOriginal = json.hasNonNull("promptOriginal")
+                ? json.get("promptOriginal").asText(null) : null;
+        boolean promptOptimized = json.path("promptOptimized").asBoolean(false);
 
         // 解析附件元数据。images 字段继续兼容旧客户端，attachments 字段保留原始文件名。
         List<AttachmentInfo> attachments = parseAttachments(json);
@@ -202,16 +436,24 @@ public class ChatHandler {
         // P1-WEB-03：校验并解析附件路径——仅接受白名单 data URI 或 uploads/ 下相对路径，
         // 拒绝任何绝对路径（盘符 / UNC / 以 / 开头），防止读取并外发服务端任意文件
         try {
-            images = validateAndResolveAttachments(images);
+            images = validateAndResolveAttachments(images, security.currentUsername(exchange));
         } catch (IOException e) {
             logger.warn("Attachment validation rejected", Map.of("error", e.getMessage()));
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
             return;
         }
 
+        // 保留原始附件路径用于会话历史展示：下方识图门控会用识图描述替换发送给模型的
+        // 原图（并从 images 中移除图片路径），但历史缩略图/附件卡片仍需这些原始路径，
+        // 否则刷新后图片会丢失、只剩"图片内容描述"文本。
+        List<String> displayImages = images;
+
         // 把原始文件名、上传路径和解析后的绝对路径明确放入用户上下文，
         // 文档由模型后续调用 skill/tool 读取，不让模型猜本轮上传的是哪个文件。
         message = appendAttachmentReferences(message, attachments, images);
+
+        // 解析 @ 工作空间文件引用（desktop 输入框 @ 提及），让 Agent 直接读取工作空间内文件。
+        message = resolveWorkspaceMentions(message, sessionId);
 
         // 识图能力门控（配置即授权）：主模型是否支持多模态 + 是否配置了独立识图模型
         boolean mainModelSupportsVision = mainModelSupportsVision();
@@ -279,8 +521,11 @@ public class ChatHandler {
 
         logger.info("SSE stream started", Map.of("sessionId", sessionId,
                 "messageLen", String.valueOf(message != null ? message.length() : 0)));
+        setSubagentOwner(security.currentUsername(exchange), sessionId);
         try {
-            streamAgentResponse(message, images, sessionId, outboundChannel, outboundChatId, os);
+            streamAgentResponse(message, images, displayImages, sessionId, outboundChannel, outboundChatId,
+                    security.currentUsername(exchange), reasoningSelection, securitySelection,
+                    modelSelection, promptOriginal, promptOptimized, os);
             long elapsed = System.currentTimeMillis() - streamStartMs;
             logger.info("SSE stream completed, sending [DONE]", Map.of(
                     "sessionId", sessionId, "elapsedMs", String.valueOf(elapsed)));
@@ -298,10 +543,72 @@ public class ChatHandler {
                 try { writeSSEError(os, "服务器内部错误"); } catch (IOException ignored) {}
             }
         } finally {
+            clearSubagentOwner(sessionId);
             try { os.close(); } catch (IOException ignored) {}
         }
     }
-    
+
+    private void setSubagentOwner(String actor, String sessionId) {
+        if (agentRuntime == null) return;
+        agentRuntime.getToolRegistry().get("spawn").ifPresent(tool -> {
+            if (tool instanceof SpawnTool spawnTool) {
+                spawnTool.setOwnerActor(actor);
+                spawnTool.setOwnerForSession(sessionId, actor);
+            }
+        });
+    }
+
+    private void clearSubagentOwner(String sessionId) {
+        if (agentRuntime == null) return;
+        agentRuntime.getToolRegistry().get("spawn").ifPresent(tool -> {
+            if (tool instanceof SpawnTool spawnTool) {
+                spawnTool.clearOwnerActor();
+                spawnTool.clearOwnerForSession(sessionId);
+            }
+        });
+    }
+
+    private boolean authorizeSession(HttpExchange exchange, String sessionId, boolean write, String corsOrigin)
+            throws IOException {
+        if (teamSessionStore == null || !config.getTeam().isEnabled()) return true;
+        String user = security.currentUsername(exchange);
+        if (user.isBlank()) {
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("团队身份不可用"), corsOrigin);
+            return false;
+        }
+        if (!(write ? teamSessionStore.canWrite(sessionId, user, config.getTeam())
+                : teamSessionStore.canView(sessionId, user, config.getTeam()))) {
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("无权访问该会话"), corsOrigin);
+            return false;
+        }
+        teamSessionStore.ensure(sessionId, user);
+        teamSessionStore.recordPrompter(sessionId, user);
+        return true;
+    }
+
+    /**
+     * 专家身份预检（需求 §5.6/§14）：会话绑定的专家失效时明确报错，
+     * 不静默降级到普通助手，也不把失效专家 prompt 当普通 prompt 继续执行。
+     *
+     * <p>这里只是 HTTP 层的提前拒绝；真正的身份解析、Prompt 注入、模型与工具约束
+     * 由 {@code AgentRuntime} 的两条 Web 入口（流式与非流式）各自完成，二者语义一致。</p>
+     */
+    private boolean checkExpertIdentity(HttpExchange exchange, String sessionId, String corsOrigin)
+            throws IOException {
+        var service = agentRuntime != null ? agentRuntime.getExpertIdentityService() : null;
+        if (service == null) return true;
+        var resolution = service.resolveForSession(sessionId, security.currentUsername(exchange));
+        if (resolution.unavailable()) {
+            com.zl.ai.gladosclaw.security.AuditLog.denied("expert.identity.execute",
+                    security.currentUsername(exchange), sessionId, resolution.detail());
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson(
+                    "当前专家不可用：" + resolution.detail() + "。历史消息仍可查看，发送新消息前请先切换角色。"),
+                    corsOrigin);
+            return false;
+        }
+        return true;
+    }
+
     /** 解析新客户端的附件对象，并兼容旧客户端的 images 字符串数组。 */
     private List<AttachmentInfo> parseAttachments(JsonNode json) {
         List<AttachmentInfo> attachments = new ArrayList<>();
@@ -349,6 +656,81 @@ public class ChatHandler {
         return result.toString();
     }
 
+    /**
+     * 解析消息正文中的 {@code @相对路径} 工作空间文件引用（desktop 输入框 @ 提及）。
+     *
+     * <p>规则与前端 chat-mention 一致：@ 前必须是行首或空白；@ 后为不含空白、不含 @ 的
+     * 路径 token。只有「能解析为当前会话工作空间内真实存在、且未逃逸出工作空间」的
+     * token 才被认定为引用，其余原样保留为普通文本（避免把邮箱、用户提及、代码装饰器等误判）。</p>
+     *
+     * <p>解析出的绝对路径以「工作空间文件引用」段落追加到消息末尾，供 Agent 用
+     * read_file / list_dir 直接读取，无需上传到 uploads/。</p>
+     */
+    private String resolveWorkspaceMentions(String message, String sessionId) {
+        if (message == null || message.isBlank()) return message;
+        String workspace = resolveSessionWorkspace(sessionId);
+        if (workspace == null || workspace.isBlank()) return message;
+
+        Path workspaceRoot;
+        Path realRoot;
+        try {
+            workspaceRoot = Paths.get(workspace).toAbsolutePath().normalize();
+            realRoot = workspaceRoot.toRealPath();
+        } catch (Exception e) {
+            return message;
+        }
+
+        List<String[]> resolved = new ArrayList<>(); // [引用原文, 绝对路径, file|dir]
+        Matcher m = WORKSPACE_MENTION.matcher(message);
+        while (m.find()) {
+            String raw = m.group(2);
+            if (raw == null || raw.isBlank()) continue;
+            boolean isDir = raw.endsWith("/") || raw.endsWith("\\");
+            String rel = raw;
+            while (rel.endsWith("/") || rel.endsWith("\\")) {
+                rel = rel.substring(0, rel.length() - 1);
+            }
+            if (rel.isBlank()) continue;
+            // 安全拒绝：绝对路径、盘符、路径穿越
+            if (rel.startsWith("/") || rel.startsWith("\\") || rel.matches("^[a-zA-Z]:.*") || rel.contains("..")) {
+                continue;
+            }
+            Path abs = workspaceRoot.resolve(rel).normalize();
+            try {
+                if (!Files.exists(abs)) continue;
+                Path real = abs.toRealPath();
+                if (!real.startsWith(realRoot)) continue; // 符号链接逃逸
+                resolved.add(new String[]{ raw, real.toString(), isDir ? "dir" : "file" });
+            } catch (Exception ignored) {
+                // 文件不存在、无权限等：不作为引用，原样保留文本
+            }
+        }
+        if (resolved.isEmpty()) return message;
+
+        StringBuilder sb = new StringBuilder(message);
+        sb.append("\n\n[本轮工作空间文件引用]\n");
+        for (String[] r : resolved) {
+            sb.append("- 引用: @").append(r[0]).append('\n')
+                    .append("  可访问路径: ").append(r[1]);
+            if ("dir".equals(r[2])) sb.append(" （目录）");
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    /** 解析会话绑定的工作空间；未绑定时回落到全局默认工作空间。 */
+    private String resolveSessionWorkspace(String sessionId) {
+        try {
+            if (agentRuntime != null && agentRuntime.getSessionManager() != null) {
+                return ConversationWorkspaceResolver.resolve(
+                        config, agentRuntime.getSessionManager().getOrCreate(sessionId));
+            }
+        } catch (Exception e) {
+            logger.debug("Workspace mention resolution fallback to default", Map.of("sessionId", sessionId));
+        }
+        return config.getWorkspacePath();
+    }
+
     private String fileNameOf(String path) {
         int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
         return slash >= 0 ? path.substring(slash + 1) : path;
@@ -356,8 +738,12 @@ public class ChatHandler {
 
     private record AttachmentInfo(String path, String name, String type) {}
 
+    /** @ 工作空间文件引用：@ 后跟非空白、非 @ 的路径 token（与前端 chat-mention 触发规则一致）。 */
+    private static final Pattern WORKSPACE_MENTION = Pattern.compile("(^|[\\s])@([^\\s@]+)");
+
     /** 内联 data:image URI 最大字节数（10MB） */
     private static final long MAX_DATA_URI_BYTES = 10L * 1024 * 1024;
+    private static final int MAX_DIAGNOSTIC_LENGTH = 300;
 
     /**
      * 校验并解析附件路径（P1-WEB-03）。
@@ -371,7 +757,7 @@ public class ChatHandler {
      *
      * <p>拒绝一切绝对路径（盘符、UNC、以 / 开头、包含反斜杠）与路径穿越，防止读取并外发任意本地文件。</p>
      */
-    private List<String> validateAndResolveAttachments(List<String> images) throws IOException {
+    private List<String> validateAndResolveAttachments(List<String> images, String username) throws IOException {
         if (images == null || images.isEmpty()) {
             return images;
         }
@@ -407,6 +793,10 @@ public class ChatHandler {
             // 必须位于 uploads/ 前缀下
             if (!trimmed.startsWith("uploads/")) {
                 throw new IOException("附件必须位于 uploads/ 目录下");
+            }
+            // N-02：消息引用无权读取的 uploads 附件同样拒绝（防绕过渲染路径）。
+            if (!ownership.canRead(config, username, trimmed)) {
+                throw new IOException("无权访问该附件: " + trimmed);
             }
             // 扩展名白名单
             String ext = extOf(trimmed);
@@ -465,8 +855,45 @@ public class ChatHandler {
      * 使用 EnhancedStreamCallback 接收结构化事件（工具调用、子代理、普通内容等），
      * 前端通过 JSON 中的 type 字段区分事件类型并渲染不同 UI 组件。
      */
-    private void streamAgentResponse(String message, List<String> images, String sessionId,
-                                     String outboundChannel, String outboundChatId, OutputStream os)
+    private void streamAgentResponse(String message, List<String> images, List<String> displayImages,
+                                     String sessionId,
+                                     String outboundChannel, String outboundChatId, String authenticatedActor,
+                                     ReasoningSelection reasoningSelection,
+                                     SecuritySelection securitySelection,
+                                     ModelSelection modelSelection,
+                                     String promptOriginal, Boolean promptOptimized,
+                                     OutputStream os)
+            throws Exception {
+        streamAgentResponse(message, images, displayImages, sessionId, outboundChannel, outboundChatId,
+                authenticatedActor, reasoningSelection, securitySelection, modelSelection, null,
+                promptOriginal, promptOptimized, os);
+    }
+
+    /**
+     * 执行一次流式回复。
+     *
+     * @param continuationOf 非空时表示"继续生成"：不写入新用户消息，
+     *                       结果追加到该部分消息上（需求 §7.5）
+     */
+    private void streamAgentResponse(String message, List<String> images, List<String> displayImages,
+                                     String sessionId,
+                                     String outboundChannel, String outboundChatId, String authenticatedActor,
+                                     ReasoningSelection reasoningSelection,
+                                     SecuritySelection securitySelection,
+                                     ModelSelection modelSelection,
+                                     String continuationOf,
+                                     String promptOriginal, Boolean promptOptimized,
+                                     OutputStream os)
+            throws Exception {
+        streamAgentResponse(message, images, displayImages, sessionId, outboundChannel, outboundChatId,
+                authenticatedActor, reasoningSelection, securitySelection, modelSelection, continuationOf,
+                promptOriginal, promptOptimized, os, false);
+    }
+
+    private void streamAgentResponse(String message, List<String> images, List<String> displayImages,
+            String sessionId, String outboundChannel, String outboundChatId, String authenticatedActor,
+            ReasoningSelection reasoningSelection, SecuritySelection securitySelection, ModelSelection modelSelection,
+            String continuationOf, String promptOriginal, Boolean promptOptimized, OutputStream os, boolean retry)
             throws Exception {
         // 客户端断开后置位：后续事件静默丢弃，但 agent 继续生成并持久化完整回复。
         // 这样页面刷新/菜单切换导致的 SSE 断开不会中断生成、也不会丢失已生成内容，
@@ -490,7 +917,18 @@ public class ChatHandler {
         };
 
         try {
-            String response = agentRuntime.processDirectStream(message, images, sessionId, enhancedCallback);
+            // 模型输入（images）与历史展示（displayImages）分离：
+            // 识图描述已替换原图时模型不收到图片，但历史仍保留原始附件路径供前端渲染
+            String response = retry
+                    ? agentRuntime.processDirectStreamRetry(sessionId, continuationOf, enhancedCallback,
+                            authenticatedActor, reasoningSelection, securitySelection, modelSelection)
+                    : continuationOf == null
+                    ? agentRuntime.processDirectStream(message, images, displayImages, sessionId,
+                            enhancedCallback, authenticatedActor, reasoningSelection, securitySelection,
+                            modelSelection, promptOriginal, promptOptimized)
+                    : agentRuntime.processDirectStreamContinuation(sessionId, continuationOf,
+                            enhancedCallback, authenticatedActor, reasoningSelection, securitySelection,
+                            modelSelection);
             sendToExternalChannel(outboundChannel, outboundChatId, response);
             logger.debug("Agent stream callback finished normally", Map.of("sessionId", sessionId));
         } catch (Exception e) {
@@ -506,7 +944,7 @@ public class ChatHandler {
                     "errorType", e.getClass().getSimpleName(),
                     "reason", diagnostic), e);
             try {
-                writeSSEJson(os, StreamEvent.content("错误: " + diagnostic));
+                writeSSEError(os, diagnostic);
             } catch (IOException ignored) {}
         } finally {
             // AgentRuntime has persisted its final response before this method returns.
@@ -549,23 +987,25 @@ public class ChatHandler {
     }
 
     private boolean isClientDisconnectMessage(String message) {
-        if (message == null) return false;
-        String normalized = message.toLowerCase(java.util.Locale.ROOT);
-        return normalized.contains("broken pipe")
-                || normalized.contains("connection reset")
-                || normalized.contains("stream closed")
-                || normalized.equals("canceled");
+        return LLMFailureMessages.isClientDisconnectMessage(message);
     }
 
     private String streamFailureDiagnostic(Exception error) {
         if (error instanceof UnsupportedOperationException) {
             return "对话上下文写入失败（内部消息列表不可修改），本次生成已停止。请重新发送消息。";
         }
-        String message = error.getMessage();
-        if (message == null || message.isBlank()) {
-            return "AI 流式处理失败（" + error.getClass().getSimpleName() + "），请重试。";
+        // 候选模型全部失败：带上已尝试的模型列表，而不是只报最后一个模型的错误原因，
+        // 避免用户误以为只是单个模型连接失败（实际已经过多次切换）。
+        if (LLMFailureMessages.hasErrorCode(error, "LLM_ROUTE_EXHAUSTED")) {
+            return "AI 流式处理失败：" + error.getMessage();
         }
-        return "AI 流式处理失败：" + StringUtils.truncate(message, 300);
+        // 上游故障（网络不通、超时、限流、鉴权失败等）优先给可读原因；
+        // 异常 message 里的 NoRouteToHostException 之类的类名对用户没有意义。
+        String friendly = LLMFailureMessages.friendlyMessage(error);
+        if (friendly != null) {
+            return "AI 流式处理失败：" + friendly;
+        }
+        return LLMFailureMessages.fallbackDiagnostic(error, MAX_DIAGNOSTIC_LENGTH);
     }
 
     private static String getQueryParam(HttpExchange exchange, String name) {
@@ -580,14 +1020,35 @@ public class ChatHandler {
         return null;
     }
 
+    // Only expose a bounded visual state; never include tool arguments or model output.
+    static String petActivityFor(StreamEvent.EventType type) {
+        if (type == null) return null;
+        return switch (type) {
+            case THINKING, TOOL_END, SUBAGENT_END, COLLABORATE_END -> "thinking";
+            case TOOL_START -> "tool";
+            case SUBAGENT_START, SUBAGENT_CONTENT, COLLABORATE_START, COLLABORATE_AGENT,
+                    COLLABORATE_AGENT_CHUNK, COLLABORATE_ROUND -> "collaborating";
+            case CONTENT -> "responding";
+            case IMAGE_PROGRESS, IMAGE, VIDEO -> "media";
+            case STREAM_RETRY, MODEL_ROUTE -> "retrying";
+            case STREAM_INTERRUPTED -> "interrupted";
+            // 压缩是本轮采样前的等待阶段，桌宠保持"思考"态即可
+            case COMPACTION -> "thinking";
+            case TOKEN_USAGE, MODEL_INFO, REASONING_INFO, CONTEXT_ESTIMATE -> null;
+        };
+    }
+
     private static final class StreamSnapshot {
         private final StringBuilder content = new StringBuilder();
         private long updatedAt = System.currentTimeMillis();
         private String progress = "AI 正在准备回复";
         private long progressUpdatedAt = updatedAt;
+        private String petActivity = "thinking";
 
         synchronized void record(StreamEvent event) {
             if (event == null || event.getType() == null) return;
+            String activity = petActivityFor(event.getType());
+            if (activity != null) petActivity = activity;
             if (event.getType() == StreamEvent.EventType.CONTENT) {
                 String chunk = event.getContent();
                 if (chunk != null && !chunk.isEmpty()) {
@@ -611,7 +1072,31 @@ public class ChatHandler {
                 case COLLABORATE_END -> "协作分析已完成，正在整理回复";
                 case THINKING -> "AI 正在分析任务";
                 case TOKEN_USAGE -> "正在整理回复";
+                // 请求前的构成预估只是给"上下文"那一项补数字，不代表进度推进。
+                case CONTEXT_ESTIMATE -> null;
+                case MODEL_INFO -> "已确认回答模型";
+                case MODEL_ROUTE -> "正在切换到备选模型："
+                        + nonBlank(event.getMeta("toModel"), "自动选择");
+                // 思考结果只解释本轮实际生效的参数，不改变执行进度文案。
+                case REASONING_INFO -> null;
                 case CONTENT -> null;
+                // 生图产出是结果而不是进度节点，不改写进度文案。
+                case IMAGE -> null;
+                // 生视频产出是结果而不是进度节点，不改写进度文案（需求 VGI-16）。
+                case VIDEO -> null;
+                // 异步生图的阶段文案来自结构化任务状态（需求 §6.3），不是文本百分比
+                case IMAGE_PROGRESS -> {
+                    String label = event.getMeta("label");
+                    yield label != null && !label.isBlank() ? label : "正在生成图片";
+                }
+                // 同步压缩：进度文案来自服务端结构化事件，避免长时间无输出被误判为卡死
+                case COMPACTION -> nonBlank(event.getMeta("label"), "正在压缩上下文");
+                // 流式恢复状态：重试期间给出明确的等待文案，中断时保留部分内容提示。
+                case STREAM_RETRY -> "正在重连 "
+                        + (event.getMeta("attempt") instanceof Number n ? n.intValue() : 1) + "/"
+                        + (event.getMeta("maxRetries") instanceof Number n ? n.intValue() : 5);
+                case STREAM_INTERRUPTED -> Boolean.TRUE.equals(event.getMeta("toolAmbiguous"))
+                        ? "工具调用过程中连接中断，需人工确认" : "流式响应中断，已保留已生成内容";
             };
             if (eventProgress != null) updateProgress(eventProgress);
         }
@@ -637,6 +1122,8 @@ public class ChatHandler {
         synchronized String getProgress() {
             return progress;
         }
+
+        synchronized String getPetActivity() { return petActivity; }
 
         synchronized long getProgressUpdatedAt() {
             return progressUpdatedAt;
@@ -734,7 +1221,9 @@ public class ChatHandler {
             List<com.zl.ai.gladosclaw.providers.Message> msgs = new java.util.ArrayList<>();
             msgs.add(com.zl.ai.gladosclaw.providers.Message.user(prompt, images));
 
-            var response = provider.chat(msgs, null, visionModel, java.util.Map.of());
+            var response = provider.chat(msgs, null, visionModel, java.util.Map.of(
+                    "_usage_source", "vision",
+                    "_usage_origin", "ChatHandler.describeImagesWithVisionModel"));
             if (response != null && response.getContent() != null) {
                 logger.info("Vision model described images", Map.of(
                         "sessionId", sessionId,

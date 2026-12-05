@@ -1,9 +1,15 @@
 package com.zl.ai.gladosclaw.memory;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 结构化记忆条目，是自进化记忆系统的基本单元。
@@ -20,28 +26,129 @@ import java.util.Objects;
 public class MemoryEntry {
 
     /** 记忆的唯一标识（基于创建时间戳 + 哈希） */
+    @Getter
+    @Setter
     private String id;
 
     /** 记忆内容 */
+    @Getter
+    @Setter
     private String content;
 
     /** 重要性评分，范围 0.0 ~ 1.0 */
+    @Getter
     private double importance;
 
     /** 创建时间 */
+    @Getter
+    @Setter
     private Instant createdAt;
 
     /** 最后访问时间 */
+    @Getter
+    @Setter
     private Instant lastAccessedAt;
 
     /** 访问次数 */
+    @Getter
+    @Setter
     private int accessCount;
 
     /** 标签列表，用于粗粒度的相关性匹配 */
+    @Getter
     private List<String> tags;
 
     /** 记忆来源（如 session_summary, heartbeat, user_explicit, evolution） */
+    @Getter
+    @Setter
     private String source;
+
+    /** Structural trust label assigned by the write path. */
+    private MemoryOrigin origin;
+
+    /** Session class that produced this entry. */
+    private MemorySessionKind sessionKind;
+
+    /** Whether this entry has already been injected into an agent context. */
+    @Getter
+    @Setter
+    private boolean recalled;
+
+    /** Whether the entry itself was extracted from recalled context. */
+    @Getter
+    @Setter
+    private boolean recallDerived;
+
+    /** Number of deterministic recall hits used by the promotion gate. */
+    @Getter
+    private int recallCount;
+
+    /** Distinct query fingerprints used to compute query diversity. */
+    private Set<String> recallQueryKeys;
+
+    /** Last time this entry was injected into an agent context. */
+    @Getter
+    @Setter
+    private Instant lastRecalledAt;
+
+    /** Relevance signal accumulated by the deterministic recall path. */
+    @Getter
+    private double relevanceScore;
+
+    /** Number of accepted consolidation passes containing this entry. */
+    @Getter
+    private int consolidationCount;
+
+    /** Whether this entry has been explicitly promoted into MEMORY.md. */
+    @Getter
+    @Setter
+    private boolean promoted;
+
+    /**
+     * 用户已明确确认保留（需求 §8.3 / §13.3）。
+     *
+     * <p>用户确认可以替代"召回次数/评分"这类排序证据，但绝不替代结构门槛：
+     * 来源不可信、非交互会话、由召回内容派生的条目即使被确认也不得晋升。</p>
+     */
+    @Getter
+    @Setter
+    private boolean userConfirmed;
+
+    /** 用户确认时间。 */
+    @Getter
+    @Setter
+    private Instant confirmedAt;
+
+    /**
+     * 用户已忽略该候选（需求 §8.3）。
+     *
+     * <p>被忽略的条目不再出现在候选与短期记忆里，但保留在库中可审计；
+     * 拒绝原因可留空。</p>
+     */
+    @Getter
+    @Setter
+    private boolean rejected;
+
+    /** 忽略原因（可空）。 */
+    @Getter
+    @Setter
+    private String rejectionReason;
+
+    /** 忽略时间。 */
+    @Getter
+    @Setter
+    private Instant rejectedAt;
+
+    /**
+     * 条目归属用户（需求 §6.4 / §13.6：记忆 API 按 actor 隔离）。
+     *
+     * <p>只在能解析出身份的写入路径上显式标记（如 Web 确认动作）。为空表示无归属
+     * （历史条目或 agent 级共享记忆），可见性由读取侧的 {@code MemoryActorScope}
+     * 按会话归属标签与角色判定，不在这里猜测。</p>
+     */
+    @Getter
+    @Setter
+    private String actor;
 
     public MemoryEntry() {
         this.createdAt = Instant.now();
@@ -50,6 +157,9 @@ public class MemoryEntry {
         this.importance = 0.5;
         this.tags = new ArrayList<>();
         this.source = "unknown";
+        this.origin = MemoryOrigin.UNTRUSTED;
+        this.sessionKind = MemorySessionKind.UNKNOWN;
+        this.recallQueryKeys = new LinkedHashSet<>();
     }
 
     public MemoryEntry(String content, double importance, List<String> tags, String source) {
@@ -61,6 +171,13 @@ public class MemoryEntry {
         }
         this.source = source;
         this.id = generateId();
+    }
+
+    public MemoryEntry(String content, double importance, List<String> tags, String source,
+                       MemoryOrigin origin, MemorySessionKind sessionKind) {
+        this(content, importance, tags, source);
+        this.origin = origin == null ? MemoryOrigin.UNTRUSTED : origin;
+        this.sessionKind = sessionKind == null ? MemorySessionKind.UNKNOWN : sessionKind;
     }
 
     /**
@@ -86,6 +203,18 @@ public class MemoryEntry {
     public void recordAccess() {
         this.accessCount++;
         this.lastAccessedAt = Instant.now();
+    }
+
+    /** Mark this entry as context-derived so it cannot be re-extracted as new memory. */
+    public void recordRecall(String queryFingerprint, int relevance) {
+        this.recalled = true;
+        this.recallCount++;
+        this.lastRecalledAt = Instant.now();
+        if (queryFingerprint != null && !queryFingerprint.isBlank()) {
+            if (recallQueryKeys == null) recallQueryKeys = new LinkedHashSet<>();
+            recallQueryKeys.add(queryFingerprint);
+        }
+        this.relevanceScore = Math.max(this.relevanceScore, Math.min(1.0, Math.max(0, relevance) / 5.0));
     }
 
     /**
@@ -122,31 +251,48 @@ public class MemoryEntry {
 
     // ==================== Getters & Setters ====================
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-
-    public String getContent() { return content; }
-    public void setContent(String content) { this.content = content; }
-
-    public double getImportance() { return importance; }
     public void setImportance(double importance) {
         this.importance = Math.max(0.0, Math.min(1.0, importance));
     }
 
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
-    public Instant getLastAccessedAt() { return lastAccessedAt; }
-    public void setLastAccessedAt(Instant lastAccessedAt) { this.lastAccessedAt = lastAccessedAt; }
-
-    public int getAccessCount() { return accessCount; }
-    public void setAccessCount(int accessCount) { this.accessCount = accessCount; }
-
-    public List<String> getTags() { return tags; }
     public void setTags(List<String> tags) { this.tags = tags != null ? new ArrayList<>(tags) : new ArrayList<>(); }
 
-    public String getSource() { return source; }
-    public void setSource(String source) { this.source = source; }
+    public MemoryOrigin getOrigin() { return origin == null ? MemoryOrigin.UNTRUSTED : origin; }
+    public void setOrigin(MemoryOrigin origin) { this.origin = origin == null ? MemoryOrigin.UNTRUSTED : origin; }
+
+    public MemorySessionKind getSessionKind() {
+        return sessionKind == null ? MemorySessionKind.UNKNOWN : sessionKind;
+    }
+    public void setSessionKind(MemorySessionKind sessionKind) {
+        this.sessionKind = sessionKind == null ? MemorySessionKind.UNKNOWN : sessionKind;
+    }
+
+    public void setRecallCount(int recallCount) { this.recallCount = Math.max(0, recallCount); }
+
+    public Set<String> getRecallQueryKeys() {
+        if (recallQueryKeys == null) recallQueryKeys = new LinkedHashSet<>();
+        return recallQueryKeys;
+    }
+    public void setRecallQueryKeys(Set<String> recallQueryKeys) {
+        this.recallQueryKeys = recallQueryKeys == null
+                ? new LinkedHashSet<>() : new LinkedHashSet<>(recallQueryKeys);
+    }
+
+    /**
+     * 派生值（来自 recallQueryKeys），不参与 JSON 序列化。
+     * 若被序列化会产生只有 getter 没有 setter 的字段，导致反序列化失败、
+     * 既有 MEMORIES.json 无法读取（记忆丢失）。
+     */
+    @JsonIgnore
+    public int getUniqueQueryCount() { return getRecallQueryKeys().size(); }
+
+    public void setRelevanceScore(double relevanceScore) {
+        this.relevanceScore = Math.max(0.0, Math.min(1.0, relevanceScore));
+    }
+
+    public void setConsolidationCount(int consolidationCount) {
+        this.consolidationCount = Math.max(0, consolidationCount);
+    }
 
     @Override
     public String toString() {

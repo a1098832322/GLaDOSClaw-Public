@@ -1,0 +1,36 @@
+{"text": "生成视频：一只纸船顺溪流而下，时长 6 秒", "expected": ["video-gen"]}
+{"text": "帮我做一段视频介绍这款手表，包含三个镜头", "expected": ["video-gen"]}
+{"text": "根据这张关键帧图生视频，人物缓慢转头", "expected": ["video-gen"]}
+{"text": "文生视频，雨夜街道霓虹倒影，镜头缓慢推进", "expected": ["video-gen"]}
+{"text": "先写视频分镜，再生成 15 秒产品宣传片", "expected": ["video-gen"]}
+{"text": "制作短片：日出时山峰从云海中显现", "expected": ["video-gen"]}
+{"text": "把这张产品图做成图生视频，背景保持不动", "expected": ["video-gen"]}
+{"text": "生成短片前先列预计调用次数让我确认", "expected": ["video-gen"]}
+{"text": "创作视频，四段动画之间要有自然转场", "expected": ["video-gen"]}
+{"text": "这个动画视频需要固定主角形象，帮我生成", "expected": ["video-gen"]}
+{"text": "Generate a video of a sailboat at sunset, five seconds", "expected": ["video-gen"]}
+{"text": "Use image to video with this keyframe and a slow zoom", "expected": ["video-gen"]}
+{"text": "Create a video from this storyboard and keep the character consistent", "expected": ["video-gen"]}
+{"text": "We need a storyboard for a video before generation", "expected": ["video-gen"]}
+{"text": "上次视频生成任务中断了，按任务 ID 恢复不要重提", "expected": ["video-gen"]}
+{"text": "做一个关键帧动画，镜头从产品的正面绕到侧面", "expected": ["video-gen"]}
+{"text": "帮我生成视频，横版 16:9，开场是三秒城市航拍", "expected": ["video-gen"]}
+{"text": "制作一段产品宣传片，先给关键帧供我确认", "expected": ["video-gen"]}
+{"text": "为小说场景做视频分镜并生成两段连贯短片", "expected": ["video-gen"]}
+{"text": "Generate a video with two shots and a soft dissolve transition", "expected": ["video-gen"]}
+{"text": "视频播放器无法播放这个 MP4，怎么办", "expected": []}
+{"text": "把 MP4 格式转换成 GIF，不要重新生成", "expected": []}
+{"text": "下载视频网站的字幕并翻译成中文", "expected": []}
+{"text": "视频截图里提取一段文字放到 Word", "expected": []}
+{"text": "生成一张静态纯图片作为视频封面", "expected": ["image-gen"]}
+{"text": "推荐一门视频课程讲解剪辑理论", "expected": []}
+{"text": "视频剪辑软件打不开，启动就崩溃", "expected": []}
+{"text": "把两个现有视频合并，不做新生成", "expected": []}
+{"text": "帮我写一段调用视频接口的 Python 代码", "expected": ["coding"]}
+{"text": "视频里这个产品的外观做成三维模型", "expected": ["modeling-3d"]}
+{"text": "检查视频文件大小并压缩到 20 MB", "expected": []}
+{"text": "这个网页内嵌视频点了没反应，修一下代码", "expected": ["coding"]}
+{"text": "视频关键帧逻辑有 bug，修改 Java 代码", "expected": ["coding"]}
+{"text": "把视频分镜文档排版成 PDF", "expected": ["office"]}
+{"text": "提取视频里的音频", "expected": []}
+{"text": "比较两个视频编码器的压缩率", "expected": []}

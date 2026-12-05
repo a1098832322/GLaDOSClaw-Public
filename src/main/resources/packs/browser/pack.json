@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "browser",
+  "version": "1.0.0",
+  "name": "浏览器自动化",
+  "description": "浏览器操作自动化：条件等待、关键步骤截图、不可逆操作前必须确认",
+  "icon": "globe",
+  "domains": [
+    "browser",
+    "automation"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "自动化操作网页",
+        "操作网页",
+        "网页自动化",
+        "浏览器自动化",
+        "自动填表",
+        "自动下单",
+        "自动签到",
+        "批量下单",
+        "爬这个网站",
+        "抓取网页",
+        "抓取页面",
+        "采集页面",
+        "登录这个网站",
+        "网页截图",
+        "自动登录",
+        "自动化填表"
+      ],
+      "en": [
+        "browser automation",
+        "web automation",
+        "scrape this page",
+        "scrape this site",
+        "automate the checkout",
+        "fill in the form"
+      ]
+    },
+    "patterns": [
+      "https?://[^\\s]+",
+      "(?:自动|批量|抓取|采集|爬|截图|填|登录|下单|签到|结算|操作|打开|回复|发布).{0,20}(?:网页|网站|页面|后台|表单|浏览器)",
+      "\\b(?:scrape|crawl|automate|fill in)\\b.{0,40}\\b(?:this page|this site|web page|website|form|checkout)\\b",
+      "(?:自动下单|自动签到|自动化填表|浏览器自动化)"
+    ],
+    "negative": [
+      "写代码",
+      "浏览器打不开",
+      "浏览器闪退",
+      "浏览器主页被劫持",
+      "网页打不开",
+      "网速",
+      "清理浏览器缓存"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [
+      {
+        "anyOf": [
+          "chrome",
+          "google-chrome",
+          "google-chrome",
+          "msedge"
+        ],
+        "hint": "需要 Chrome 或 Edge 浏览器：Windows 安装 Chrome/Edge 后确保其在 PATH 或默认安装位置；macOS 安装到 /Applications；Linux 安装 chromium/google-chrome 包"
+      }
+    ],
+    "python": [],
+    "tools": [
+      "read_file",
+      "write_file",
+      "exec",
+      "view_image",
+      "ask_user"
+    ],
+    "skills": []
+  },
+  "suggests": {
+    "packs": [
+      "testing"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "medium"
+    }
+  },
+  "checklist": [
+    "关键步骤均有截图且经 view_image 确认",
+    "不可逆操作（支付/提交/发送/删除）前已用 ask_user 确认",
+    "已报告步骤日志与最终结果，未做高频抓取"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:ac0f59bf78a8a28faff8642505d05fe060f652e223a355cbb9b527f196208e4c",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

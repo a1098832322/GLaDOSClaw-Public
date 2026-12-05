@@ -57,6 +57,7 @@ class TeamRunCoordinatorTest {
         for (int i = 0; i < 61; i++) {
             Map<String, String> metadata = new HashMap<>();
             metadata.put("rootRequestId", "root-1");
+            metadata.put("eventType", "TASK_RESULT");
             if (coordinator.admit("team-3", "SYSTEM_REMINDER", metadata)) accepted++;
         }
         assertEquals(60, accepted);

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>GLaDOS</title>
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="stylesheet" href="css/startup.css">
+</head>
+<body class="auth-body boot-body" data-mode="loading">
+    <div class="auth-drag drag"></div>
+    <main class="auth-main boot-main">
+        <div class="boot-card">
+            <div id="bootIcon"></div>
+            <div class="startup-caption" role="status" aria-live="polite" aria-atomic="true">
+                <h2 id="bootTitle">正在启动 GLaDOS</h2>
+                <p id="bootDesc">后台服务启动中，请稍候…</p>
+            </div>
+            <div class="boot-controls">
+                <form id="setupForm" class="auth-form boot-form" hidden>
+                    <div class="field"><label for="setupUsername">本机访问用户名</label><input class="input" id="setupUsername" type="text" value="admin" maxlength="128" autocomplete="username" required></div>
+                    <div class="field"><label for="setupPassword">访问密码（至少 12 个字符）</label><input class="input" id="setupPassword" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></div>
+                    <div class="field"><label for="setupConfirm">确认密码</label><input class="input" id="setupConfirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></div>
+                    <p class="muted small">将创建本机配置、工作空间和模板。此账号用于登录本机 GLaDOS，请妥善保存密码。</p>
+                    <p id="setupError" class="error-box" role="alert" hidden></p>
+                    <button id="setupBtn" class="btn btn-primary btn-block" type="submit">初始化并进入应用</button>
+                </form>
+                <div class="startup-actions" id="bootActions" hidden>
+                    <button id="retryBtn" class="btn btn-primary" type="button">重试</button>
+                    <button id="logBtn" class="btn" type="button">查看后端日志</button>
+                </div>
+            </div>
+        </div>
+    </main>
+    <script src="js/core/bus.js"></script>
+    <script src="js/core/startup-mark.js"></script>
+    <script src="js/boot.js"></script>
+</body>
+</html>

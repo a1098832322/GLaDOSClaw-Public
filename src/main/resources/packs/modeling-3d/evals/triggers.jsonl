@@ -1,0 +1,37 @@
+{"text": "用 Three.js 建模一个带倒角的桌面收纳盒，输出 STL", "expected": ["modeling-3d"]}
+{"text": "帮我做个 3D 模型，参考这张照片里的椅子", "expected": ["modeling-3d"]}
+{"text": "把 chair.glb 里的角色细化后导出 GLB", "expected": ["modeling-3d"]}
+{"text": "检查 mesh.stl 是否水密，面数也别太多", "expected": ["modeling-3d"]}
+{"text": "我需要三维建模一个机械支架，尺寸按图纸来", "expected": ["modeling-3d"]}
+{"text": "建个模型用于游戏，要求低面数；FBX 不可用时用 GLB", "expected": ["modeling-3d"]}
+{"text": "对现有三维模型做拓扑检查并修复反法线", "expected": ["modeling-3d"]}
+{"text": "渲染模型 front.obj 的正面侧面和背面预览", "expected": ["modeling-3d"]}
+{"text": "这个零件要可打印模型交付，请检查壁厚和网格", "expected": ["modeling-3d"]}
+{"text": "把 product.gltf 换成金属材质再出三个视角", "expected": ["modeling-3d"]}
+{"text": "Create a 3d model of this lamp and export it", "expected": ["modeling-3d"]}
+{"text": "Please inspect the mesh in drone.fbx for holes", "expected": ["modeling-3d"]}
+{"text": "Render this model from three angles with Three.js", "expected": ["modeling-3d"]}
+{"text": "用参数化方式三维建模一个齿轮，再做网格检查", "expected": ["modeling-3d"]}
+{"text": "按参考图建个模型，完成后做材质和灯光", "expected": ["modeling-3d"]}
+{"text": "给 avatar.glb 做拓扑检查并控制游戏面数预算", "expected": ["modeling-3d"]}
+{"text": "帮我做 3D 建模，从粗模到最终渲染都要", "expected": ["modeling-3d"]}
+{"text": "检查 assembly.stl 的非流形边并导出检查结果", "expected": ["modeling-3d"]}
+{"text": "把扫描得到的 model.obj 清理成适合打印的实体", "expected": ["modeling-3d"]}
+{"text": "将历史 Blender 模型转换为工作空间内的 GLB，再用 Three.js 检查", "expected": ["modeling-3d"]}
+{"text": "3D 打印机故障，喷嘴不出料怎么办", "expected": []}
+{"text": "帮我画一张有立体感的二维海报", "expected": ["image-gen"]}
+{"text": "用 CSS 动画实现卡片 3D 翻转效果", "expected": []}
+{"text": "把产品视频剪成十五秒纯视频广告", "expected": []}
+{"text": "推荐一门适合零基础的三维建模课程", "expected": []}
+{"text": "这个网页的 3D 轮播图点击没反应，修前端代码", "expected": ["coding"]}
+{"text": "把 report.docx 里的三维模型名称整理成表格", "expected": ["office"]}
+{"text": "写一篇介绍 Blender 发展历史的公众号文章", "expected": ["writing"]}
+{"text": "blender 这个词是什么意思，帮我翻译", "expected": []}
+{"text": "测试登录接口的响应时间并补单测", "expected": ["testing", "coding"]}
+{"text": "设计一张产品主视觉图片，不需要三维文件", "expected": ["image-gen"]}
+{"text": "我的 3D 打印机故障是主板坏了，如何更换", "expected": []}
+{"text": "用 Blender 脚本语言写一个文件压缩工具", "expected": ["coding"]}
+{"text": "游戏角色原画需要哪些设计信息", "expected": []}
+{"text": "比较两款建模软件的价格", "expected": []}
+{"text": "查看 Blender 的版本号", "expected": []}
+{"text": "打印机喷头堵了如何清理", "expected": []}

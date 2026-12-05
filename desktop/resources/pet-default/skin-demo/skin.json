@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "skin",
+  "id": "glados-demo-pet",
+  "version": "1.0.0",
+  "displayName": "Orbit Demo Robot",
+  "author": "GLaDOSClaw",
+  "license": "CC0-1.0",
+  "licenseFile": "LICENSE.txt",
+  "description": "A small robot used to exercise the desktop pet renderer.",
+  "preview": "preview.png",
+  "renderer": "sprite2d",
+  "engineRange": ">=1.0.0 <2.0.0",
+  "atlases": {
+    "body": {
+      "file": "atlases/body.png",
+      "frameWidth": 96,
+      "frameHeight": 112,
+      "columns": 8,
+      "rows": 2
+    }
+  },
+  "actions": {
+    "idle": { "atlas": "body", "frames": [0, 1, 2, 3], "durationsMs": [700, 140, 700, 140], "loop": true, "fallback": "idle", "anchor": [0.5, 1], "mirror": false },
+    "running": { "atlas": "body", "frames": [4, 5, 6, 7], "durationsMs": [100, 100, 100, 100], "loop": true, "anchor": [0.5, 1], "mirror": false },
+    "waiting": { "atlas": "body", "frames": [8, 9, 8, 10], "durationsMs": [260, 260, 260, 260], "loop": true, "anchor": [0.5, 1], "mirror": false },
+    "review": { "atlas": "body", "frames": [11, 12, 13], "durationsMs": [180, 180, 500], "loop": false, "anchor": [0.5, 1], "mirror": false },
+    "failed": { "atlas": "body", "frames": [14, 15, 14], "durationsMs": [220, 220, 500], "loop": false, "anchor": [0.5, 1], "mirror": false },
+    "wave": { "atlas": "body", "frames": [8, 9, 10, 9], "durationsMs": [160, 160, 160, 160], "loop": true, "anchor": [0.5, 1], "mirror": false },
+    "dragged": { "atlas": "body", "frames": [10], "durationsMs": [300], "loop": true, "anchor": [0.5, 1], "mirror": false },
+    "locked": { "atlas": "body", "frames": [15], "durationsMs": [500], "loop": true, "anchor": [0.5, 1], "mirror": false },
+    "disconnected": { "atlas": "body", "frames": [14, 15], "durationsMs": [400, 400], "loop": true, "anchor": [0.5, 1], "mirror": false }
+  },
+  "mappings": {
+    "idle": "idle",
+    "running": "running",
+    "waiting": "waiting",
+    "review": "review",
+    "failed": "failed",
+    "dragged": "dragged",
+    "locked": "locked",
+    "disconnected": "disconnected"
+  },
+  "presentation": { "bubbleAnchor": [0.5, 0.08], "defaultScale": 1 }
+}

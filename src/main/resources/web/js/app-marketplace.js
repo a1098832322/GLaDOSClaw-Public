@@ -11,17 +11,44 @@ GLaDOSConsole.prototype.loadSkillMarketplace = async function () {
         // 绑定事件
         this.bindSkillMarketplaceEvents();
 
+        // 页面切换会重新插入 partial，但 app 实例仍然存在。默认首屏有过
+        // 一次成功结果时，直接恢复内存缓存，避免每次切回来都重新请求 ClawHub。
+        if (this.restoreMarketplaceFirstScreen()) return;
+
         // 加载技能列表（使用 mock 数据）
         await this.loadMarketplaceSkills();
 };
 
-GLaDOSConsole.prototype.setMarketplaceLoading = function (loading, message) {
+GLaDOSConsole.prototype.restoreMarketplaceFirstScreen = function () {
+        const cache = this.marketplaceFirstScreenCache;
+        const searchInput = document.getElementById('skillSearchInput');
+        const grid = document.getElementById('skillMarketGrid');
+        if (!cache || cache.source !== this.marketplaceSource || (searchInput && searchInput.value.trim()) || !grid) {
+            return false;
+        }
+
+        this.marketplaceSkills = cache.skills.map(skill => ({
+            ...skill,
+            tags: Array.isArray(skill.tags) ? [...skill.tags] : []
+        }));
+        this.marketplaceCurrentPage = 1;
+        this.marketplacePageSize = this.marketplacePageSize || 10;
+        this.marketplaceFilteredSkills = [...this.marketplaceSkills];
+        this.renderMarketplaceSkills();
+        this.markListDataLoaded(grid);
+        this.setMarketplaceLoading(false);
+        return true;
+};
+
+GLaDOSConsole.prototype.setMarketplaceLoading = function (loading, message, options = {}) {
         const status = document.getElementById('marketplaceLoadingStatus');
         const text = document.getElementById('marketplaceLoadingText');
         const grid = document.getElementById('skillMarketGrid');
         const contentArea = document.querySelector('.marketplace-content-area');
         if (text && message) text.textContent = message;
-        if (status) status.hidden = !loading;
+        // options.overlay === false：已有数据时只标记 busy，不再整块遮罩挡住已加载内容
+        const showOverlay = options.overlay !== false;
+        if (status) status.hidden = !loading || !showOverlay;
         if (contentArea) contentArea.setAttribute('aria-busy', loading ? 'true' : 'false');
         if (grid) {
             grid.setAttribute('aria-busy', loading ? 'true' : 'false');
@@ -51,7 +78,10 @@ GLaDOSConsole.prototype.setMarketplaceButtonLoading = function (button, loading,
      */
 GLaDOSConsole.prototype.loadMarketplaceConfig = async function () {
         try {
-            const response = await this.authFetch('/api/skill-marketplace/config');
+            // ARC-02：市场配置按页面 key 串行化，重复进入时旧响应作废。
+            const response = await this.guardedRequest('marketplace:config',
+                '/api/skill-marketplace/config', { timeoutMs: 15000 });
+            if (!response) return;
             const config = await response.json();
             this.marketplaceSource = config.source === 'clawhub' ? 'clawhub' : 'custom';
             this.applyMarketplaceMode(this.marketplaceSource);
@@ -97,21 +127,6 @@ GLaDOSConsole.prototype.bindSkillMarketplaceEvents = function () {
                     this.filterMarketplaceSkills();
                 }, 300);
             };
-
-            // 保持搜索框展开当输入框有焦点时
-            searchInput.onfocus = () => {
-                const searchBox = document.getElementById('marketplaceSearchBox');
-                if (searchBox) {
-                    searchBox.classList.add('active');
-                }
-            };
-
-            searchInput.onblur = () => {
-                const searchBox = document.getElementById('marketplaceSearchBox');
-                if (searchBox && !searchInput.value) {
-                    searchBox.classList.remove('active');
-                }
-            };
         }
 
         // 分页按钮
@@ -136,9 +151,8 @@ GLaDOSConsole.prototype.bindSkillMarketplaceEvents = function () {
         const searchToggle = document.getElementById('marketplaceSearchToggle');
         if (searchToggle) {
             searchToggle.onclick = () => {
-                const searchBox = document.getElementById('marketplaceSearchBox');
-                if (searchBox) searchBox.classList.toggle('expanded');
-                setTimeout(() => searchInput?.focus(), 100);
+                // 搜索框常驻可见，图标按钮只负责聚焦输入框。
+                if (searchInput) searchInput.focus();
             };
         }
 };
@@ -199,10 +213,10 @@ GLaDOSConsole.prototype.saveMarketplaceConfig = async function () {
 
                 // 如果是本地路径（以/开头），使用 authFetch
                 if (url.startsWith('/')) {
-                    registryResponse = await this.authFetch(url);
+                    registryResponse = await this.authFetch(url, { timeoutMs: 60000 });
                 } else {
-                    // 如果是完整URL，直接fetch（跨域需要CORS支持）
-                    registryResponse = await fetch(url);
+                    // 如果是完整URL，直接fetch（跨域需要CORS支持）；带超时避免挂起
+                    registryResponse = await this.fetchWithTimeout(url, {}, 60000);
                 }
 
                 GLaDOSLogger.debug('Registry response status:', registryResponse.status);
@@ -257,6 +271,18 @@ GLaDOSConsole.prototype.saveMarketplaceConfig = async function () {
 GLaDOSConsole.prototype.refreshMarketplaceSkills = async function () {
         const refreshBtn = document.getElementById('refreshMarketplaceBtn');
         this.setMarketplaceButtonLoading(refreshBtn, true, '刷新中…');
+        // 市场来源与 URL 现已统一在“设置 → 技能市场”中配置，页面上的 URL
+        // 输入框（#marketplaceUrl）已移除。这里每次刷新都重新读取配置接口，
+        // 获取最新的来源与 URL，避免读取已被移除的 DOM 元素。
+        let url = '';
+        try {
+            const cfgResponse = await this.authFetch('/api/skill-marketplace/config');
+            const cfg = await cfgResponse.json();
+            this.marketplaceSource = cfg.source === 'clawhub' ? 'clawhub' : 'custom';
+            url = (cfg.url || '').trim();
+        } catch (cfgError) {
+            GLaDOSLogger.warn('Failed to reload marketplace config:', cfgError);
+        }
         if (this.marketplaceSource === 'clawhub') {
             try {
                 await this.loadMarketplaceSkills(null, '正在刷新 ClawHub 技能…');
@@ -268,10 +294,9 @@ GLaDOSConsole.prototype.refreshMarketplaceSkills = async function () {
             }
             return;
         }
-        const url = document.getElementById('marketplaceUrl').value.trim();
         if (!url) {
             this.setMarketplaceButtonLoading(refreshBtn, false);
-            this.showToast('请先配置市场 URL', 'warning');
+            this.showToast('请先在「设置 → 技能市场」中配置市场 URL', 'warning');
             return;
         }
 
@@ -282,36 +307,40 @@ GLaDOSConsole.prototype.refreshMarketplaceSkills = async function () {
             GLaDOSLogger.debug('Refreshing skills from marketplace URL:', url);
             let syncSuccess = false;
             try {
-                let registryResponse;
-
-                // 如果是本地路径（以/开头），使用 authFetch
                 if (url.startsWith('/')) {
-                    registryResponse = await this.authFetch(url);
+                    // 本地路径：同源请求，浏览器 CSP 允许，直接拉取 registry 并同步
+                    const registryResponse = await this.authFetch(url);
+                    GLaDOSLogger.debug('Registry response status:', registryResponse.status);
+                    const registryData = await registryResponse.json();
+                    GLaDOSLogger.debug('Registry data keys:', Object.keys(registryData));
+                    GLaDOSLogger.debug('Registry data:', registryData);
+
+                    // 从注册表数据中提取技能数组（支持两种格式）
+                    const skillsArray = this.extractSkillsFromRegistry(registryData);
+
+                    if (skillsArray) {
+                        GLaDOSLogger.debug(`Extracted ${skillsArray.length} skills from registry`);
+
+                        // 将注册表数据发送到后端进行同步
+                        const syncResponse = await this.authFetch('/api/skill-marketplace/sync', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ skills: skillsArray })
+                        });
+
+                        const syncResult = await syncResponse.json();
+                        GLaDOSLogger.debug('Skills synced to backend:', syncResult.syncedCount, 'skills');
+                        syncSuccess = true;
+                    }
                 } else {
-                    // 如果是完整URL，直接fetch（跨域需要CORS支持）
-                    registryResponse = await fetch(url);
-                }
-
-                GLaDOSLogger.debug('Registry response status:', registryResponse.status);
-                const registryData = await registryResponse.json();
-                GLaDOSLogger.debug('Registry data keys:', Object.keys(registryData));
-                GLaDOSLogger.debug('Registry data:', registryData);
-
-                // 从注册表数据中提取技能数组（支持两种格式）
-                const skillsArray = this.extractSkillsFromRegistry(registryData);
-
-                if (skillsArray) {
-                    GLaDOSLogger.debug(`Extracted ${skillsArray.length} skills from registry`);
-
-                    // 2. 将注册表数据发送到后端进行同步
-                    const syncResponse = await this.authFetch('/api/skill-marketplace/sync', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ skills: skillsArray })
-                    });
-
+                    // 远程 URL：浏览器 CSP (connect-src 'self') 禁止跨域请求，
+                    // 交由后端（POST /api/skill-marketplace/refresh）拉取并同步
+                    const syncResponse = await this.authFetch('/api/skill-marketplace/refresh', { method: 'POST' });
                     const syncResult = await syncResponse.json();
-                    GLaDOSLogger.debug('Skills synced to backend:', syncResult.syncedCount, 'skills');
+                    if (!syncResponse.ok) {
+                        throw new Error(syncResult.error || '同步失败');
+                    }
+                    GLaDOSLogger.debug('Skills refreshed from marketplace:', syncResult.syncedCount, 'skills');
                     syncSuccess = true;
                 }
             } catch (syncError) {
@@ -341,7 +370,10 @@ GLaDOSConsole.prototype.refreshMarketplaceSkills = async function () {
      * 加载技能市场列表（从 API 获取真实数据）
      */
 GLaDOSConsole.prototype.loadMarketplaceSkills = async function (remoteQuery = null, loadingText = '正在加载技能市场…') {
-        this.setMarketplaceLoading(true, loadingText);
+        const grid = document.getElementById('skillMarketGrid');
+        const hasData = grid ? grid.dataset.dataLoaded === 'true' : false;
+        // 已有数据时保留旧列表，只标 busy，不整块遮罩挡住已加载内容。
+        this.setMarketplaceLoading(true, loadingText, { overlay: !hasData });
         try {
             // 从 API 获取技能列表
             let endpoint = '/api/skill-marketplace/skills';
@@ -351,8 +383,19 @@ GLaDOSConsole.prototype.loadMarketplaceSkills = async function (remoteQuery = nu
                     : remoteQuery.trim();
                 if (query) endpoint += '?q=' + encodeURIComponent(query);
             }
-            const response = await this.authFetch(endpoint);
-            if (!response.ok) throw new Error(`市场请求失败（${response.status}）`);
+            // 搜索/切换来源会连续发起请求：按页面 key 串行化，只有最新一次的结果
+            // 能落地，慢响应不会覆盖用户刚输入的关键词结果。
+            const response = await this.guardedRequest('marketplace:skills', endpoint, { timeoutMs: 60000 });
+            if (!response) return;
+            if (!response.ok) {
+                const state = this.getHttpState(response);
+                const message = await this.getResponseErrorMessage(response, `市场请求失败（${response.status}）`);
+                this.handleListLoadFailure(document.getElementById('skillMarketGrid'), state, {
+                    detail: message,
+                    onRetry: () => this.loadMarketplaceSkills(remoteQuery, loadingText)
+                });
+                throw new Error(message);
+            }
             const skills = await response.json();
             if (!Array.isArray(skills)) throw new Error('市场返回的数据格式无效');
 
@@ -360,7 +403,7 @@ GLaDOSConsole.prototype.loadMarketplaceSkills = async function (remoteQuery = nu
             // 市场接口偶尔会返回重复结果；安装状态按 id 维护，因此必须
             // 先去重，否则同一个 pending id 会让多张卡片同时显示进度条。
             const seenSkillKeys = new Set();
-            this.marketplaceSkills = skills.map(skill => ({
+            const normalizedSkills = skills.map(skill => ({
                 id: skill.id || skill.name,
                 name: skill.name || skill.id,
                 version: skill.version,
@@ -371,13 +414,29 @@ GLaDOSConsole.prototype.loadMarketplaceSkills = async function (remoteQuery = nu
                 downloadUrl: skill.downloadUrl || '',
                 tags: skill.tags || [],
                 localVersion: skill.localVersion || '',
-                status: skill.status || 'not_installed'  // not_installed / installed / updatable
+                status: skill.status || 'not_installed',  // not_installed / installed / updatable
+                source: skill.source || 'clawhub',
+                external: !!skill.external               // 第三方托管（如 skills.sh），不提供打包下载
             })).filter(skill => {
                 const key = this.getMarketplaceSkillKey(skill);
                 if (!key || seenSkillKeys.has(key)) return false;
                 seenSkillKeys.add(key);
                 return true;
             });
+            this.marketplaceSkills = normalizedSkills;
+
+            const requestedQuery = remoteQuery === null
+                ? (document.getElementById('skillSearchInput')?.value || '').trim()
+                : remoteQuery.trim();
+            if (remoteQuery === null && !requestedQuery) {
+                this.marketplaceFirstScreenCache = normalizedSkills.length > 0 ? {
+                    source: this.marketplaceSource,
+                    skills: normalizedSkills.map(skill => ({
+                        ...skill,
+                        tags: Array.isArray(skill.tags) ? [...skill.tags] : []
+                    }))
+                } : null;
+            }
 
             // 初始化分页
             this.marketplaceCurrentPage = 1;
@@ -386,12 +445,15 @@ GLaDOSConsole.prototype.loadMarketplaceSkills = async function (remoteQuery = nu
 
             // 渲染
             this.renderMarketplaceSkills();
+            this.markListDataLoaded(document.getElementById('skillMarketGrid'));
             this.setMarketplaceLoading(false);
             return true;
         } catch (error) {
             GLaDOSLogger.error('Failed to load marketplace skills:', error);
             const grid = document.getElementById('skillMarketGrid');
-            if (grid) grid.innerHTML = '<p class="empty-state">加载失败：' + this.escapeHtml(error.message) + '</p>';
+            if (grid && !grid.querySelector('.data-state') && !grid.querySelector('.stale-notice')) {
+                this.handleListLoadFailure(grid, 'error', { detail: error.message, onRetry: () => this.loadMarketplaceSkills(remoteQuery, loadingText) });
+            }
             this.setMarketplaceLoading(false);
             throw error;
         }
@@ -475,9 +537,12 @@ GLaDOSConsole.prototype.renderMarketplaceSkills = function () {
         if (pageSkills.length === 0) {
             // 区分是完全没有技能，还是搜索结果为空
             if (this.marketplaceSkills.length === 0) {
-                grid.innerHTML = '<p class="empty-state">暂无可用技能<br><small>请在上方配置市场 URL 并保存</small></p>';
+                this.renderDataState(grid, 'empty', { emptyTitle: '暂无可用技能', emptyDetail: '请在上方配置市场 URL 并保存。' });
             } else {
-                grid.innerHTML = '<p class="empty-state">没有找到匹配的技能</p>';
+                this.renderDataState(grid, 'filtered', {
+                    filteredDetail: '没有符合当前搜索条件的技能。',
+                    onClearFilter: () => this.clearMarketplaceSearch()
+                });
             }
             return;
         }
@@ -490,6 +555,9 @@ GLaDOSConsole.prototype.renderMarketplaceSkills = function () {
             let buttonHtml;
             if (isInstalling) {
                 buttonHtml = `<button class="btn-install is-loading" disabled aria-busy="true"><span class="marketplace-action-spinner" aria-hidden="true"></span>${skill.status === 'updatable' ? '更新中…' : '安装中…'}</button>`;
+            } else if (skill.external && skill.status === 'not_installed') {
+                // 第三方托管条目（skills.sh 等）市场不提供打包下载，禁用安装。
+                buttonHtml = `<button class="btn-install" disabled title="该技能由 ${this.escapeHtml(skill.source)} 托管，当前市场不提供打包下载，暂不支持安装">外部来源</button>`;
             } else if (skill.status === 'not_installed') {
                 buttonHtml = `<button class="btn-install" ${this.actionAttributes('installSkill', [skillKey, skill.downloadUrl || ''])}>安装</button>`;
             } else if (skill.status === 'updatable') {
@@ -512,7 +580,9 @@ GLaDOSConsole.prototype.renderMarketplaceSkills = function () {
                 <div class="card skill-card${isInstalling ? ' is-installing' : ''}" aria-busy="${isInstalling}">
                     <div class="skill-card-header">
                         <span class="skill-name">${this.escapeHtml(skill.name)}</span>
-                        <span class="skill-version">v${skill.version}</span>
+                        ${skill.external
+                            ? `<span class="skill-version" title="第三方来源 ${this.escapeHtml(skill.source)}">外部来源</span>`
+                            : `<span class="skill-version">v${skill.version}</span>`}
                     </div>
                     <div class="skill-description" style="white-space: pre-line;">${this.escapeHtml(skill.description)}</div>
                     <div class="skill-tags">${tagsHtml}</div>

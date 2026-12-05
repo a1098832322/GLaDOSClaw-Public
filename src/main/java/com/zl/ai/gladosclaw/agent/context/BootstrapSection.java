@@ -31,7 +31,7 @@ public class BootstrapSection implements ContextSection {
         StringBuilder result = new StringBuilder();
 
         for (String filename : BOOTSTRAP_FILES) {
-            String content = loadBootstrapFile(context.getWorkspace(), filename);
+            String content = loadBootstrapFile(context.effectiveWorkspace(), filename);
             if (StringUtils.isNotBlank(content)) {
                 result.append("## ").append(filename).append("\n\n");
                 result.append(content).append("\n\n");

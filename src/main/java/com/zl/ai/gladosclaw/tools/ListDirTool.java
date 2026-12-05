@@ -1,8 +1,10 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
-import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.OperationApproval;
+import com.zl.ai.gladosclaw.security.OperationDescriptor;
 import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,12 +17,14 @@ import java.util.Map;
  * 目录列表工具
  * 用于查看目录下的文件和子目录
  */
-public class ListDirTool implements Tool, SecurityApprovalAware {
+public class ListDirTool implements Tool, SecurityApprovalAware, WorkspaceAware {
     
     private final SecurityGuard securityGuard;
     private volatile SecurityApprovalService approvalService;
     private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
-    
+    private final ThreadLocal<AgentExecutionContext> approvalExecutionContext = new ThreadLocal<>();
+    private final ThreadLocal<String> executionWorkspace = new ThreadLocal<>();
+
     public ListDirTool() {
         this.securityGuard = null;
     }
@@ -66,13 +70,15 @@ public class ListDirTool implements Tool, SecurityApprovalAware {
         // P2-FILE-01：相对路径统一基于 workspace 解析
         String resolvedPath = resolvePath(path);
 
-        // 安全检查
+        // 统一授权：目录范围与操作策略在一次决策里处理，只产生一张卡（A14）。
         if (securityGuard != null) {
-            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
-                    approvalSessionKey.get(), resolvedPath, false);
-            if (error != null) {
-                throw new SecurityException(error);
-            }
+            String policyError = com.zl.ai.gladosclaw.security.FileOperationApproval.check(
+                    securityGuard, approvalService, approvalSessionKey.get(),
+                    approvalExecutionContext.get(), name(), OperationDescriptor.OperationKind.DIRECTORY_LIST,
+                    resolvedPath, true, false,
+                    "Agent 请求列出目录：" + resolvedPath, "list " + resolvedPath,
+                    executionWorkspace.get(), executionWorkspace.get());
+            if (policyError != null) throw new SecurityException(policyError);
         }
 
         try {
@@ -103,16 +109,21 @@ public class ListDirTool implements Tool, SecurityApprovalAware {
 
     @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
     @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
-    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
+    @Override public void setApprovalExecutionContext(AgentExecutionContext context) {
+        if (context == null) approvalExecutionContext.remove(); else approvalExecutionContext.set(context);
+    }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); approvalExecutionContext.remove(); }
+    @Override public void setExecutionWorkspace(String workspace) { if (workspace == null) executionWorkspace.remove(); else executionWorkspace.set(workspace); }
+    @Override public void clearExecutionWorkspace() { executionWorkspace.remove(); }
 
     private String resolvePath(String path) {
-        if (securityGuard == null || securityGuard.getWorkspace() == null) {
-            return path;
-        }
         Path p = Paths.get(path);
         if (p.isAbsolute()) {
             return path;
         }
+        String base = executionWorkspace.get();
+        if (base != null && !base.isBlank()) return Paths.get(base, path).normalize().toString();
+        if (securityGuard == null || securityGuard.getWorkspace() == null) return path;
         return Paths.get(securityGuard.getWorkspace(), path).normalize().toString();
     }
 }

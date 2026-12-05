@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,36 +25,57 @@ import java.util.Set;
 public class CollaborationRecord {
 
     /** 协同会话 ID */
+    @Getter
+    @Setter
     private String sessionId;
 
     /** 协同模式 */
+    @Getter
+    @Setter
     private String mode;
 
     /** 协同目标 */
+    @Getter
+    @Setter
     private String goal;
 
     /** 参与角色列表 */
+    @Getter
+    @Setter
     private List<String> participants;
 
     /** 完整对话历史 */
+    @Getter
+    @Setter
     private List<AgentMessage> messages;
 
     /** 最终结论 */
+    @Getter
+    @Setter
     private String conclusion;
 
     /** 开始时间 */
+    @Getter
+    @Setter
     private long startTime;
 
     /** 结束时间 */
+    @Getter
+    @Setter
     private long endTime;
 
     /** 总轮次 */
+    @Getter
+    @Setter
     private int totalRounds;
 
     /** 状态（成功/失败/超时） */
+    @Getter
+    @Setter
     private String status;
 
     /** 统计指标 */
+    @Getter
     private Map<String, Object> metrics;
 
     /** Jackson ObjectMapper（静态，线程安全） */
@@ -97,7 +120,7 @@ public class CollaborationRecord {
         record.setEndTime(System.currentTimeMillis());
         record.setTotalRounds(context.getCurrentRound());
         record.setConclusion(context.getFinalConclusion());
-        
+
         // 提取参与角色
         if (config.getRoles() != null) {
             List<String> participants = config.getRoles().stream()
@@ -105,14 +128,14 @@ public class CollaborationRecord {
                     .collect(Collectors.toList());
             record.setParticipants(participants);
         }
-        
+
         // 复制对话历史
         record.setMessages(new ArrayList<>(context.getHistory()));
-        
+
         // 计算统计指标
         record.calculateMetrics(context);
         record.addRoleModelBindings(config);
-        
+
         return record;
     }
 
@@ -387,16 +410,16 @@ public class CollaborationRecord {
             if (!Files.exists(dirPath)) {
                 Files.createDirectories(dirPath);
             }
-            
+
             // 生成文件名：collab-<sessionId>-<timestamp>.json
             String fileName = String.format("collab-%s-%d.json", 
                     sessionId, 
                     System.currentTimeMillis());
             Path filePath = dirPath.resolve(fileName);
-            
+
             // 写入文件
             OBJECT_MAPPER.writeValue(filePath.toFile(), this);
-            
+
             return filePath.toString();
         } catch (IOException e) {
             throw new RuntimeException("Failed to save CollaborationRecord to " + directory, e);
@@ -404,92 +427,7 @@ public class CollaborationRecord {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    public void setSessionId(String sessionId) {
-        this.sessionId = sessionId;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
-    }
-
-    public String getGoal() {
-        return goal;
-    }
-
-    public void setGoal(String goal) {
-        this.goal = goal;
-    }
-
-    public List<String> getParticipants() {
-        return participants;
-    }
-
-    public void setParticipants(List<String> participants) {
-        this.participants = participants;
-    }
-
-    public List<AgentMessage> getMessages() {
-        return messages;
-    }
-
-    public void setMessages(List<AgentMessage> messages) {
-        this.messages = messages;
-    }
-
-    public String getConclusion() {
-        return conclusion;
-    }
-
-    public void setConclusion(String conclusion) {
-        this.conclusion = conclusion;
-    }
-
-    public long getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(long startTime) {
-        this.startTime = startTime;
-    }
-
-    public long getEndTime() {
-        return endTime;
-    }
-
-    public void setEndTime(long endTime) {
-        this.endTime = endTime;
-    }
-
-    public int getTotalRounds() {
-        return totalRounds;
-    }
-
-    public void setTotalRounds(int totalRounds) {
-        this.totalRounds = totalRounds;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Map<String, Object> getMetrics() {
-        return metrics;
-    }
 
     public void setMetrics(Map<String, Object> metrics) {
         this.metrics = metrics;

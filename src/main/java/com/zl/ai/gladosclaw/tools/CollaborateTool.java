@@ -9,7 +9,7 @@ import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.StreamEvent;
 import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
-
+import lombok.Setter;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,12 +21,13 @@ import java.util.function.Supplier;
  * 允许主Agent启动多Agent协同完成复杂任务
  */
 public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextAware {
-    
+
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
-    
+
     /** 协同编排器 */
+    @Setter
     private AgentOrchestrator orchestrator;
-    
+
     /** LLM Provider（用于生成Workflow） */
     private LLMProvider provider;
 
@@ -46,12 +47,13 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
     private final Set<AgentOrchestrator> activeOrchestrators = ConcurrentHashMap.newKeySet();
 
     /** 智能体注册中心（用于查找已注册 agent 的模型配置） */
+    @Setter
     private volatile com.zl.ai.gladosclaw.multiagent.AgentRegistry agentRegistry;
-    
+
     public CollaborateTool() {
         // orchestrator 需要在注册时设置
     }
-    
+
     public CollaborateTool(AgentOrchestrator orchestrator) {
         this.orchestrator = orchestrator;
     }
@@ -62,14 +64,7 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
         this.contextSupplier = contextSupplier;
         this.orchestratorFactory = orchestratorFactory;
     }
-    
-    /**
-     * 设置编排器
-     */
-    public void setOrchestrator(AgentOrchestrator orchestrator) {
-        this.orchestrator = orchestrator;
-    }
-    
+
     /**
      * 设置LLM上下文（用于生成Workflow）
      */
@@ -82,7 +77,7 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
     public void setExecutionContext(AgentExecutionContext context) {
         if (context == null) invocationContext.remove(); else invocationContext.set(context);
     }
-    
+
     /**
      * 设置流式回调，用于输出协同的执行过程。
      */
@@ -101,23 +96,18 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
         this.collaborationMessageHandler = handler;
     }
 
-    /** 设置智能体注册中心，使协同 agent 能查找已注册 agent 的模型配置 */
-    public void setAgentRegistry(com.zl.ai.gladosclaw.multiagent.AgentRegistry registry) {
-        this.agentRegistry = registry;
-    }
-
     /** 中止正在执行的协同 */
     public void abortCollaboration() {
         for (AgentOrchestrator orchestrator : activeOrchestrators) {
             orchestrator.shutdown();
         }
     }
-    
+
     @Override
     public String name() {
         return "collaborate";
     }
-    
+
     @Override
     public String description() {
         return "启动多Agent协同完成复杂任务。三种模式：\n" +
@@ -125,7 +115,7 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
                 "- tasks: 任务分解后并行执行，适合可拆分为独立子任务的场景\n" +
                 "- workflow: 复杂多步骤流程编排（自动生成执行计划），适合有依赖关系的复杂任务";
     }
-    
+
     @Override
     public Map<String, Object> parameters() {
         Map<String, Object> params = new LinkedHashMap<>();
@@ -184,7 +174,7 @@ public class CollaborateTool implements Tool, StreamAwareTool, ExecutionContextA
 
         return params;
     }
-    
+
     @Override
     @SuppressWarnings("unchecked")
     public String execute(Map<String, Object> args) throws ToolException {

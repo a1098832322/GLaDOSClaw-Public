@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration;
 
+import lombok.RequiredArgsConstructor;
+import lombok.Getter;
+
 /**
  * Human-in-the-Loop 审批回调接口
  * <p>在协同流程的关键节点（如 Workflow 节点执行前、分层决策的最终决策层等），
@@ -26,9 +29,11 @@ public interface ApprovalCallback {
      */
     ApprovalResult requestApproval(ApprovalContext context);
 
+    @Getter
     /**
      * 审批上下文
      */
+    @RequiredArgsConstructor
     class ApprovalContext {
         /** 审批节点标识（如 Workflow 节点 ID） */
         private final String nodeId;
@@ -39,44 +44,18 @@ public interface ApprovalCallback {
         /** 关联的共享上下文 */
         private final SharedContext sharedContext;
 
-        public ApprovalContext(String nodeId, String description, String content,
-                               SharedContext sharedContext) {
-            this.nodeId = nodeId;
-            this.description = description;
-            this.content = content;
-            this.sharedContext = sharedContext;
-        }
-
-        public String getNodeId() {
-            return nodeId;
-        }
-
-        public String getDescription() {
-            return description;
-        }
-
-        public String getContent() {
-            return content;
-        }
-
-        public SharedContext getSharedContext() {
-            return sharedContext;
-        }
     }
 
+    @Getter
     /**
      * 审批结果
      */
+    @RequiredArgsConstructor
     class ApprovalResult {
         /** 是否批准 */
         private final boolean approved;
         /** 审批意见（批准或拒绝的理由） */
         private final String feedback;
-
-        public ApprovalResult(boolean approved, String feedback) {
-            this.approved = approved;
-            this.feedback = feedback;
-        }
 
         /**
          * 快速创建批准结果
@@ -92,12 +71,5 @@ public interface ApprovalCallback {
             return new ApprovalResult(false, feedback);
         }
 
-        public boolean isApproved() {
-            return approved;
-        }
-
-        public String getFeedback() {
-            return feedback;
-        }
     }
 }

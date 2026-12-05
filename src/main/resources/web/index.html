@@ -8,49 +8,58 @@
     <meta http-equiv="Expires" content="0">
     <title>GLaDOS Console</title>
     <link id="themeFavicon" rel="icon" type="image/png" href="/img/glados-logo.png?v=20260821a">
-    <script src="js/app-theme-bootstrap.js?v=20260827a"></script>
-    <link rel="stylesheet" href="/css/base.css?v=20260820i">
+    <script src="js/app-theme-bootstrap.js?v=20260921a"></script>
+    <link rel="stylesheet" href="/css/base.css?v=20260913b">
     <link rel="stylesheet" href="/css/sidebar.css?v=20260824a">
     <link rel="stylesheet" href="/css/layout.css?v=20260820e">
     <link rel="stylesheet" href="/css/cards.css?v=20260321e">
     <link rel="stylesheet" href="/css/buttons.css?v=20260321e">
     <link rel="stylesheet" href="/css/forms.css?v=20260826c">
-    <link rel="stylesheet" href="/css/chat-container.css?v=20260826b">
+    <link rel="stylesheet" href="/css/chat-container.css?v=20261026c">
     <link rel="stylesheet" href="/css/chat-scroll.css?v=20260821c">
     <link rel="stylesheet" href="/css/chat-welcome.css?v=20260321e">
-    <link rel="stylesheet" href="/css/chat-messages.css?v=20260821c">
+    <link rel="stylesheet" href="/css/chat-messages.css?v=20261026d">
     <link rel="stylesheet" href="/css/chat-buttons.css?v=20260321e">
-    <link rel="stylesheet" href="/css/chat-input.css?v=20260827a">
+    <link rel="stylesheet" href="/css/chat-input.css?v=20260919a">
     <link rel="stylesheet" href="/css/sessions.css?v=20260321e">
     <link rel="stylesheet" href="/css/cron.css?v=20260321e">
     <link rel="stylesheet" href="/css/workspace.css?v=20260321e">
-    <link rel="stylesheet" href="/css/config.css?v=20260826c">
+    <link rel="stylesheet" href="/css/config.css?v=20260913c">
     <link rel="stylesheet" href="/css/auth.css?v=20260820c">
     <link rel="stylesheet" href="/css/loading.css?v=20260321e">
     <link rel="stylesheet" href="/css/tool-calls.css?v=20260321e">
+    <link rel="stylesheet" href="/css/easter-egg.css?v=20261003">
     <link rel="stylesheet" href="/css/subagent.css?v=20260321e">
     <link rel="stylesheet" href="/css/collaboration.css?v=20260321e">
     <link rel="stylesheet" href="/css/agents.css?v=20260730">
-    <link rel="stylesheet" href="/css/teams.css?v=20260826c">
+    <link rel="stylesheet" href="/css/teams.css?v=20261014a">
     <link rel="stylesheet" href="/css/evolution-review.css?v=20260822b">
     <link rel="stylesheet" href="/css/markdown.css?v=20260321e">
     <link rel="stylesheet" href="/css/mcp.css?v=20260321e">
     <link rel="stylesheet" href="/css/token.css?v=20260821c">
-    <link rel="stylesheet" href="/css/responsive.css?v=20260824a">
+    <link rel="stylesheet" href="/css/dreams.css?v=20261014a">
+    <link rel="stylesheet" href="/css/responsive.css?v=20260919a">
     <link rel="stylesheet" href="/css/history-summary.css?v=20260321e">
     <link rel="stylesheet" href="/css/scrollbar.css?v=20260820d">
     <link rel="stylesheet" href="/css/model-management.css?v=20260321e">
     <link rel="stylesheet" href="/css/skill-marketplace.css?v=20260321e">
     <link rel="stylesheet" href="/css/plugins.css?v=20260701">
+    <link rel="stylesheet" href="/css/stream-recovery.css?v=20260929a">
     <link rel="stylesheet" href="/css/toast.css?v=20260321e">
     <link rel="stylesheet" href="/css/update.css?v=20260321e">
     <link rel="stylesheet" href="/css/guide.css?v=20260826a">
+    <link rel="stylesheet" href="/css/embedded-guide.css?v=20261014a">
     <link rel="stylesheet" href="/css/modal.css?v=20260321e">
-    <link rel="stylesheet" href="/css/neon-theme-preview.css?v=20260821f">
+    <link rel="stylesheet" href="/css/share-config.css?v=20261019a">
+    <link rel="stylesheet" href="/css/user-question-drawer.css?v=20261010a">
+    <link rel="stylesheet" href="/css/neon-theme-preview.css?v=20260913a">
+    <link rel="stylesheet" href="/css/minimal-mode.css?v=20260910a">
+    <link rel="stylesheet" href="/css/appearance.css?v=20260921a">
+    <link rel="stylesheet" href="/css/light-luxury.css?v=20260921a">
 </head>
 <body class="auth-pending">
     <div class="app">
-        <nav class="sidebar">
+        <nav class="sidebar" id="mainSidebar" aria-label="主导航">
             <div class="logo">
                 <img class="brand-logo" src="/img/glados-logo.png?v=20260820e" alt="GLaDOS">
                 <svg class="logo-mark" viewBox="0 0 48 48" role="img" aria-label="GLaDOS">
@@ -68,93 +77,121 @@
                     <circle class="logo-lens" cx="30" cy="16" r="2.9"/>
                     <circle class="logo-lens-highlight" cx="29" cy="15" r="0.8"/>
                 </svg>
-                <svg class="logo-icon legacy-logo" viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="5" y="8" width="110" height="55" rx="6" fill="#1a1a1a" stroke="#333" stroke-width="2"/>
-                    <rect x="10" y="12" width="105" height="42" rx="3" fill="#0a0a0a" stroke="#444" stroke-width="1.5"/>
-                    <circle cx="20" cy="22" r="1.5" fill="#22d3ee"/><circle cx="20" cy="27" r="1.5" fill="#22d3ee"/><circle cx="20" cy="32" r="1.5" fill="#22d3ee"/><circle cx="20" cy="37" r="1.5" fill="#22d3ee"/><circle cx="20" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="24" cy="22" r="1.5" fill="#22d3ee"/><circle cx="28" cy="22" r="1.5" fill="#22d3ee"/>
-                    <circle cx="24" cy="42" r="1.5" fill="#22d3ee"/><circle cx="28" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="28" cy="37" r="1.5" fill="#22d3ee"/><circle cx="28" cy="32" r="1.5" fill="#22d3ee"/>
-                    <circle cx="34" cy="22" r="1.5" fill="#22d3ee"/><circle cx="34" cy="27" r="1.5" fill="#22d3ee"/><circle cx="34" cy="32" r="1.5" fill="#22d3ee"/><circle cx="34" cy="37" r="1.5" fill="#22d3ee"/><circle cx="34" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="38" cy="42" r="1.5" fill="#22d3ee"/><circle cx="42" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="48" cy="32" r="1.5" fill="#22d3ee"/><circle cx="48" cy="37" r="1.5" fill="#22d3ee"/><circle cx="48" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="52" cy="27" r="1.5" fill="#22d3ee"/><circle cx="52" cy="32" r="1.5" fill="#22d3ee"/><circle cx="52" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="56" cy="27" r="1.5" fill="#22d3ee"/><circle cx="56" cy="32" r="1.5" fill="#22d3ee"/><circle cx="56" cy="37" r="1.5" fill="#22d3ee"/><circle cx="56" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="62" cy="22" r="1.5" fill="#22d3ee"/><circle cx="62" cy="27" r="1.5" fill="#22d3ee"/><circle cx="62" cy="32" r="1.5" fill="#22d3ee"/><circle cx="62" cy="37" r="1.5" fill="#22d3ee"/><circle cx="62" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="66" cy="22" r="1.5" fill="#22d3ee"/><circle cx="66" cy="27" r="1.5" fill="#22d3ee"/><circle cx="66" cy="37" r="1.5" fill="#22d3ee"/><circle cx="66" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="70" cy="27" r="1.5" fill="#22d3ee"/><circle cx="70" cy="32" r="1.5" fill="#22d3ee"/><circle cx="70" cy="37" r="1.5" fill="#22d3ee"/>
-                    <circle cx="76" cy="27" r="1.5" fill="#22d3ee"/><circle cx="76" cy="32" r="1.5" fill="#22d3ee"/><circle cx="76" cy="37" r="1.5" fill="#22d3ee"/>
-                    <circle cx="80" cy="22" r="1.5" fill="#22d3ee"/><circle cx="80" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="84" cy="27" r="1.5" fill="#22d3ee"/><circle cx="84" cy="32" r="1.5" fill="#22d3ee"/><circle cx="84" cy="37" r="1.5" fill="#22d3ee"/>
-                    <circle cx="90" cy="22" r="1.5" fill="#22d3ee"/><circle cx="94" cy="22" r="1.5" fill="#22d3ee"/><circle cx="98" cy="22" r="1.5" fill="#22d3ee"/>
-                    <circle cx="90" cy="27" r="1.5" fill="#22d3ee"/>
-                    <circle cx="94" cy="32" r="1.5" fill="#22d3ee"/><circle cx="98" cy="32" r="1.5" fill="#22d3ee"/><circle cx="102" cy="32" r="1.5" fill="#22d3ee"/>
-                    <circle cx="102" cy="36" r="1.5" fill="#22d3ee"/><circle cx="102" cy="42" r="1.5" fill="#22d3ee"/>
-                    <circle cx="98" cy="42" r="1.5" fill="#22d3ee"/><circle cx="94" cy="42" r="1.5" fill="#22d3ee"/><circle cx="90" cy="42" r="1.5" fill="#22d3ee"/>
-                    <rect x="45" y="65" width="30" height="4" rx="2" fill="#2a2a2a" stroke="#444" stroke-width="1"/>
-                    <rect x="35" y="69" width="50" height="3" rx="2" fill="#333" stroke="#444" stroke-width="1"/>
-                </svg>
                 <div class="logo-info">
                     <span class="logo-text">GLaDOS</span>
                     <span class="version-badge">v@project.version@</span>
                 </div>
+                <!-- 桌面端「收起导航」：收起后侧栏移出视野、内容区不再让位，
+                     展开入口是页头常驻的 ☰。窄屏由页头抽屉负责，此按钮隐藏。 -->
+                <button class="sidebar-hide-btn" id="sidebarHideBtn" type="button"
+                        aria-controls="mainSidebar" aria-expanded="true"
+                        aria-label="隐藏导航" title="隐藏导航">
+                    <span aria-hidden="true">«</span>
+                </button>
             </div>
             <div class="nav-section">
-                <div class="nav-group" data-group="chat">
-                    <div class="nav-group-header"><span class="nav-icon">💬</span><span>对话</span><span class="nav-arrow">▾</span></div>
-                    <div class="nav-group-items"><a href="#chat" class="nav-item active" data-page="chat"><span class="nav-icon">○</span><span>对话</span></a></div>
-                </div>
-                <div class="nav-group collapsed" data-group="control">
-                    <div class="nav-group-header"><span class="nav-icon">📡</span><span>控制</span><span class="nav-arrow">▾</span></div>
+                <div class="nav-group" data-group="workbench">
+                    <button class="nav-group-header" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">⌂</span><span>工作台</span><span class="nav-arrow" aria-hidden="true">▾</span></button>
                     <div class="nav-group-items">
-                        <a href="#channels" class="nav-item" data-page="channels"><span class="nav-icon">📶</span><span>通道</span></a>
-                        <a href="#sessions" class="nav-item" data-page="sessions"><span class="nav-icon">👤</span><span>会话</span></a>
+                        <a href="#chat" class="nav-item active" data-page="chat"><span class="nav-icon">○</span><span>对话</span></a>
+                        <a href="#sessions" class="nav-item" data-page="sessions"><span class="nav-icon">👤</span><span>会话记录</span></a>
                         <a href="#cron" class="nav-item" data-page="cron"><span class="nav-icon">⏰</span><span>定时任务</span></a>
-                        <a href="#evolution-review" class="nav-item" data-page="evolution-review"><span class="nav-icon">🧬</span><span class="nav-item-label">AI进化审核<span class="nav-review-badge" id="evolutionReviewBadge" hidden aria-live="polite" aria-label="待审核数量">0</span></span></a>
                     </div>
                 </div>
-                <div class="nav-group collapsed" data-group="agent">
-                    <div class="nav-group-header"><span class="nav-icon">⚡</span><span>智能体</span><span class="nav-arrow">▾</span></div>
+                <div class="nav-group" data-group="ai-capabilities">
+                    <button class="nav-group-header" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">⚡</span><span>AI 能力</span><span class="nav-arrow" aria-hidden="true">▾</span></button>
                     <div class="nav-group-items">
-                        <a href="#workspace" class="nav-item" data-page="workspace"><span class="nav-icon">📁</span><span>工作空间</span></a>
-                        <a href="#plugins" class="nav-item" data-page="plugins"><span class="nav-icon">🔌</span><span>插件</span></a>
+                        <a href="#agents" class="nav-item" data-page="agents"><span class="nav-icon">🤖</span><span>专家团</span></a>
+                        <a href="#teams" class="nav-item" data-page="teams"><span class="nav-icon">👥</span><span>团队协作</span></a>
                         <a href="#skills" class="nav-item" data-page="skills"><span class="nav-icon">🧩</span><span>技能</span></a>
-                        <a href="#skill-marketplace" class="nav-item" data-page="skill-marketplace"><span class="nav-icon">🛍️</span><span>Skill 市场</span></a>
-                        <a href="#mcp" class="nav-item" data-page="mcp"><span class="nav-icon">🖥️</span><span>MCP</span></a>
+                        <a href="#skill-marketplace" class="nav-item" data-page="skill-marketplace"><span class="nav-icon">🛍️</span><span>技能市场</span></a>
+                        <a href="#plugins" class="nav-item" data-page="plugins"><span class="nav-icon">🔌</span><span>插件</span></a>
+                        <a href="#mcp" class="nav-item" data-page="mcp"><span class="nav-icon">🖥️</span><span>外部工具（MCP）</span></a>
+                        <a href="#knowledge-base" class="nav-item" data-page="knowledge-base"><span class="nav-icon">📚</span><span>本地知识库</span></a>
+                        <a href="#web-tools" class="nav-item" data-page="web-tools"><span class="nav-icon">🌐</span><span>网络工具</span></a>
 <!--                        <a href="#collaboration" class="nav-item" data-page="collaboration"><span class="nav-icon">🤝</span><span>多 Agent 协同</span></a>-->
                     </div>
                 </div>
-                <div class="nav-group collapsed" data-group="team">
-                    <div class="nav-group-header"><span class="nav-icon">👥</span><span>AI 团队</span><span class="nav-arrow">▾</span></div>
+                <div class="nav-group" data-group="configuration">
+                    <button class="nav-group-header" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">⚙️</span><span>配置管理</span><span class="nav-arrow" aria-hidden="true">▾</span></button>
                     <div class="nav-group-items">
-                        <a href="#agents" class="nav-item" data-page="agents"><span class="nav-icon">🤖</span><span>Agent管理</span></a>
-                        <a href="#teams" class="nav-item" data-page="teams"><span class="nav-icon">👥</span><span>团队管理</span></a>
-                    </div>
-                </div>
-                <div class="nav-group collapsed" data-group="settings">
-                    <div class="nav-group-header"><span class="nav-icon">⚙️</span><span>设置</span><span class="nav-arrow">▾</span></div>
-                    <div class="nav-group-items">
-                        <a href="#models" class="nav-item" data-page="models"><span class="nav-icon">🔑</span><span>提供商配置</span></a>
+                        <a href="#models" class="nav-item" data-page="models"><span class="nav-icon">🔑</span><span>提供商</span></a>
                         <a href="#model-management" class="nav-item" data-page="model-management"><span class="nav-icon">📋</span><span>模型管理</span></a>
+                        <a href="#channels" class="nav-item" data-page="channels"><span class="nav-icon">📶</span><span>通道</span></a>
                         <a href="#environments" class="nav-item" data-page="environments"><span class="nav-icon">🌍</span><span>环境配置</span></a>
-                        <a href="#token-usage" class="nav-item" data-page="token-usage"><span class="nav-icon">📊</span><span>Token 用量</span></a>
-                        <a href="#update" class="nav-item" data-page="update"><span class="nav-icon">🔄</span><span>在线更新</span></a>
-                        <a href="#feedback" class="nav-item" data-page="feedback"><span class="nav-icon">💬</span><span>问题反馈</span></a>
+                        <a href="#team-deployment" class="nav-item" data-page="team-deployment"><span class="nav-icon">🧑‍💼</span><span class="nav-item-label">成员与权限<span class="nav-beta-tag">BETA</span></span></a>
                     </div>
                 </div>
-                <div class="nav-group collapsed" data-group="help">
-                    <div class="nav-group-header"><span class="nav-icon">📚</span><span>帮助</span><span class="nav-arrow">▾</span></div>
+                <div class="nav-group" data-group="operations">
+                    <button class="nav-group-header" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">◌</span><span>运行维护</span><span class="nav-arrow" aria-hidden="true">▾</span></button>
+                    <div class="nav-group-items">
+                        <a href="#token-usage" class="nav-item" data-page="token-usage"><span class="nav-icon">📊</span><span>Token 用量</span></a>
+                        <a href="#security-audit" class="nav-item" data-page="security-audit"><span class="nav-icon">🛡️</span><span>安全审计记录</span></a>
+                        <!-- 需求 §1.2B：原「进化审核」入口合并进记忆与梦境的「复盘与改进」，
+                             不再单列导航项；#evolution-review 深链仍可访问（逐步下线）。 -->
+                        <a href="#dreams" class="nav-item" data-page="dreams"><span class="nav-icon">🧠</span><span class="nav-item-label">记忆与梦境<span class="nav-review-badge" id="dreamsReviewBadge" hidden aria-live="polite" aria-label="待决策数量">0</span></span></a>
+                        <a href="#workspace" class="nav-item" data-page="workspace"><span class="nav-icon">📁</span><span>工作空间</span></a>
+                        <a href="#update" class="nav-item" data-page="update"><span class="nav-icon">🔄</span><span>在线更新</span></a>
+                    </div>
+                </div>
+                <div class="nav-group" data-group="help">
+                    <button class="nav-group-header" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">📚</span><span>帮助</span><span class="nav-arrow" aria-hidden="true">▾</span></button>
                     <div class="nav-group-items">
                         <a href="#guide" class="nav-item" data-page="guide"><span class="nav-icon">📖</span><span>用户手册</span></a>
+                        <a href="#feedback" class="nav-item" data-page="feedback"><span class="nav-icon">💬</span><span>问题反馈</span></a>
                     </div>
                 </div>
             </div>
         </nav>
         <main class="main-content">
-            <header class="page-header"><h1 class="page-title" id="pageTitle">对话</h1>
+            <header class="page-header">
+                <button class="nav-toggle" id="navToggle" type="button" aria-controls="mainSidebar" aria-expanded="false" aria-label="打开导航">☰<span>导航</span></button>
+                <h1 class="page-title" id="pageTitle">对话</h1>
                 <div class="page-header-actions">
+                    <button id="changePasswordBtn" class="btn btn-secondary" type="button" title="修改当前账号密码" style="display:none">改密</button>
                     <button id="logoutBtn" class="btn btn-secondary logout-btn" title="退出登录">退出</button>
-                    <button class="theme-toggle" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">🌙</button>
+                    <button id="guideLaunchBtn" class="guide-launch-button" type="button" title="打开操作指引" aria-label="打开操作指引">?</button>
+                    <div class="appearance-control">
+                        <button class="theme-toggle" id="themeToggle" type="button" title="外观设置" aria-label="外观设置" aria-haspopup="dialog" aria-expanded="false" aria-controls="appearancePanel">
+                            <span class="appearance-toggle-icon" aria-hidden="true">◐</span><span class="appearance-toggle-label">外观</span><span class="appearance-toggle-arrow" aria-hidden="true">▾</span>
+                        </button>
+                        <div class="appearance-panel" id="appearancePanel" role="dialog" aria-labelledby="appearancePanelTitle" hidden>
+                            <div class="appearance-panel-header">
+                                <h2 id="appearancePanelTitle">外观</h2>
+                                <button class="appearance-panel-close" id="appearancePanelClose" type="button" aria-label="关闭外观设置" title="关闭">×</button>
+                            </div>
+                            <fieldset class="appearance-scheme-fieldset">
+                                <legend>配色方案</legend>
+                                <div class="appearance-scheme-options" role="radiogroup" aria-label="配色方案">
+                                    <button class="appearance-scheme-option" type="button" role="radio" data-appearance-scheme="system" aria-checked="false">跟随系统</button>
+                                    <button class="appearance-scheme-option" type="button" role="radio" data-appearance-scheme="light" aria-checked="false">亮色</button>
+                                    <button class="appearance-scheme-option" type="button" role="radio" data-appearance-scheme="dark" aria-checked="false">暗色</button>
+                                </div>
+                                <p class="appearance-system-status" id="appearanceSystemStatus" hidden>当前系统：亮色</p>
+                            </fieldset>
+                            <div class="appearance-minimal-setting">
+                                <div class="appearance-setting-copy">
+                                    <strong>极简外观</strong>
+                                    <span>减少装饰与非必要动效，保留当前明暗配色</span>
+                                </div>
+                                <label class="appearance-switch" for="minimalAppearanceToggle">
+                                    <input id="minimalAppearanceToggle" type="checkbox" role="switch" aria-label="启用极简外观">
+                                    <span class="appearance-switch-track" aria-hidden="true"></span>
+                                </label>
+                            </div>
+                            <div class="appearance-luxury-setting" id="appearanceLuxurySetting" hidden>
+                                <div class="appearance-setting-copy">
+                                    <strong>效果强度</strong>
+                                    <span>仅亮色非极简外观可用：克制保留材质，标准明显可感知，华丽全量动效</span>
+                                </div>
+                                <div class="appearance-luxury-options" role="radiogroup" aria-label="效果强度">
+                                    <button class="appearance-luxury-option" type="button" role="radio" data-luxury-level="restrained" aria-checked="false">克制</button>
+                                    <button class="appearance-luxury-option" type="button" role="radio" data-luxury-level="standard" aria-checked="false">标准</button>
+                                    <button class="appearance-luxury-option" type="button" role="radio" data-luxury-level="opulent" aria-checked="false">华丽</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </header>
             <div class="page-content">
@@ -162,9 +199,28 @@
                 <div id="dynamic-pages-container"></div>
             </div>
         </main>
+        <button class="nav-drawer-backdrop" id="navDrawerBackdrop" type="button" aria-label="关闭导航" hidden></button>
     </div>
 
     <!-- Login Modal -->
+    <dialog id="changePasswordDialog" class="account-password-dialog" aria-labelledby="changePasswordTitle">
+        <form id="changePasswordForm" method="dialog">
+            <h2 id="changePasswordTitle">修改密码</h2>
+            <p>修改后当前账号的所有登录会话都会退出。</p>
+            <label for="currentAccountPassword">当前密码</label>
+            <input id="currentAccountPassword" type="password" autocomplete="current-password" required>
+            <label for="newAccountPassword">新密码（8-256 位）</label>
+            <input id="newAccountPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+            <label for="confirmAccountPassword">确认新密码</label>
+            <input id="confirmAccountPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+            <div id="changePasswordError" role="alert" hidden></div>
+            <div class="account-password-actions">
+                <button id="cancelChangePassword" class="btn btn-secondary" type="button">取消</button>
+                <button class="btn btn-primary" type="submit">确认修改</button>
+            </div>
+        </form>
+    </dialog>
+
     <div class="login-overlay" id="loginOverlay">
         <button class="login-theme-toggle" id="loginThemeToggle" type="button" title="切换主题" aria-label="切换主题">&#127769;</button>
         <div class="login-modal">
@@ -190,11 +246,11 @@
             <div class="login-body">
                 <div class="login-error" id="loginError" style="display: none;"></div>
                 <div class="form-group">
-                    <label>用户名</label>
+                    <label for="loginUsername">用户名</label>
                     <input type="text" class="form-control" id="loginUsername" placeholder="请输入用户名" autocomplete="username">
                 </div>
                 <div class="form-group">
-                    <label>密码</label>
+                    <label for="loginPassword">密码</label>
                     <input type="password" class="form-control" id="loginPassword" placeholder="请输入密码" autocomplete="current-password">
                 </div>
                 <button class="btn btn-primary btn-block" id="loginBtn">登录</button>
@@ -203,11 +259,11 @@
     </div>
 
     <!-- Modal -->
-    <div class="modal" id="modal">
+    <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="modalTitle">对话框</h3>
-                <button type="button" class="modal-close" id="modalClose">&times;</button>
+                <button type="button" class="modal-close" id="modalClose" aria-label="关闭对话框">&times;</button>
             </div>
             <div class="modal-body" id="modalBody"></div>
             <div class="modal-footer">
@@ -217,13 +273,60 @@
         </div>
     </div>
 
+    <!-- 页面级首次指引：独立容器，避免与任务流（embeddedGuide）DOM 冲突 -->
+    <div id="pageGuide" class="embedded-guide" hidden aria-live="polite">
+        <div class="embedded-guide-overlay" id="pageGuideOverlay" hidden aria-hidden="true"><div class="embedded-guide-spotlight" id="pageGuideSpotlight"></div></div>
+        <section class="embedded-guide-step page-guide-card" id="pageGuideCard" role="dialog" aria-modal="false" aria-labelledby="pageGuideTitle" hidden>
+            <div class="embedded-guide-step-heading page-guide-drag-handle" id="pageGuideDragHandle">
+                <span class="embedded-guide-kicker">📖 页面指引</span>
+                <button class="embedded-guide-close" id="pageGuideClose" type="button" aria-label="关闭页面指引" title="关闭">×</button>
+            </div>
+            <h2 id="pageGuideTitle"></h2>
+            <p id="pageGuideOverview"></p>
+            <ul class="page-guide-items" id="pageGuideItems"></ul>
+            <div class="embedded-guide-actions">
+                <button class="btn btn-secondary" id="pageGuideReplayBtn" type="button">重播当前页</button>
+                <button class="btn btn-primary" id="pageGuideOkBtn" type="button">知道了</button>
+            </div>
+        </section>
+    </div>
+
     <!-- Toast Notification -->
-    <div class="toast-container" id="toastContainer"></div>
+    <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+
+    <div id="embeddedGuide" class="embedded-guide" hidden aria-live="polite">
+        <div class="embedded-guide-overlay" id="embeddedGuideOverlay" hidden aria-hidden="true"><div class="embedded-guide-spotlight" id="embeddedGuideSpotlight"></div></div>
+        <div class="embedded-guide-welcome" id="embeddedGuideWelcome" role="dialog" aria-modal="false" aria-labelledby="embeddedGuideWelcomeTitle">
+            <div class="embedded-guide-heading">
+                <span class="embedded-guide-kicker">快速开始</span>
+                <button class="embedded-guide-close" id="embeddedGuideWelcomeClose" type="button" aria-label="稍后再看" title="稍后再看">×</button>
+            </div>
+            <h2 id="embeddedGuideWelcomeTitle">用四步完成首次配置</h2>
+            <p>操作指引只提示位置和状态，不会替你保存、发送或执行任何操作。</p>
+            <ol class="embedded-guide-task-list" id="embeddedGuideTaskList"></ol>
+            <div class="embedded-guide-actions">
+                <button class="btn btn-secondary" id="embeddedGuideSkipBtn" type="button">跳过</button>
+                <button class="btn btn-primary" id="embeddedGuideStartBtn" type="button">开始指引</button>
+            </div>
+        </div>
+        <section class="embedded-guide-step" id="embeddedGuideStep" role="status" aria-labelledby="embeddedGuideStepTitle" hidden>
+            <div class="embedded-guide-step-heading">
+                <span class="embedded-guide-kicker" id="embeddedGuideStepProgress">第 1 步</span>
+                <button class="embedded-guide-close" id="embeddedGuideStepClose" type="button" aria-label="关闭当前提示" title="关闭">×</button>
+            </div>
+            <h2 id="embeddedGuideStepTitle"></h2>
+            <p id="embeddedGuideStepBody"></p>
+            <div class="embedded-guide-status" id="embeddedGuideStepStatus"></div>
+            <div class="embedded-guide-actions">
+                <button class="btn btn-secondary" id="embeddedGuideLaterBtn" type="button">稍后</button>
+                <button class="btn btn-primary" id="embeddedGuideNextBtn" type="button">下一步</button>
+            </div>
+        </section>
+    </div>
 
     <!-- Markdown 渲染 -->
     <script defer src="js/marked.min.js"></script>
     <!-- SVG 转 Canvas 库 -->
-    <script defer src="js/umd.js"></script>
     <!-- GLaDOS Console JS - Core class definition (must load first) -->
     <script defer src="js/app-core.js"></script>
     <script defer src="js/app-logger.js?v=20260827a"></script>
@@ -231,27 +334,22 @@
     <script defer src="js/alert.js"></script>
     <script defer src="js/help-tooltips.js?v=20260826c"></script>
     <!-- GLaDOS Console JS - Feature modules (add methods to GLaDOSConsole.prototype) -->
-    <script defer src="js/app-foundation.js?v=20260827b"></script>
+    <script defer src="js/app-foundation.js?v=20261012a"></script>
+    <script defer src="js/app-guide-tour.js?v=20260923a"></script>
+    <script defer src="js/app-page-guide.js?v=20260923a"></script>
     <script defer src="js/app-mermaid.js"></script>
-    <script defer src="js/app-auth.js?v=20260822a"></script>
-    <script defer src="js/app-chat.js?v=20260827b"></script>
-    <script defer src="js/app-channels.js"></script>
-    <script defer src="js/app-sessions.js"></script>
-    <script defer src="js/app-cron.js?v=20260821a"></script>
-    <script defer src="js/app-workspace.js"></script>
-    <script defer src="js/app-skills.js?v=20260714"></script>
-    <script defer src="js/app-mcp.js?v=20260827b"></script>
-    <script defer src="js/app-models.js?v=20260827a"></script>
+    <script defer src="js/app-auth.js?v=20260921a"></script>
+    <script defer src="js/app-chat.js?v=20261026d"></script>
+    <script defer src="js/app-chat-selection.js?v=20261026d"></script>
     <script defer src="js/app-tokens.js?v=20260821b"></script>
-    <script defer src="js/app-marketplace.js?v=20260824b"></script>
-    <script defer src="js/app-plugins.js?v=20260824b"></script>
     <script defer src="js/app-collaboration.js"></script>
-    <script defer src="js/app-agents.js?v=20260827b"></script>
-    <script defer src="js/app-teams.js?v=20260827c"></script>
-    <script defer src="js/app-update.js"></script>
-    <script defer src="js/app-feedback.js?v=20260822b"></script>
-    <script defer src="js/app-evolution.js?v=20260824a"></script>
-    <script defer src="js/app-guide.js?v=20260826c"></script>
+    <script defer src="js/app-models.js?v=20261013a"></script>
+    <script defer src="js/app-share-config.js?v=20261019a"></script>
+    <script defer src="js/app-presence.js"></script>
+    <script defer src="js/app-easter-egg.js?v=20261003"></script>
+    <!-- FR-UI-R01：页面模块（channels/sessions/cron/workspace/skills/mcp/
+         marketplace/plugins/dreams/agents/teams/update/feedback/evolution/guide）
+         改为按需加载（app-foundation.js pageAssetManifest），首次进入对应页面时加载 -->
     <!-- Initialize the application after all modules are loaded -->
     <script defer src="js/app-bootstrap.js?v=20260827a"></script>
 </body>

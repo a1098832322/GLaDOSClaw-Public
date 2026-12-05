@@ -1,0 +1,35 @@
+{"text": "帮我修一下这个报错，跑一下测试看看还有没有失败", "expected": ["coding", "testing"]}
+{"text": "编译报错了，这个报错看不懂，帮我改代码", "expected": ["coding"]}
+{"text": "在 ReActExecutor.java 里这个空指针异常怎么修", "expected": ["coding"]}
+{"text": "帮我实现一个函数，把这段逻辑抽出来复用", "expected": ["coding"]}
+{"text": "跑一下测试，把失败的用例都修掉", "expected": ["testing"]}
+{"text": "帮我改代码：这个接口报错，返回 500", "expected": ["coding"]}
+{"text": "代码审查一下我刚才的改动有没有问题", "expected": ["coding"]}
+{"text": "补个单测覆盖刚才修的边界条件", "expected": ["coding", "testing"]}
+{"text": "编译报错说找不到符号，帮我看看哪里写错了", "expected": ["coding"]}
+{"text": "git commit 的时候把无关文件带进去了，帮我改一下提交", "expected": ["coding"]}
+{"text": "这个 stack trace 帮我定位到具体是哪行代码的问题", "expected": ["coding"]}
+{"text": "帮我把 utils.py 里重复的解析逻辑重构这段，合并成一个", "expected": ["coding"]}
+{"text": "npm test 挂了三个用例，帮我修 bug", "expected": ["coding", "testing"]}
+{"text": "实现这个功能：点击导出按钮后生成配置文件", "expected": ["coding"]}
+{"text": "改一下这个方法，参数改成可选的", "expected": ["coding"]}
+{"text": "提交代码之前先帮我做一次代码审查", "expected": ["coding"]}
+{"text": "mvn build 一直失败，帮我改代码解决依赖冲突", "expected": ["coding"]}
+{"text": "这个报错是线程安全问题吗，帮我修 bug", "expected": ["coding"]}
+{"text": "refactor 一下这段状态机代码，太长了", "expected": ["coding"]}
+{"text": "帮我写个 unit test，测这个分页逻辑", "expected": ["coding"]}
+{"text": "改代码前先跑一下测试确认基线是绿的", "expected": ["coding", "testing"]}
+{"text": "这个 nullpointer 每次并发请求都会出现，帮我改代码加锁", "expected": ["coding"]}
+{"text": "办公软件又打不开了，怎么办", "expected": []}
+{"text": "打印机连不上，帮我看看", "expected": []}
+{"text": "我想报个编程入门课，有什么推荐", "expected": []}
+{"text": "程序不见了，桌面上图标没了", "expected": []}
+{"text": "程序员工资一般多少", "expected": []}
+{"text": "帮我写一封给客户的道歉邮件", "expected": ["writing"]}
+{"text": "买键盘有什么推荐，写代码舒服的", "expected": []}
+{"text": "怎么卸载程序，Mac 上彻底删除", "expected": []}
+{"text": "帮我做一张宣传海报的图片", "expected": []}
+{"text": "这篇文章帮我润色一下开头", "expected": []}
+{"text": "打印店几点关门，我附近那家", "expected": []}
+{"text": "帮我写一封产品发布邮件，不涉及代码修改", "expected": ["writing"]}
+{"text": "手机应用程序闪退，怎么清理缓存", "expected": []}

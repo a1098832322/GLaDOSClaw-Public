@@ -65,6 +65,28 @@
     color: var(--text);
 }
 
+/* 提示里的后续动作入口（例如"请先配置提供商" -> "前往提供商配置"）：
+   没有它，用户看到警告后无从下手，也容易把"没有反应"误当成按钮坏了。 */
+.toast-action {
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.toast-action:hover,
+.toast-action:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
 /* Toast Types */
 .toast-success {
     background: var(--card);

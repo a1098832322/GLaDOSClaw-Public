@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.time.Instant;
 import java.nio.file.Path;
@@ -247,6 +248,8 @@ public class FailureDetector implements AutoCloseable {
             }
             return timestamps.isEmpty();
         });
+        successRateDropCooldown.entrySet().removeIf(entry ->
+                System.currentTimeMillis() - entry.getValue() >= SUCCESS_RATE_DROP_COOLDOWN_MS);
     }
 
     private static String truncate(String s, int max) {
@@ -305,6 +308,7 @@ public class FailureDetector implements AutoCloseable {
 
     // ==================== 检测结果 ====================
 
+    @Getter
     /**
      * 一次失败检测的结果。
      */
@@ -332,12 +336,6 @@ public class FailureDetector implements AutoCloseable {
             this.evidence = evidence != null ? Map.copyOf(evidence) : Map.of();
             this.detectedAt = Instant.now();
         }
-
-        public Type getType() { return type; }
-        public String getToolName() { return toolName; }
-        public String getDescription() { return description; }
-        public Map<String, Object> getEvidence() { return evidence; }
-        public Instant getDetectedAt() { return detectedAt; }
 
         public Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();

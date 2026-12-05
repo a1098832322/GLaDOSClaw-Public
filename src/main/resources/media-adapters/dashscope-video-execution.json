@@ -1,0 +1,41 @@
+{
+  "mode": "async",
+  "async_task": {
+    "protocol": "rest_json_task",
+    "submit": {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/video-generation/video-synthesis",
+      "add_headers": {
+        "X-DashScope-Async": "enable"
+      }
+    },
+    "response": {
+      "task_id_path": "$.output.task_id",
+      "pending_status_path": "$.output.task_status"
+    },
+    "poll": {
+      "method": "GET",
+      "path_template": "/api/v1/tasks/{task_id}",
+      "interval_ms": 3000,
+      "timeout_ms": 600000,
+      "max_attempts": 200,
+      "pending_statuses": [
+        "PENDING",
+        "RUNNING"
+      ],
+      "success_statuses": [
+        "SUCCEEDED"
+      ],
+      "failure_statuses": [
+        "FAILED",
+        "CANCELED"
+      ]
+    },
+    "result": {
+      "images_path": "$.output.video_url"
+    },
+    "extra_allowed_hosts": [
+      "*.aliyuncs.com"
+    ]
+  }
+}

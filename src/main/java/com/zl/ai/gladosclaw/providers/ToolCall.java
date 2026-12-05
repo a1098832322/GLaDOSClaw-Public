@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.providers;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.Map;
 
 /**
@@ -7,10 +10,26 @@ import java.util.Map;
  */
 public class ToolCall {
 
+    @Getter
+    @Setter
     private String id;
+    @Setter
+    @com.fasterxml.jackson.annotation.JsonProperty("callId")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String callId;
+
+    /** Old persisted Chat calls have no separate call_id. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getCallId() { return callId == null || callId.isBlank() ? id : callId; }
+    @Getter
+    @Setter
     private String type;
+    @Getter
+    @Setter
     private String name;
+    @Getter
     private Map<String, Object> arguments;
+    @Getter
     private FunctionCall function;
 
     public ToolCall() {
@@ -23,40 +42,8 @@ public class ToolCall {
         this.arguments = arguments;
     }
 
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        this.type = type;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public Map<String, Object> getArguments() {
-        return arguments;
-    }
-
     public void setArguments(Map<String, Object> arguments) {
         this.arguments = arguments;
-    }
-
-    public FunctionCall getFunction() {
-        return function;
     }
 
     public void setFunction(FunctionCall function) {
@@ -66,6 +53,8 @@ public class ToolCall {
         }
     }
 
+    @Getter
+    @Setter
     /**
      * Function call details (OpenAI format)
      */
@@ -81,20 +70,5 @@ public class ToolCall {
             this.arguments = arguments;
         }
 
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getArguments() {
-            return arguments;
-        }
-
-        public void setArguments(String arguments) {
-            this.arguments = arguments;
-        }
     }
 }

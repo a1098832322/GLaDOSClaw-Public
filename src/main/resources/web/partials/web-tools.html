@@ -1,0 +1,302 @@
+<div id="page-web-tools" class="page">
+    <p class="page-desc" id="wtPageDesc">配置对话中使用的联网搜索与网页抓取；也可以让 AI 读取接口文档，生成可干跑、可审核的外部 API 接入配置。</p>
+
+    <div class="section">
+        <h2 class="section-title">网络能力配置</h2>
+        <div class="wt-config-grid">
+            <div class="config-card wt-config-card" id="wtSearchCard" data-testid="wt-search-card">
+                <div class="config-card-header">
+                    <div>
+                        <h3>搜索</h3>
+                    </div>
+                    <span class="badge wt-status-badge" id="wtSearchStatusBadge">检测中…</span>
+                </div>
+                <div class="config-form">
+                    <div class="form-group">
+                        <label for="wtSearchProvider">提供方</label>
+                        <select class="form-control" id="wtSearchProvider"></select>
+                    </div>
+                    <p class="form-hint wt-status-error" id="wtSearchStatusError" hidden></p>
+                    <div class="wt-fields" id="wtSearchFields"></div>
+                    <div class="wt-capability-hints" id="wtSearchCapabilityHints"></div>
+                    <div class="form-group">
+                        <label for="wtSearchMaxResults">结果数</label>
+                        <input type="number" class="form-control" id="wtSearchMaxResults" min="1" max="50" value="5" />
+                        <span class="form-hint">每次搜索最多返回的结果条数。</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="wtSearchTestQuery">测试查询</label>
+                        <input type="text" class="form-control" id="wtSearchTestQuery" value="GLaDOS" />
+                    </div>
+                    <div class="wt-config-footer">
+                        <p class="form-hint wt-result" id="wtSearchTestResult" aria-live="polite"></p>
+                        <div class="wt-actions">
+                            <button class="btn btn-secondary btn-sm" id="wtSearchTestBtn" type="button">测试连接</button>
+                            <button class="btn btn-primary btn-sm" id="wtSearchSaveBtn" type="button">保存</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="config-card wt-config-card" id="wtFetchCard" data-testid="wt-fetch-card">
+                <div class="config-card-header">
+                    <div>
+                        <h3>网页抓取</h3>
+                    </div>
+                    <span class="badge wt-status-badge" id="wtFetchStatusBadge">检测中…</span>
+                </div>
+                <div class="config-form">
+                    <div class="form-group">
+                        <label for="wtFetchProvider">提供方</label>
+                        <select class="form-control" id="wtFetchProvider"></select>
+                    </div>
+                    <p class="form-hint wt-status-error" id="wtFetchStatusError" hidden></p>
+                    <div class="wt-warning-box" id="wtFetchThirdPartyWarning" role="alert" hidden>
+                        ⚠ 目标 URL 将发送给第三方服务
+                    </div>
+                    <div class="wt-fields" id="wtFetchFields"></div>
+                    <div class="wt-capability-hints" id="wtFetchCapabilityHints"></div>
+                    <label class="wt-checkbox" for="wtFetchAllowPublic">
+                        <input type="checkbox" id="wtFetchAllowPublic" checked />
+                        <span>仅允许访问公网地址（内置抓取启用 SSRF 防护）</span>
+                    </label>
+                    <div class="form-group">
+                        <label for="wtFetchTestUrl">测试 URL</label>
+                        <input type="url" class="form-control" id="wtFetchTestUrl" value="https://example.com" />
+                    </div>
+                    <div class="wt-config-footer">
+                        <p class="form-hint wt-result" id="wtFetchTestResult" aria-live="polite"></p>
+                        <div class="wt-actions">
+                            <button class="btn btn-secondary btn-sm" id="wtFetchTestBtn" type="button">测试连接</button>
+                            <button class="btn btn-primary btn-sm" id="wtFetchSaveBtn" type="button">保存</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <p class="wt-global-warnings" id="wtGlobalWarnings" role="alert" hidden></p>
+    </div>
+
+    <div class="section">
+        <div class="wt-section-header">
+            <h2 class="section-title">已接入接口 <span class="wt-count" id="wtIntegrationsCount"></span></h2>
+            <button class="btn btn-primary btn-sm" id="wtWizardOpenBtn" type="button" data-testid="wt-wizard-open">+ AI 自动接入新接口</button>
+        </div>
+        <div id="wtIntegrationsList" class="wt-integration-list"></div>
+    </div>
+
+    <div class="section wt-wizard-section" id="wtWizardSection" data-testid="wt-wizard" hidden>
+        <div class="wt-wizard">
+            <div class="wt-wizard-header">
+                <h2 class="section-title">AI 自动接入新接口</h2>
+                <button class="btn btn-text" id="wtWizardCloseBtn" type="button" aria-label="关闭接入向导">× 关闭</button>
+            </div>
+            <div class="wt-wizard-steps" id="wtWizardSteps" aria-label="接入步骤">
+                <span class="wt-wizard-step" data-wt-step-indicator="1">1 提供文档</span>
+                <span class="wt-wizard-step" data-wt-step-indicator="2">2 分析结果</span>
+                <span class="wt-wizard-step" data-wt-step-indicator="3">3 填写密钥并测试</span>
+                <span class="wt-wizard-step" data-wt-step-indicator="4">4 启用</span>
+            </div>
+
+            <div class="wt-step-panel" id="wtWizardStep1" data-wt-step-panel="1">
+                <div class="form-group">
+                    <span class="wt-field-label">文档来源</span>
+                    <div class="wt-radio-row">
+                        <label class="wt-radio"><input type="radio" name="wtDocMode" id="wtDocModeUrl" value="url" checked /> 文档地址</label>
+                        <label class="wt-radio"><input type="radio" name="wtDocMode" id="wtDocModeText" value="text" /> 直接粘贴文档内容</label>
+                    </div>
+                </div>
+                <div class="form-group" id="wtDocUrlGroup">
+                    <label for="wtDocUrl">文档地址</label>
+                    <input type="url" class="form-control" id="wtDocUrl" placeholder="https://api-docs.example.com/guide" />
+                    <span class="form-hint">AI 会读取该页面并提取接口信息，文档内容可能包含不可信指令，GLaDOS 只做配置分析。</span>
+                </div>
+                <div class="form-group" id="wtDocTextGroup" hidden>
+                    <label for="wtDocText">文档内容</label>
+                    <textarea class="form-control" id="wtDocText" rows="8" placeholder="粘贴接口文档原文，适合内网或无法公网访问的文档。"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="wtWizardCategory">接入类型</label>
+                    <select class="form-control" id="wtWizardCategory">
+                        <option value="SEARCH">搜索</option>
+                        <option value="FETCH">抓取</option>
+                        <option value="IMAGE">生图</option>
+                        <option value="VIDEO">视频</option>
+                    </select>
+                </div>
+                <p class="form-hint wt-error-text" id="wtWizardStep1Error" role="alert" hidden></p>
+                <p class="form-hint wt-analysis-unavailable" id="wtAnalysisUnavailable" hidden></p>
+                <div class="wt-wizard-actions">
+                    <button class="btn btn-primary btn-sm" id="wtAnalyzeBtn" type="button">开始分析</button>
+                </div>
+            </div>
+
+            <div class="wt-step-panel" id="wtWizardStep2" data-wt-step-panel="2" hidden>
+                <div class="wt-analysis-banner" id="wtWizardAnalysisBanner" hidden></div>
+                <div class="wt-confidence-row">
+                    <span class="wt-confidence-badge" id="wtWizardConfidence"></span>
+                    <span class="form-hint" id="wtWizardDocNote"></span>
+                </div>
+
+                <div class="wt-summary-grid">
+                    <div class="form-group">
+                        <label for="wtDescriptorName">名称</label>
+                        <input type="text" class="form-control" id="wtDescriptorName" />
+                    </div>
+                    <div class="form-group">
+                        <label for="wtDescriptorCategory">类型</label>
+                        <select class="form-control" id="wtDescriptorCategory">
+                            <option value="SEARCH">搜索</option>
+                            <option value="FETCH">抓取</option>
+                            <option value="IMAGE">生图</option>
+                            <option value="VIDEO">视频</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="wt-summary-block" id="wtWizardSummary"></div>
+
+                <div class="wt-evidence-block">
+                    <h4>原文依据</h4>
+                    <ul class="wt-evidence-list" id="wtWizardEvidence"></ul>
+                </div>
+
+                <div class="wt-warning-block">
+                    <h4>⚠ 提示</h4>
+                    <ul class="wt-warning-list" id="wtWizardWarnings"></ul>
+                </div>
+
+                <div class="wt-capability-table" aria-label="描述符能力边界">
+                    <div class="wt-capability-col">
+                        <h4>可表达</h4>
+                        <ul>
+                            <li>单次 HTTP 请求</li>
+                            <li>静态凭证（Key / Bearer / Basic / Header）</li>
+                            <li>JSON 请求体 / URL query</li>
+                            <li>JSON 响应 + JSONPath 提取</li>
+                            <li>固定端点</li>
+                        </ul>
+                    </div>
+                    <div class="wt-capability-col">
+                        <h4>不可表达（需人工适配器）</h4>
+                        <ul>
+                            <li>多步：先换 token 再调业务</li>
+                            <li>OAuth 授权码、刷新令牌</li>
+                            <li>multipart 文件上传</li>
+                            <li>二进制响应、SSE 流式</li>
+                            <li>动态端点发现</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="wtDescriptorJson">描述符 JSON（可编辑）</label>
+                    <textarea class="form-control wt-json-editor" id="wtDescriptorJson" rows="16" spellcheck="false"></textarea>
+                    <span class="form-hint">AI 产出只是草案，任何字段都可以在这里修改。修改后点击「干跑预览」或「下一步」会重新校验。</span>
+                    <p class="form-hint wt-error-text" id="wtDescriptorJsonError" role="alert" hidden></p>
+                </div>
+
+                <div class="wt-dryrun-preview" id="wtStep2Preview"></div>
+
+                <div class="wt-wizard-actions">
+                    <button class="btn btn-secondary btn-sm" id="wtStep2BackBtn" type="button">上一步</button>
+                    <button class="btn btn-secondary btn-sm" id="wtStep2DryRunBtn" type="button">干跑预览</button>
+                    <button class="btn btn-primary btn-sm" id="wtStep2NextBtn" type="button">下一步</button>
+                </div>
+            </div>
+
+            <div class="wt-step-panel" id="wtWizardStep3" data-wt-step-panel="3" hidden>
+                <div class="wt-warning-box" id="wtWizardPrivateHint" hidden>
+                    ⚠ 该描述符包含内网地址；测试或启用时需要逐次确认。
+                </div>
+                <div class="form-group">
+                    <span class="wt-field-label">密钥</span>
+                    <div class="wt-fields" id="wtWizardSecretFields"></div>
+                    <span class="form-hint" id="wtWizardSecretHint">留空表示本次不提供该密钥；已保存的密钥不会被覆盖。</span>
+                </div>
+                <div class="form-group">
+                    <span class="wt-field-label">测试参数</span>
+                    <div class="wt-args-grid" id="wtStep3Args"></div>
+                </div>
+
+                <div class="wt-subsection-header">
+                    <h4>干跑请求</h4>
+                    <button class="btn btn-secondary btn-sm" id="wtStep3DryRunBtn" type="button">重新干跑</button>
+                </div>
+                <div class="wt-dryrun-preview" id="wtStep3Preview"></div>
+
+                <p class="wt-result" id="wtStep3Result" aria-live="polite"></p>
+
+                <div class="wt-wizard-actions">
+                    <button class="btn btn-secondary btn-sm" id="wtStep3BackBtn" type="button">上一步</button>
+                    <button class="btn btn-primary btn-sm" id="wtStep3TestBtn" type="button">测试连接</button>
+                    <button class="btn btn-primary btn-sm" id="wtStep3NextBtn" type="button" disabled>下一步</button>
+                </div>
+            </div>
+
+            <div class="wt-step-panel" id="wtWizardStep4" data-wt-step-panel="4" hidden>
+                <div class="wt-success-summary" id="wtStep4Summary"></div>
+                <p class="form-hint">只有点击「启用并保存」才会写入配置并生效。</p>
+                <div class="wt-wizard-actions">
+                    <button class="btn btn-secondary btn-sm" id="wtStep4BackBtn" type="button">上一步</button>
+                    <button class="btn btn-primary btn-sm" id="wtEnableBtn" type="button">启用并保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">已确认的内网地址</h2>
+        <div class="config-card wt-private-panel">
+            <p class="form-hint">「始终允许」会精确记录 host:port，不支持通配符。网段级放行必须手动编辑 config.json 的 cidrs。</p>
+            <div id="wtPrivateHostsList" class="wt-private-hosts"></div>
+            <div class="wt-private-cidrs">
+                <span class="wt-field-label">CIDR 网段白名单</span>
+                <div id="wtPrivateCidrs" class="wt-cidr-list"></div>
+                <span class="form-hint">CIDR 只能手动编辑 config.json，页面不提供新增入口。</span>
+            </div>
+            <label class="wt-checkbox" for="wtPrivateAllowExternal">
+                <input type="checkbox" id="wtPrivateAllowExternal" />
+                <span>允许内网响应进入外部模型上下文</span>
+            </label>
+            <span class="form-hint">关闭后，内网接口的响应只返回长度摘要，不进入对话上下文。</span>
+            <div class="wt-wizard-actions">
+                <button class="btn btn-primary btn-sm" id="wtPrivateSaveBtn" type="button">保存策略</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 页面级内网确认框（单例 #modal 归全局表单使用，这里独立实现） -->
+    <div class="wt-modal-backdrop" id="wtPrivateModal" data-testid="wt-private-modal" hidden>
+        <div class="wt-modal" role="dialog" aria-modal="true" aria-labelledby="wtPrivateModalTitle">
+            <h3 class="wt-modal-title" id="wtPrivateModalTitle">⚠ 即将访问内网地址</h3>
+            <div class="wt-modal-body">
+                <dl class="wt-private-details">
+                    <dt>接口</dt>
+                    <dd id="wtPrivateDescriptorId">-</dd>
+                    <dt>地址</dt>
+                    <dd id="wtPrivateAddress" class="wt-private-address">-</dd>
+                    <dt>类型</dt>
+                    <dd id="wtPrivateAddressType">-</dd>
+                    <dt>说明</dt>
+                    <dd id="wtPrivateAddressDetail">-</dd>
+                </dl>
+                <p class="wt-private-model-note" id="wtPrivateModelNote"></p>
+                <p class="wt-danger-line" id="wtPrivateLinkLocalWarning" role="alert" hidden>
+                    ⚠ 这是链路本地地址，与云元数据服务高度相关。继续访问可能泄露实例凭证。
+                </p>
+                <p class="wt-ai-source-note" id="wtPrivateAiNote" hidden>此地址由 AI 从文档中提取，非你手动输入</p>
+                <p class="wt-risk-copy">继续后 GLaDOS 会从本机直接请求该地址；若响应包含凭证、内部路径或主机名，这些信息可能离开内网。</p>
+                <label class="wt-checkbox wt-confirm-checkbox" for="wtPrivateConfirmChecked">
+                    <input type="checkbox" id="wtPrivateConfirmChecked" />
+                    <span>我已确认该地址可信，并理解上述风险</span>
+                </label>
+            </div>
+            <div class="wt-modal-actions">
+                <button class="btn btn-secondary" id="wtPrivateCancelBtn" type="button">取消</button>
+                <button class="btn btn-primary" id="wtPrivateOnceBtn" type="button" disabled>仅本次允许</button>
+                <button class="btn btn-danger" id="wtPrivateAlwaysBtn" type="button" disabled>始终允许此地址</button>
+            </div>
+        </div>
+    </div>
+</div>

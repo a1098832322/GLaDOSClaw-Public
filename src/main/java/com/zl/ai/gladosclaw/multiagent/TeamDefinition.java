@@ -2,6 +2,8 @@ package com.zl.ai.gladosclaw.multiagent;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.*;
 
@@ -26,22 +28,31 @@ import java.util.*;
 public class TeamDefinition {
 
     /** 团队唯一标识 */
+    @Getter
+    @Setter
     @JsonProperty("id")
     private String id;
 
     /** 团队显示名称 */
+    @Getter
+    @Setter
     @JsonProperty("name")
     private String name;
 
     /** 团队描述 */
+    @Getter
+    @Setter
     @JsonProperty("description")
     private String description;
 
     /** 成员智能体 ID 列表 */
+    @Getter
     @JsonProperty("memberIds")
     private List<String> memberIds;
 
     /** 队长智能体 ID（可选） */
+    @Getter
+    @Setter
     @JsonProperty("leaderId")
     private String leaderId;
 
@@ -66,14 +77,19 @@ public class TeamDefinition {
     private long microkernelBudgetTokens = 0;
 
     /** 创建时间戳 */
+    @Getter
+    @Setter
     @JsonProperty("createdAt")
     private long createdAt;
 
     /** 更新时间戳 */
+    @Getter
+    @Setter
     @JsonProperty("updatedAt")
     private long updatedAt;
 
     /** 扩展元数据 */
+    @Getter
     @JsonProperty("metadata")
     private Map<String, String> metadata;
 
@@ -176,25 +192,11 @@ public class TeamDefinition {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-
-    public List<String> getMemberIds() { return memberIds; }
     public void setMemberIds(List<String> memberIds) {
         this.memberIds = memberIds != null ? memberIds : new ArrayList<>();
     }
-
-    public String getLeaderId() { return leaderId; }
-    public void setLeaderId(String leaderId) { this.leaderId = leaderId; }
 
     public String getHarnessMode() {
         return harnessMode == null || harnessMode.isBlank() ? "FOLLOW_SYSTEM" : harnessMode;
@@ -225,13 +227,6 @@ public class TeamDefinition {
     public long getMicrokernelBudgetTokens() { return Math.max(0, microkernelBudgetTokens); }
     public void setMicrokernelBudgetTokens(long value) { this.microkernelBudgetTokens = Math.max(0, value); }
 
-    public long getCreatedAt() { return createdAt; }
-    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
-
-    public long getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
-
-    public Map<String, String> getMetadata() { return metadata; }
     public void setMetadata(Map<String, String> metadata) {
         this.metadata = metadata != null ? metadata : new HashMap<>();
     }

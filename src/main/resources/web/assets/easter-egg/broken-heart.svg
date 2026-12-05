@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>破碎爱心</title>
+  <desc>双瓣红心与中央锯齿断裂。</desc>
+
+  <defs>
+    <linearGradient id="heart-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="var(--art-heart, #D75D70)"/>
+      <stop offset="1" stop-color="var(--art-heart-dark, #7B304C)"/>
+    </linearGradient>
+  </defs>
+  <path data-part="heart-left" d="M 256 174 C 214 96, 116 105, 116 185 C 116 267, 188 344, 256 414 L 260 372 L 234 305 L 265 253 L 233 205 L 251 150 Z" fill="url(#heart-grad)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-opacity="0.25" stroke-width="2"/>
+  <path data-part="heart-right" d="M 264 182 C 306 104, 404 113, 404 193 C 404 275, 332 352, 264 422 L 284 380 L 258 313 L 289 261 L 257 213 L 275 158 Z" fill="url(#heart-grad)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-opacity="0.25" stroke-width="2"/>
+  <ellipse cx="178" cy="138" rx="26" ry="16" fill="var(--art-heart, #F1A0AD)" opacity="0.65" transform="rotate(-24 178 138)"/>
+</svg>
+

@@ -1,8 +1,10 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
-import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.OperationApproval;
+import com.zl.ai.gladosclaw.security.OperationDescriptor;
 import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,14 +34,16 @@ import java.util.Map;
  * - 获取文档内容进行分析
  * - 读取数据文件进行处理
  */
-public class ReadFileTool implements Tool, SecurityApprovalAware {
+public class ReadFileTool implements Tool, SecurityApprovalAware, WorkspaceAware {
     
     private static final long MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
     
     private final SecurityGuard securityGuard;
     private volatile SecurityApprovalService approvalService;
     private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
-    
+    private final ThreadLocal<AgentExecutionContext> approvalExecutionContext = new ThreadLocal<>();
+    private final ThreadLocal<String> executionWorkspace = new ThreadLocal<>();
+
     public ReadFileTool() {
         this.securityGuard = null;
     }
@@ -85,13 +89,15 @@ public class ReadFileTool implements Tool, SecurityApprovalAware {
         // P2-FILE-01：相对路径统一基于 workspace 解析，与 WriteFile/EditFile 一致
         String resolvedPath = resolvePath(path);
 
-        // 安全检查
+        // 统一授权：目录范围与操作策略在一次决策里处理，只产生一张卡（A14）。
         if (securityGuard != null) {
-            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
-                    approvalSessionKey.get(), resolvedPath, false);
-            if (error != null) {
-                throw new SecurityException(error);
-            }
+            String policyError = com.zl.ai.gladosclaw.security.FileOperationApproval.check(
+                    securityGuard, approvalService, approvalSessionKey.get(),
+                    approvalExecutionContext.get(), name(), OperationDescriptor.OperationKind.FILE_READ,
+                    resolvedPath, true, false,
+                    "Agent 请求读取文件：" + resolvedPath, "read " + resolvedPath,
+                    executionWorkspace.get(), executionWorkspace.get());
+            if (policyError != null) throw new SecurityException(policyError);
         }
 
         try {
@@ -120,20 +126,25 @@ public class ReadFileTool implements Tool, SecurityApprovalAware {
 
     @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
     @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
-    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
+    @Override public void setApprovalExecutionContext(AgentExecutionContext context) {
+        if (context == null) approvalExecutionContext.remove(); else approvalExecutionContext.set(context);
+    }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); approvalExecutionContext.remove(); }
+    @Override public void setExecutionWorkspace(String workspace) { if (workspace == null) executionWorkspace.remove(); else executionWorkspace.set(workspace); }
+    @Override public void clearExecutionWorkspace() { executionWorkspace.remove(); }
 
     /**
      * P2-FILE-01：相对路径统一基于 workspace 解析（与 WriteFile/EditFile 一致）。
      * 如果 guard 存在且路径不是绝对路径，则相对于 workspace 解析。
      */
     private String resolvePath(String path) {
-        if (securityGuard == null || securityGuard.getWorkspace() == null) {
-            return path;
-        }
         Path p = Paths.get(path);
         if (p.isAbsolute()) {
             return path;
         }
+        String base = executionWorkspace.get();
+        if (base != null && !base.isBlank()) return Paths.get(base, path).normalize().toString();
+        if (securityGuard == null || securityGuard.getWorkspace() == null) return path;
         return Paths.get(securityGuard.getWorkspace(), path).normalize().toString();
     }
 }

@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -40,30 +43,47 @@ public class AgentMessage {
     }
 
     /** 消息唯一标识 */
+    @Getter
+    @Setter
     private String messageId;
 
     /** 发言 Agent 的唯一标识 */
+    @Getter
+    @Setter
     private String agentId;
 
     /** Agent 的角色名称（如"正方辩手"、"架构师"） */
+    @Getter
+    @Setter
     private String agentRole;
 
     /** 发言内容 */
+    @Getter
+    @Setter
     private String content;
 
     /** 发言时间戳 */
+    @Getter
+    @Setter
     private long timestamp;
 
     /** 消息类型（默认 OPINION） */
+    @Getter
+    @Setter
     private MessageType messageType;
 
     /** 目标角色名称（定向通信，null 表示广播给所有参与者） */
+    @Getter
+    @Setter
     private String targetRole;
 
     /** 回复的消息 ID（支持对话线程，null 表示顶层消息） */
+    @Getter
+    @Setter
     private String replyTo;
 
     /** 结构化附加数据（如投票选项、置信度、任务参数等） */
+    @Getter
     private Map<String, Object> structuredData;
 
     public AgentMessage() {
@@ -208,76 +228,7 @@ public class AgentMessage {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
-
-    public String getMessageId() {
-        return messageId;
-    }
-
-    public void setMessageId(String messageId) {
-        this.messageId = messageId;
-    }
-
-    public String getAgentId() {
-        return agentId;
-    }
-
-    public void setAgentId(String agentId) {
-        this.agentId = agentId;
-    }
-
-    public String getAgentRole() {
-        return agentRole;
-    }
-
-    public void setAgentRole(String agentRole) {
-        this.agentRole = agentRole;
-    }
-
-    public String getContent() {
-        return content;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public long getTimestamp() {
-        return timestamp;
-    }
-
-    public void setTimestamp(long timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public MessageType getMessageType() {
-        return messageType;
-    }
-
-    public void setMessageType(MessageType messageType) {
-        this.messageType = messageType;
-    }
-
-    public String getTargetRole() {
-        return targetRole;
-    }
-
-    public void setTargetRole(String targetRole) {
-        this.targetRole = targetRole;
-    }
-
-    public String getReplyTo() {
-        return replyTo;
-    }
-
-    public void setReplyTo(String replyTo) {
-        this.replyTo = replyTo;
-    }
-
-    public Map<String, Object> getStructuredData() {
-        return structuredData;
-    }
 
     public void setStructuredData(Map<String, Object> structuredData) {
         this.structuredData = structuredData;

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "kind": "engine",
+  "id": "glados-sprite2d",
+  "version": "1.0.0",
+  "displayName": "GLaDOS Sprite 2D Engine",
+  "bridgeVersion": "1.0.0",
+  "entry": "engine.js"
+}

@@ -12,22 +12,39 @@ import com.zl.ai.gladosclaw.runtime.ExecutionEvent;
 import com.zl.ai.gladosclaw.runtime.ExecutionEventStore;
 import com.zl.ai.gladosclaw.runtime.ExecutionEventType;
 import com.zl.ai.gladosclaw.runtime.ExecutionRecord;
+import lombok.Getter;
 
 /**
  * Harness 异步执行封装：executionId + Future + 状态轮询。
  */
 public class HarnessExecution {
 
+    @Getter
     private final String id;
+    @Getter
     private final Harness harness;
+    @Getter
     private final HarnessContext context;
     private volatile HarnessStatus status;
+    @Getter
     private volatile HarnessResult result;
     private Future<?> future;
+    @Getter
     private final long startedAt = System.currentTimeMillis();
     private final ExecutionEventStore eventStore;
     private final AtomicLong eventSequence = new AtomicLong();
+    @Getter
     private final ExecutionRecord executionRecord;
+
+    private static final com.zl.ai.gladosclaw.logger.GladosClawLogger logger =
+            com.zl.ai.gladosclaw.logger.GladosClawLogger.getLogger("harness");
+
+    /** 事件存储累计失败次数（可观测指标）。 */
+    private final AtomicLong eventStoreFailures = new AtomicLong();
+
+    /** 事件存储是否已降级。 */
+    private final java.util.concurrent.atomic.AtomicBoolean eventStoreDegraded =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public HarnessExecution(String id, Harness harness, HarnessContext context) {
         this(id, harness, context, ignored -> { });
@@ -45,7 +62,7 @@ public class HarnessExecution {
         if (context != null) {
             context.getMetadata().put("executionId", id);
             context.getMetadata().put("executionEventSink",
-                    (java.util.function.Consumer<ExecutionEvent>) this.eventStore::append);
+                    (java.util.function.Consumer<ExecutionEvent>) this::appendEventSafely);
         }
     }
 
@@ -109,25 +126,65 @@ public class HarnessExecution {
         if (future != null) future.cancel(true);
     }
 
-    public String getId() { return id; }
-    public Harness getHarness() { return harness; }
-    public HarnessContext getContext() { return context; }
-    public HarnessResult getResult() { return result; }
-    public long getStartedAt() { return startedAt; }
     public HarnessStatus getStatusDirect() { return status; }
 
     public java.util.List<ExecutionEvent> getEvents() { return eventStore.events(id); }
 
+    /**
+     * 发送执行事件。
+     *
+     * <p>事件持久化失败不阻断执行控制（丢审计不应杀掉任务），但**必须可见**：
+     * 此前这里是静默空 catch，本类连 logger 都没有，磁盘满/权限拒绝/JSONL 损坏时
+     * 执行记录会无声缺失，调用方仍以为一切正常（ARCH-P1-06）。现在失败会记日志、
+     * 计数并置降级标记，可通过 {@link #isEventStoreDegraded()} 与
+     * {@link #getEventStoreFailures()} 观测。</p>
+     */
     private void emit(ExecutionEventType type, Map<String, Object> payload) {
         ExecutionEvent event = new ExecutionEvent(UUID.randomUUID().toString(), id,
                 eventSequence.incrementAndGet(), System.currentTimeMillis(), type, payload);
+        appendEventSafely(event);
         try {
-            eventStore.append(event);
-        } catch (RuntimeException ignored) {
-            // Event persistence is observational; execution control remains live.
+            executionRecord.apply(event);
+        } catch (RuntimeException e) {
+            // 内存记录同样只是观测层，但不能让它打断 start()/执行流程
+            logger.warn("Failed to apply execution event to in-memory record",
+                    Map.of("executionId", id, "event", type.name(),
+                            "error", String.valueOf(e.getMessage())));
         }
-        executionRecord.apply(event);
     }
 
-    public ExecutionRecord getExecutionRecord() { return executionRecord; }
+    /**
+     * 写入事件存储，失败时降级而不抛出。
+     *
+     * <p>构造器暴露给 {@code executionEventSink} 的消费者也走这里，避免把
+     * 持久化异常抛回给调用方。</p>
+     */
+    private void appendEventSafely(ExecutionEvent event) {
+        try {
+            eventStore.append(event);
+        } catch (RuntimeException e) {
+            long failures = eventStoreFailures.incrementAndGet();
+            // 只在首次降级时打 warn，避免高频事件刷屏；后续失败仅累加计数
+            if (eventStoreDegraded.compareAndSet(false, true)) {
+                logger.warn("Execution event store unavailable, execution continues without audit trail",
+                        Map.of("executionId", id, "event", String.valueOf(event.type()),
+                                "failures", failures,
+                                "error", String.valueOf(e.getMessage())));
+            } else {
+                logger.debug("Execution event store still failing",
+                        Map.of("executionId", id, "failures", failures));
+            }
+        }
+    }
+
+    /** 事件存储是否已降级（至少一次写入失败且尚未恢复）。 */
+    public boolean isEventStoreDegraded() {
+        return eventStoreDegraded.get();
+    }
+
+    /** 事件存储累计失败次数，便于接入指标/告警。 */
+    public long getEventStoreFailures() {
+        return eventStoreFailures.get();
+    }
+
 }

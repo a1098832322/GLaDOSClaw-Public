@@ -34,6 +34,39 @@ public final class RemoteUrlValidator {
         return candidate;
     }
 
+    /**
+     * 放开式校验：仅要求 http/https、无用户凭据、主机可解析。
+     * 不做内网/公网限制，用于用户明确配置的自定义市场注册表同步。
+     */
+    public static URI requireResolvableUrl(String value) throws IOException {
+        final URI uri;
+        try {
+            uri = URI.create(value);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("无效的远程地址", e);
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                || uri.getHost() == null || uri.getHost().isBlank()
+                || uri.getUserInfo() != null) {
+            throw new IOException("远程地址必须是 http/https URL 且不含用户凭据");
+        }
+        return uri;
+    }
+
+    /**
+     * 同源校验（放开版）：允许 http/https 与内网地址，但下载地址仍必须与
+     * 市场地址使用相同的来源（scheme/host/port），避免下载被诱导到其他主机。
+     */
+    public static URI requireSameOrigin(String baseUrl, String candidateUrl) throws IOException {
+        URI base = requireResolvableUrl(baseUrl);
+        URI candidate = requireResolvableUrl(candidateUrl);
+        if (!sameOrigin(base, candidate)) {
+            throw new IOException("下载地址必须与技能市场使用相同的来源");
+        }
+        return candidate;
+    }
+
     private static boolean sameOrigin(URI left, URI right) {
         return left.getScheme().equalsIgnoreCase(right.getScheme())
                 && left.getHost().equalsIgnoreCase(right.getHost())
@@ -41,7 +74,9 @@ public final class RemoteUrlValidator {
     }
 
     private static int effectivePort(URI uri) {
-        return uri.getPort() == -1 ? 443 : uri.getPort();
+        if (uri.getPort() != -1) return uri.getPort();
+        // 未显式写端口时按 scheme 取默认端口，否则 HTTP 地址会被误判为 443。
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     private static void rejectNonPublicHost(String host) throws IOException {

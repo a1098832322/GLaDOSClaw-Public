@@ -8,6 +8,7 @@ import com.zl.ai.gladosclaw.collaboration.workflow.NodeResult;
 import com.zl.ai.gladosclaw.collaboration.workflow.WorkflowContext;
 import com.zl.ai.gladosclaw.collaboration.workflow.WorkflowNode;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,16 +21,13 @@ import java.util.concurrent.TimeUnit;
  * 并行节点执行器
  * 多 Agent 同时执行，并行处理任务
  */
+@RequiredArgsConstructor
 public class ParallelNodeExecutor implements NodeExecutor {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("workflow");
     private static final long DEFAULT_LAYER_TIMEOUT_MINUTES = 10;
 
     private final ExecutorService executor;
-
-    public ParallelNodeExecutor(ExecutorService executor) {
-        this.executor = executor;
-    }
 
     @Override
     public void execute(WorkflowNode node, NodeResult result, WorkflowContext context,

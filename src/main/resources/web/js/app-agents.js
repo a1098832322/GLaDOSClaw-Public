@@ -1,17 +1,25 @@
 // GLaDOS Web Console - Agents Module
 
 /**
- * 加载智能体列表
+ * 加载专家列表
  */
 GLaDOSConsole.prototype.loadAgents = async function (keepPage) {
+    const grid = document.getElementById('agentsGrid');
     const createBtn = document.getElementById('createAgentBtn');
     const refreshBtn = document.getElementById('refreshAgentsBtn');
 
     if (createBtn) createBtn.onclick = () => this.showAgentFormModal(null);
     if (refreshBtn) refreshBtn.onclick = () => this.loadAgents();
 
+    this.renderListLoading(grid);
     try {
-        const response = await this.authFetch('/api/agents');
+        // ARC-02：列表请求按页面 key 串行化，重复进入/刷新时旧响应作废。
+        const response = await this.guardedRequest('agents:list', '/api/agents');
+        if (!response) return;
+        if (!response.ok) {
+            this.handleListLoadFailure(grid, this.getHttpState(response), { detail: await this.getResponseErrorMessage(response, '专家列表加载失败'), onRetry: () => this.loadAgents() });
+            return;
+        }
         const data = await response.json();
 
         if (response.ok && data.agents) {
@@ -25,12 +33,13 @@ GLaDOSConsole.prototype.loadAgents = async function (keepPage) {
                 };
             }
             this.renderAgentCards();
+            this.markListDataLoaded(grid);
         } else {
-            this.showToast('加载智能体列表失败', 'error');
+            this.showToast('加载专家列表失败', 'error');
         }
     } catch (error) {
         GLaDOSLogger.error('Failed to load agents:', error);
-        this.showToast('加载失败：' + error.message, 'error');
+        this.handleListLoadFailure(grid, 'error', { detail: error.message, onRetry: () => this.loadAgents() });
     }
 };
 
@@ -42,6 +51,13 @@ GLaDOSConsole.prototype.filterAgents = function () {
         this.agentsPageState.currentPage = 1;
     }
     this.renderAgentCards();
+};
+
+/** 清除专家搜索关键词，只还原搜索框，不改变其他页面状态。 */
+GLaDOSConsole.prototype.clearAgentSearch = function () {
+    const input = document.getElementById('agentsSearchInput');
+    if (input) input.value = '';
+    this.filterAgents();
 };
 
 /**
@@ -82,7 +98,7 @@ GLaDOSConsole.prototype.updateAgentsPaginationUI = function () {
 };
 
 /**
- * 渲染智能体卡片（支持搜索过滤 + 分页）
+ * 渲染专家卡片（支持搜索过滤 + 分页）
  */
 GLaDOSConsole.prototype.renderAgentCards = function () {
     var grid = document.getElementById('agentsGrid');
@@ -93,12 +109,12 @@ GLaDOSConsole.prototype.renderAgentCards = function () {
     if (!s) {
         // fallback: 无分页时直接全量渲染
         if (!agents || agents.length === 0) {
-            grid.innerHTML = '<p class="empty-state">暂无智能体，点击"创建智能体"开始</p>';
+            this.renderDataState(grid, 'empty', { emptyTitle: '暂无专家', emptyDetail: '点击“创建专家”开始。' });
         } else {
             grid.innerHTML = agents.map(a => this.buildAgentCard(a)).join('');
         }
         var countEl = document.getElementById('agentCount');
-        if (countEl) countEl.textContent = '共 ' + agents.length + ' 个智能体';
+        if (countEl) countEl.textContent = '共 ' + agents.length + ' 个专家';
         return;
     }
 
@@ -107,7 +123,8 @@ GLaDOSConsole.prototype.renderAgentCards = function () {
     if (searchTerm) {
         agents = agents.filter(function (a) {
             return (a.name || '').toLowerCase().includes(searchTerm)
-                || (a.description || '').toLowerCase().includes(searchTerm);
+                || (a.description || '').toLowerCase().includes(searchTerm)
+                || (a.tags || []).some(function (t) { return String(t).toLowerCase().includes(searchTerm); });
         });
     }
 
@@ -120,10 +137,14 @@ GLaDOSConsole.prototype.renderAgentCards = function () {
     var pageAgents = agents.slice(start, start + s.pageSize);
 
     var countEl = document.getElementById('agentCount');
-    if (countEl) countEl.textContent = '共 ' + agents.length + ' 个智能体' + (searchTerm ? '（已筛选）' : '');
+    if (countEl) countEl.textContent = '共 ' + agents.length + ' 个专家' + (searchTerm ? '（已筛选）' : '');
 
     if (pageAgents.length === 0) {
-        grid.innerHTML = '<p class="empty-state">' + (searchTerm ? '没有匹配的智能体' : '暂无智能体，点击"创建智能体"开始') + '</p>';
+        this.renderDataState(grid, searchTerm ? 'filtered' : 'empty', {
+            emptyTitle: '暂无专家',
+            emptyDetail: '点击“创建专家”开始。',
+            onClearFilter: () => this.clearAgentSearch()
+        });
     } else {
         grid.innerHTML = pageAgents.map(a => this.buildAgentCard(a)).join('');
     }
@@ -147,7 +168,7 @@ GLaDOSConsole.prototype.renderAgentCards = function () {
 };
 
 /**
- * 构建单个智能体卡片 HTML
+ * 构建单个专家卡片 HTML
  */
 GLaDOSConsole.prototype.buildAgentCard = function (agent) {
     const statusClass = agent.status === 'active' ? 'active' :
@@ -166,6 +187,9 @@ GLaDOSConsole.prototype.buildAgentCard = function (agent) {
         ? '<span class="agent-warn-icon" title="' + (!hasModel ? '未配置模型' : '') + (!hasModel && !hasProvider ? ' / ' : '') + (!hasProvider ? '未配置提供商' : '') + '">⚠️</span>'
         : '';
     const desc = agent.description || (agent.systemPrompt ? agent.systemPrompt.substring(0, 100) : '暂无描述');
+    const tagsHtml = (agent.tags && agent.tags.length)
+        ? agent.tags.map(t => '<span class="agent-tag">' + this.escapeHtml(t) + '</span>').join('')
+        : '';
     const queueBadge = agent.queueSize > 0
         ? '<span class="agent-meta-badge" style="color:var(--warning);">📬 ' + agent.queueSize + ' 条消息</span>'
         : '';
@@ -189,12 +213,16 @@ GLaDOSConsole.prototype.buildAgentCard = function (agent) {
                     <span class="agent-meta-badge">🔧 ${toolCount} 工具</span>
                     ${queueBadge}
                 </div>
+                ${tagsHtml ? '<div class="agent-card-tags">' + tagsHtml + '</div>' : ''}
             </div>
             <div class="agent-card-actions">
+                <button class="btn btn-sm btn-primary" ${agent.availableForIdentityChat
+                    ? this.actionAttributes('openExpertChat', [agent.id])
+                    : 'disabled title="专家已停用或未配置身份 Prompt，不能开启对话"'}>💬 与专家对话</button>
                 <button class="btn btn-sm btn-secondary" ${this.actionAttributes('viewAgentDetail', [agent.id])}>详情</button>
                 <button class="btn btn-sm btn-secondary" ${this.actionAttributes('openAgentWorkspace', [agent.id])}>📁 产出</button>
                 <button class="btn btn-sm btn-secondary" ${this.actionAttributes('showAgentFormModal', [agent.id])}>编辑</button>
-                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('sendAgentMessageModal', [agent.id])}>消息</button>
+                <button class="btn btn-sm btn-secondary" ${this.actionAttributes('sendAgentMessageModal', [agent.id])} title="向专家的消息队列投递内容（团队协同用），不会打开与专家的主对话">发送队列消息</button>
                 <button class="btn btn-sm btn-danger" ${this.actionAttributes('deleteAgent', [agent.id])}>删除</button>
             </div>
         </div>
@@ -202,7 +230,7 @@ GLaDOSConsole.prototype.buildAgentCard = function (agent) {
 };
 
 /**
- * 显示智能体创建/编辑模态框
+ * 显示专家创建/编辑模态框
  */
 GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
     const self = this;
@@ -211,7 +239,7 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
     let models = [];
     let providers = [];
 
-    // 并行获取智能体详情、模型列表和提供商列表
+    // 并行获取专家详情、模型列表和提供商列表
     const fetches = [];
     if (isEdit) {
         fetches.push(this.authFetch('/api/agents/' + encodeURIComponent(agentId)));
@@ -226,7 +254,7 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
         if (resp.ok) {
             agent = await resp.json();
         } else {
-            this.showToast('获取智能体信息失败', 'error');
+            this.showToast('获取专家信息失败', 'error');
             return;
         }
     }
@@ -242,7 +270,7 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
         providers = Array.isArray(provData) ? provData : (provData.providers || []);
     }
 
-    const title = isEdit ? '编辑智能体' : '创建智能体';
+    const title = isEdit ? '编辑专家' : '创建专家';
 
     // 缓存模型数据供 provider 变更时过滤
     this._allModels = models;
@@ -279,7 +307,7 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
                 </div>
                 <div>
                     <label>提供商 <span class="optional">必选</span></label>
-                    <select id="agentFormProvider" onchange="app.filterModelsByProvider()">
+                    <select id="agentFormProvider" data-app-change-action="filter-models-by-provider">
                         ${providerOptions.join('')}
                     </select>
                 </div>
@@ -293,13 +321,21 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
             <div class="agent-form-row full">
                 <div>
                     <label>描述 <span class="optional">可选</span></label>
-                    <input type="text" id="agentFormDesc" value="${this.escapeHtml(agent ? (agent.description || '') : '')}" placeholder="一句话描述智能体的职责">
+                    <input type="text" id="agentFormDesc" value="${this.escapeHtml(agent ? (agent.description || '') : '')}" placeholder="一句话描述专家的职责">
                 </div>
             </div>
             <div class="agent-form-row full">
                 <div>
                     <label>系统提示词 (SOUL) <span class="optional">*必填</span></label>
-                    <textarea id="agentFormPrompt" placeholder="定义智能体的行为、专业领域和沟通风格...">${this.escapeHtml(agent ? (agent.systemPrompt || '') : '')}</textarea>
+                    <textarea id="agentFormPrompt" placeholder="定义专家的行为、专业领域和沟通风格...">${this.escapeHtml(agent ? (agent.systemPrompt || '') : '')}</textarea>
+                    <small style="color:#888;display:block;margin-top:4px;">此 Prompt 会作为该专家的预置身份注入主对话。它不能覆盖系统安全规则、用户权限或工具审批策略。</small>
+                </div>
+            </div>
+            <div class="agent-form-row full">
+                <div>
+                    <label>标签 <span class="optional">可选</span></label>
+                    <input type="text" id="agentFormTags" value="${this.escapeHtml(agent && agent.tags ? agent.tags.join(', ') : '')}" placeholder="用逗号分隔，例如：安全, 审计">
+                    <small style="color:#888;display:block;margin-top:4px;">用于选择器搜索与筛选，最多 12 个标签</small>
                 </div>
             </div>
         </div>
@@ -318,7 +354,9 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
                 description: document.getElementById('agentFormDesc').value.trim(),
                 model: document.getElementById('agentFormModel').value.trim(),
                 provider: document.getElementById('agentFormProvider').value.trim(),
-                systemPrompt: document.getElementById('agentFormPrompt').value.trim()
+                systemPrompt: document.getElementById('agentFormPrompt').value.trim(),
+                tags: (document.getElementById('agentFormTags')?.value || '')
+                    .split(',').map(t => t.trim()).filter(t => t)
             };
 
             if (!formData.name) {
@@ -360,7 +398,7 @@ GLaDOSConsole.prototype.showAgentFormModal = async function (agentId) {
 };
 
 /**
- * 保存智能体。成功返回 true，失败返回 false（供调用方决定是否保持弹窗打开）。
+ * 保存专家。成功返回 true，失败返回 false（供调用方决定是否保持弹窗打开）。
  */
 GLaDOSConsole.prototype.saveAgent = async function (formData, agentId) {
     try {
@@ -374,7 +412,7 @@ GLaDOSConsole.prototype.saveAgent = async function (formData, agentId) {
         });
 
         if (response.ok) {
-            this.showToast(agentId ? '智能体已更新' : '智能体创建成功', 'success');
+            this.showToast(agentId ? '专家已更新' : '专家创建成功', 'success');
             await this.loadAgents();
             return true;
         } else {
@@ -390,13 +428,13 @@ GLaDOSConsole.prototype.saveAgent = async function (formData, agentId) {
 };
 
 /**
- * 删除智能体
+ * 删除专家
  */
 GLaDOSConsole.prototype.deleteAgent = async function (agentId) {
     const self = this;
     this.showConfirm({
         title: '确认删除',
-        body: '<p>确定要删除这个智能体吗？此操作不可恢复。</p>',
+        body: '<p>确定要删除这个专家吗？此操作不可恢复。</p>',
         confirmText: '删除',
         cancelText: '取消',
         confirmClass: 'btn-danger',
@@ -406,7 +444,7 @@ GLaDOSConsole.prototype.deleteAgent = async function (agentId) {
                     method: 'DELETE'
                 });
                 if (response.ok) {
-                    self.showToast('智能体已删除', 'success');
+                    self.showToast('专家已删除', 'success');
                     await self.loadAgents();
                 } else {
                     self.showToast('删除失败', 'error');
@@ -420,7 +458,7 @@ GLaDOSConsole.prototype.deleteAgent = async function (agentId) {
 };
 
 /**
- * 查看智能体详情
+ * 查看专家详情
  */
 GLaDOSConsole.prototype.viewAgentDetail = async function (agentId) {
     try {
@@ -453,8 +491,11 @@ GLaDOSConsole.prototype.viewAgentDetail = async function (agentId) {
                     <p style="margin:2px 0;font-size:13px;"><strong>模型:</strong> ${this.escapeHtml(agent.model || '未设置')}</p>
                     <p style="margin:2px 0;font-size:13px;"><strong>工具:</strong> ${toolsDisplay}</p>
                     <p style="margin:2px 0;font-size:13px;"><strong>待处理消息:</strong> ${agent.queueSize || 0}</p>
+                    <p style="margin:2px 0;font-size:13px;"><strong>身份 Prompt:</strong> ${agent.promptConfigured ? '已配置' : '未配置'}</p>
+                    <p style="margin:2px 0;font-size:13px;"><strong>配置版本:</strong> <code>${this.escapeHtml(agent.configVersion || '—')}</code></p>
+                    <p style="margin:2px 0;font-size:13px;"><strong>标签:</strong> ${(agent.tags && agent.tags.length) ? agent.tags.map(t => this.escapeHtml(t)).join('、') : '无'}</p>
                     <p style="margin:2px 0;font-size:13px;"><strong>创建时间:</strong> ${createdAt}</p>
-                    <p style="margin:2px 0;font-size:13px;"><strong>平均得分:</strong> <span id="agentAvgScore" style="color:var(--text-secondary);">加载中...</span></p>
+                    <p style="margin:2px 0;font-size:13px;"><strong>平均得分:</strong> <span id="agentAvgScore" style="color:var(--text-secondary);">正在读取…</span></p>
                     <p style="margin:2px 0;font-size:13px;"><strong>历史团队:</strong> <span id="agentTeamCount">--</span></p>
                     <p style="margin:2px 0;font-size:13px;"><strong>当前队内评分:</strong> <span id="agentTeamScore">--</span></p>
                 </div>
@@ -463,8 +504,8 @@ GLaDOSConsole.prototype.viewAgentDetail = async function (agentId) {
                     <pre>${this.escapeHtml(agent.systemPrompt || '未设置')}</pre>
                 </div>
                 <div class="agent-detail-section" id="agentPrivateChats">
-                    <h4>📨 私聊记录</h4>
-                    <p style="font-size:12px;color:var(--text-secondary);">正在加载...</p>
+                    <h4>📨 团队私聊记录</h4>
+                    <div class="agent-private-chats-state"></div>
                 </div>
             </div>
         `;
@@ -488,55 +529,81 @@ GLaDOSConsole.prototype.viewAgentDetail = async function (agentId) {
  * 异步加载 agent 评分数据并更新详情弹窗。
  */
 GLaDOSConsole.prototype.loadAgentScores = async function (agentId) {
+    var avgEl = document.getElementById('agentAvgScore');
+    var tcEl = document.getElementById('agentTeamCount');
+    var tsEl = document.getElementById('agentTeamScore');
     try {
         var resp = await this.authFetch('/api/agents/' + encodeURIComponent(agentId) + '/scores');
-        if (!resp.ok) return;
+        if (!resp.ok) {
+            if (avgEl) avgEl.textContent = resp.status === 403 ? '暂无权限' : '暂不可用';
+            if (tcEl) tcEl.textContent = '—';
+            if (tsEl) tsEl.textContent = '—';
+            return;
+        }
         var data = await resp.json();
-        var avgEl = document.getElementById('agentAvgScore');
-        var tcEl = document.getElementById('agentTeamCount');
-        var tsEl = document.getElementById('agentTeamScore');
         if (avgEl) {
-            var avg = (typeof data.averageScore === 'number') ? data.averageScore.toFixed(2) : '--';
-            var color = avg === '--' ? 'var(--text-secondary)' :
+            var avg = (typeof data.averageScore === 'number') ? data.averageScore.toFixed(2) : '—';
+            var color = avg === '—' ? 'var(--text-secondary)' :
                 (parseFloat(avg) >= 8 ? '#22c55e' : (parseFloat(avg) >= 6 ? '#f59e0b' : '#ef4444'));
             avgEl.textContent = avg;
             avgEl.style.color = color;
         }
-        if (tcEl) tcEl.textContent = data.teamCount || 0;
+        if (tcEl) tcEl.textContent = typeof data.teamCount === 'number' ? data.teamCount : '—';
         if (tsEl) {
             var cts = data.currentTeamScore;
-            tsEl.textContent = (typeof cts === 'number') ? cts.toFixed(2) : '--';
+            tsEl.textContent = (typeof cts === 'number') ? cts.toFixed(2) : '—';
         }
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+        if (avgEl) avgEl.textContent = '读取失败';
+        if (tcEl) tcEl.textContent = '—';
+        if (tsEl) tsEl.textContent = '—';
+    }
 };
 
 GLaDOSConsole.prototype.loadPrivateChats = async function (agentId) {
     var self = this;
     var section = document.getElementById('agentPrivateChats');
     if (!section) return;
+    var stateEl = section.querySelector('.agent-private-chats-state');
+    if (!stateEl) return;
     var teamId = this._selectedTeamId;
     if (!teamId) {
-        section.innerHTML = '<h4>📨 私聊记录</h4><p style="font-size:12px;color:var(--text-secondary);">仅在团队群聊中可用</p>';
+        this.renderDataState(stateEl, 'empty', {
+            emptyTitle: '暂无团队私聊',
+            emptyDetail: '选择一个团队后，才能查看 Agent 成员之间的私聊记录。'
+        });
         return;
     }
     try {
         var resp = await this.authFetch('/api/teams/' + encodeURIComponent(teamId) + '/member/' + encodeURIComponent(agentId) + '/chats');
-        if (!resp.ok) { section.innerHTML = ''; return; }
+        if (!resp.ok) {
+            this.renderDataState(stateEl, this.getHttpState(resp), {
+                detail: await this.getResponseErrorMessage(resp, '私聊记录加载失败'),
+                onRetry: () => this.loadPrivateChats(agentId)
+            });
+            return;
+        }
         var data = await resp.json();
         var partners = data.partners || [];
         if (partners.length === 0) {
-            section.innerHTML = '<h4>📨 私聊记录</h4><p style="font-size:12px;color:var(--text-secondary);">暂无</p>';
+            this.renderDataState(stateEl, 'empty', {
+                emptyTitle: '暂无私聊记录',
+                emptyDetail: '该成员目前还没有与其他 Agent 成员产生私聊。'
+            });
             return;
         }
-        var html = '<h4>📨 私聊记录</h4>';
+        var html = '';
         partners.forEach(function (p) {
             html += '<div style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;font-size:13px;" ' +
-                'onclick="app.loadPrivateMessages(\'' + self.escapeJsString(agentId) + '\',\'' + self.escapeJsString(p.agentId) + '\',\'' + self.escapeJsString(p.agentName) + '\')">' +
+                self.actionAttributes('loadPrivateMessages', [agentId, p.agentId, p.agentName]) + '>' +
                 '🤖 ' + self.escapeHtml(p.agentName) + ' <span style="color:var(--primary);float:right;">查看 →</span></div>';
         });
-        section.innerHTML = html;
+        stateEl.innerHTML = html;
     } catch (e) {
-        section.innerHTML = '<h4>📨 私聊记录</h4><p style="font-size:12px;color:var(--text-secondary);">加载失败</p>';
+        this.renderDataState(stateEl, 'error', {
+            detail: e.message || '私聊记录加载失败',
+            onRetry: () => this.loadPrivateChats(agentId)
+        });
     }
 };
 
@@ -553,8 +620,8 @@ GLaDOSConsole.prototype.loadPrivateMessages = async function (agentId, otherId, 
         if (!resp.ok) { this.showToast('加载失败', 'error'); return; }
         var data = await resp.json();
         var msgs = data.messages || [];
-        var html = '<div style="margin-bottom:10px;"><button onclick="app.viewAgentDetail(\'' +
-            self.escapeJsString(agentId) + '\')" ' +
+        var html = '<div style="margin-bottom:10px;"><button ' +
+            self.actionAttributes('viewAgentDetail', [agentId]) + ' ' +
             'style="background:none;border:1px solid var(--border);border-radius:4px;padding:4px 12px;cursor:pointer;font-size:13px;color:var(--text-secondary);">' +
             '← 返回</button></div>' +
             '<div style="max-height:400px;overflow-y:auto;">';
@@ -573,20 +640,20 @@ GLaDOSConsole.prototype.loadPrivateMessages = async function (agentId, otherId, 
             });
         }
         html += '</div>';
-        this.showModal('📨 私聊记录：' + this.escapeHtml(otherName), html, null);
+        this.showModal('📨 团队私聊记录：' + this.escapeHtml(otherName), html, null);
     } catch (e) {
         this.showToast('加载失败：' + e.message, 'error');
     }
 };
 
 /**
- * 查看智能体的工作空间产出物。
+ * 查看专家的工作空间产出物。
  */
 GLaDOSConsole.prototype.openAgentWorkspace = async function (agentId) {
     try {
         const resp = await this.authFetch('/api/agents/' + encodeURIComponent(agentId));
         if (!resp.ok) {
-            this.showToast('获取智能体信息失败', 'error');
+            this.showToast('获取专家信息失败', 'error');
             return;
         }
         const agent = await resp.json();
@@ -619,7 +686,7 @@ GLaDOSConsole.prototype.openAgentWorkspace = async function (agentId) {
                     });
                     filesHtml += '</div>';
                 } else {
-                    filesHtml = '<p style="font-size:13px;color:var(--text-secondary);">目录为空，智能体尚未产生文件。</p>';
+                    filesHtml = '<p style="font-size:13px;color:var(--text-secondary);">目录为空，专家尚未产生文件。</p>';
                 }
             } else {
                 filesHtml = '<p style="font-size:13px;color:var(--text-secondary);">无法读取文件列表（状态码: ' + filesResp.status + '）。</p>';
@@ -639,10 +706,8 @@ GLaDOSConsole.prototype.openAgentWorkspace = async function (agentId) {
             filesHtml +
             '</div>' +
             '<div style="margin-top:12px;display:flex;gap:8px;">' +
-            '<button class="btn btn-primary btn-sm" onclick="app.openInExplorer(\'' +
-                self.escapeJsString(actualPath) + '\')">📂 在资源管理器中打开</button>' +
-            '<button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(\'' +
-                self.escapeJsString(actualPath) + '\').then(function(){app.showToast(\'路径已复制\',\'success\')})">📋 复制路径</button>' +
+            '<button class="btn btn-primary btn-sm" ' + self.actionAttributes('openInExplorer', [actualPath]) + '>📂 在资源管理器中打开</button>' +
+            '<button class="btn btn-secondary btn-sm" ' + self.actionAttributes('copy-path', [actualPath]) + '>📋 复制路径</button>' +
             '</div>' +
             '</div>';
 
@@ -675,13 +740,13 @@ GLaDOSConsole.prototype.openInExplorer = async function (folderPath) {
 };
 
 /**
- * 发送消息给智能体
+ * 发送消息给专家
  */
 GLaDOSConsole.prototype.sendAgentMessageModal = async function (agentId) {
     let agentName = agentId;
     let history = [];
     try {
-        // 并行获取智能体信息和对话历史
+        // 并行获取专家信息和对话历史
         const [agentResp, convResp] = await Promise.all([
             this.authFetch('/api/agents/' + encodeURIComponent(agentId)),
             this.authFetch('/api/agents/' + encodeURIComponent(agentId) + '/conversation')
@@ -805,5 +870,37 @@ GLaDOSConsole.prototype.filterModelsByProvider = function () {
     modelSelect.innerHTML = opts.join('');
     if (!hasCurrent && providerName) {
         this.showToast('请为该提供商选择模型', 'info');
+    }
+};
+
+/**
+ * 与专家对话（需求 §6.5/§13.2）：进入主对话并绑定该专家身份。
+ * 服务端校验权限/状态并恢复最近会话或创建新会话；失败留在专家团并显示原因。
+ */
+GLaDOSConsole.prototype.openExpertChat = async function (agentId) {
+    try {
+        const response = await this.authFetch('/api/expert-sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expertId: agentId, resume: true, source: 'expert_card' })
+        });
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            this.showToast('无法与该专家对话：' + (data.error || ('HTTP ' + response.status)), 'error');
+            return;
+        }
+        const data = await response.json();
+        // 与 jumpToChat 同构：先写 localStorage 再导航，避免与页面加载竞态。
+        // 不能直接调用 jumpToChat——它定义在 app-sessions.js，专家团页面未加载该脚本。
+        localStorage.setItem('glados_chat_session', data.sessionKey);
+        await Promise.resolve(this.navigateTo('chat', true)).then(() => {
+            this.switchChatSession(data.sessionKey);
+            this.showToast(data.created
+                ? '已创建与「' + data.expertName + '」的对话'
+                : '已恢复与「' + data.expertName + '」的对话', 'success');
+        });
+    } catch (error) {
+        GLaDOSLogger.error('Failed to open expert chat:', error);
+        this.showToast('打开专家会话失败：' + error.message, 'error');
     }
 };

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>GLaDOS 机械头部</title>
+  <desc>白色纵长机械面壳、黑色面板与单只黄色机械眼。</desc>
+
+  <defs>
+    <linearGradient id="glados-shell-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="var(--art-shell-light, #E7EEF3)"/>
+      <stop offset="1" stop-color="var(--art-shell-mid, #AFC2CF)"/>
+    </linearGradient>
+  </defs>
+  <g data-part="suspension">
+    <path data-part="cable" d="M 161 79 C 176 100, 188 126, 202 151" fill="none" stroke="var(--art-mechanic-dark, #172635)" stroke-width="10" stroke-linecap="round"/>
+    <path data-part="cable" d="M 207 67 C 224 96, 242 134, 258 171" fill="none" stroke="var(--art-mechanic-dark, #172635)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M 199 108 C 175 130, 160 150, 160 173 C 160 192, 178 206, 193 222 C 210 240, 232 224, 244 205" fill="none" stroke="var(--art-shell-mid, #AFC2CF)" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(-18 296 301)">
+    <path data-part="head-shell" d="M 261 210 H 341 C 356 210 369 223 369 238 L 361 388 C 359 405 345 417 328 417 H 258 C 241 417 233 405 233 388 L 236 238 C 236 223 246 210 261 210 Z" fill="url(#glados-shell-grad)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-opacity="0.3" stroke-width="2"/>
+    <line x1="262" y1="268" x2="340" y2="274" stroke="#AFC2CF" stroke-width="2" opacity="0.6"/>
+    <line x1="264" y1="300" x2="338" y2="306" stroke="#AFC2CF" stroke-width="2" opacity="0.5"/>
+    <rect data-part="face-panel" x="257" y="245" width="84" height="139" rx="18" fill="var(--art-mechanic-dark, #172635)" stroke="var(--art-mechanic-mid, #465A68)" stroke-width="4"/>
+    <g data-part="eye">
+      <circle cx="299" cy="286" r="22" fill="#05080D"/>
+      <circle cx="299" cy="286" r="18" fill="var(--art-mechanic-mid, #465A68)"/>
+      <circle cx="299" cy="286" r="12" fill="var(--art-amber, #FFC75E)"/>
+      <circle cx="295" cy="282" r="3" fill="var(--art-fire-light, #FFE39A)"/>
+    </g>
+    <rect x="266" y="341" width="38" height="4" rx="2" fill="#AFC2CF"/>
+    <rect x="266" y="355" width="32" height="4" rx="2" fill="#AFC2CF"/>
+  </g>
+  <g data-part="joint">
+    <circle cx="253" cy="206" r="37" fill="var(--art-mechanic-mid, #465A68)"/>
+    <circle cx="253" cy="206" r="26" fill="var(--art-mechanic-dark, #172635)"/>
+    <circle cx="244" cy="198" r="4" fill="#AFC2CF"/>
+    <circle cx="262" cy="198" r="4" fill="#AFC2CF"/>
+    <circle cx="253" cy="214" r="4" fill="#AFC2CF"/>
+  </g>
+</svg>
+

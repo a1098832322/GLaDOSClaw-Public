@@ -1,0 +1,39 @@
+{"text": "帮我写一篇关于远程办公的公众号文章，1500 字左右", "expected": ["writing"]}
+{"text": "写一份客户道歉邮件，语气诚恳一点", "expected": ["writing"]}
+{"text": "帮我润色一下这段周报，太啰嗦了", "expected": ["writing"]}
+{"text": "帮我起草一份产品发布文案，突出三个卖点", "expected": ["writing"]}
+{"text": "把这篇技术分享改写成博客文章，口语化一点", "expected": ["writing"]}
+{"text": "帮我写工作总结，本季度做了四件大事", "expected": ["writing"]}
+{"text": "先帮我列提纲，主题是团队协作工具的选型", "expected": ["writing"]}
+{"text": "这段太短了，帮我扩写到 500 字，细节再丰富些", "expected": ["writing"]}
+{"text": "帮我把这篇 3000 字的稿子缩写成一页", "expected": ["writing"]}
+{"text": "写个文案：双十一促销通知，发到会员群", "expected": ["writing"]}
+{"text": "帮我校对一下这份讲稿，看看有没有错别字", "expected": ["writing"]}
+{"text": "帮我写周报：本周完成了登录模块重构和两个 bug 修复", "expected": ["writing"]}
+{"text": "帮我写一篇文章总结这次事故复盘，给管理层看", "expected": ["writing"]}
+{"text": "写份邮件回复合作方，婉拒价格条款但要留余地", "expected": ["writing"]}
+{"text": "这篇宣传文案太平了，帮我改写，要有记忆点", "expected": ["writing"]}
+{"text": "帮我整理一份提纲，下周要给新人做入职培训", "expected": ["writing"]}
+{"text": "写个通知文案：周五下午系统维护，提前告知用户", "expected": ["writing"]}
+{"text": "帮我把这段中文公告校对一下，语法和标点", "expected": ["writing"]}
+{"text": "写一份 800 字的产品体验报告", "expected": ["writing"]}
+{"text": "这段演讲稿开头太平淡，帮我润色出冲击力", "expected": ["writing"]}
+{"text": "帮我写代码实现这个排序算法", "expected": ["coding"]}
+{"text": "帮我画个图说明系统架构", "expected": []}
+{"text": "帮我做个视频介绍产品功能", "expected": []}
+{"text": "帮我写测试用例覆盖登录逻辑", "expected": ["testing", "coding"]}
+{"text": "帮我写个脚本批量改文件名", "expected": ["coding"]}
+{"text": "帮我改代码，这个函数返回值不对", "expected": ["coding"]}
+{"text": "这篇文章的 PDF 帮我合并成一页打印", "expected": ["office"]}
+{"text": "帮我修 bug，页面上的按钮点不动", "expected": ["coding"]}
+{"text": "帮我把这个文档转成 PPT", "expected": ["office"]}
+{"text": "读一下这篇文章讲了什么，总结要点给我听", "expected": []}
+{"text": "帮我把这段话翻译成英文", "expected": []}
+{"text": "写个程序监控文件夹变化", "expected": ["coding"]}
+{"text": "在网页上撰写内容并自动点击发布", "expected": ["browser"]}
+{"text": "将这段英文翻译成中文", "expected": []}
+{"text": "解释一下这篇论文的主要观点", "expected": []}
+{"text": "查一下本周科技新闻并列出链接", "expected": []}
+{"text": "帮我把这段录音转写成文字", "expected": []}
+{"text": "这份合同有哪些风险，不用重写", "expected": []}
+{"text": "比较两篇论文的研究方法", "expected": []}

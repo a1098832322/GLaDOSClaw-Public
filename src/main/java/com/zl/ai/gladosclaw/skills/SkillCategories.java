@@ -2,9 +2,13 @@ package com.zl.ai.gladosclaw.skills;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
 
+@Getter
+@Setter
 /**
  * 技能分类和市场元数据
  * <p>
@@ -25,14 +29,8 @@ public class SkillCategories {
     public SkillCategories() {
     }
 
-    public List<SkillMetadata> getSkills() {
-        return skills;
-    }
-
-    public void setSkills(List<SkillMetadata> skills) {
-        this.skills = skills;
-    }
-
+    @Getter
+    @Setter
     /**
      * 技能元数据
      */
@@ -93,86 +91,6 @@ public class SkillCategories {
         private String subdir;
 
         public SkillMetadata() {
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getVersion() {
-            return version;
-        }
-
-        public void setVersion(String version) {
-            this.version = version;
-        }
-
-        public String getDescription() {
-            return description;
-        }
-
-        public void setDescription(String description) {
-            this.description = description;
-        }
-
-        public List<String> getTags() {
-            return tags;
-        }
-
-        public void setTags(List<String> tags) {
-            this.tags = tags;
-        }
-
-        public String getAuthor() {
-            return author;
-        }
-
-        public void setAuthor(String author) {
-            this.author = author;
-        }
-
-        public String getUploadTime() {
-            return uploadTime;
-        }
-
-        public void setUploadTime(String uploadTime) {
-            this.uploadTime = uploadTime;
-        }
-
-        public String getUpdateTime() {
-            return updateTime;
-        }
-
-        public void setUpdateTime(String updateTime) {
-            this.updateTime = updateTime;
-        }
-
-        public String getDownloadUrl() {
-            return downloadUrl;
-        }
-
-        public void setDownloadUrl(String downloadUrl) {
-            this.downloadUrl = downloadUrl;
-        }
-
-        public String getRepo() {
-            return repo;
-        }
-
-        public void setRepo(String repo) {
-            this.repo = repo;
-        }
-
-        public String getSubdir() {
-            return subdir;
-        }
-
-        public void setSubdir(String subdir) {
-            this.subdir = subdir;
         }
 
         /**

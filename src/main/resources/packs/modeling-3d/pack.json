@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "modeling-3d",
+  "version": "2.0.0",
+  "name": "3D 建模",
+  "description": "用 Three.js 脚本化建模，带只读网格检查、多角度渲染预览与视觉自检",
+  "icon": "cube",
+  "domains": [
+    "3d",
+    "modeling"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "3D 建模",
+        "3d建模",
+        "三维建模",
+        "建个模型",
+        "三维模型",
+        "3D 模型",
+        "网格检查",
+        "检查网格",
+        "拓扑检查",
+        "渲染模型",
+        "可打印模型",
+        "Three.js 建模",
+        "three.js建模"
+      ],
+      "en": [
+        "three.js",
+        "threejs",
+        "mesh modeling",
+        "3d model",
+        "stl model",
+        "render this model",
+        "make a 3d"
+      ]
+    },
+    "patterns": [
+      "\\b[A-Za-z0-9_.-]+\\.(stl|obj|fbx|gltf|glb)\\b",
+      "(?:建模|三维模型|3d\\s*模型|网格|拓扑|three\\.js|threejs|mesh|stl|gltf|fbx).{0,30}(?:模型|零件|角色|文件|检查|修复|导出|打印|材质|灯光|three\\.js|mesh|model|holes|angles)",
+      "(?:做|建|创建|制作|修改|细化|检查|渲染|导出|修复|调整|清理).{0,12}(?:3d\\s*(?:模型|建模)|三维模型|模型|网格|拓扑|three\\.js)|三维建模",
+      "\\b(?:create|build|model|inspect|render)\\b.{0,30}\\b(?:mesh|three\\.js|threejs|stl|gltf|fbx|3d model)\\b|\\bthree\\.?js\\b.{0,30}(?:文件|模型|建模|file|model|mesh)"
+    ],
+    "negative": [
+      "3D 打印机故障",
+      "3d打印机故障",
+      "打印机喷嘴",
+      "CSS 动画",
+      "css动画",
+      "Blender 建模",
+      "blender建模",
+      "二维海报",
+      "纯视频",
+      "建模课程",
+      "文件压缩工具"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [
+      {
+        "anyOf": [
+          "node"
+        ],
+        "hint": "安装 Node.js 22 LTS，并将 node 加入 PATH；在任务项目目录安装 three@0.160.1，无头预览另需 @napi-rs/canvas@0.1.80 和 gl@8.1.6"
+      }
+    ],
+    "python": [],
+    "tools": [
+      "read_file",
+      "exec",
+      "write_file",
+      "view_image",
+      "generate_image"
+    ],
+    "skills": [],
+    "models": []
+  },
+  "suggests": {
+    "packs": [
+      "image-gen"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "high"
+    }
+  },
+  "checklist": [
+    "运行只读网格检查且无未解释的非流形、反法线或面数预算错误",
+    "至少输出三个角度的渲染预览并用 view_image 自评迭代",
+    "交付可复现 Three.js 脚本、导出文件、面数与尺寸，打印用途附专项检查"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:352ab666be22a0258fbe18bfafc95a1760c23c04a08ea23dd401b0dea405b7f1",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

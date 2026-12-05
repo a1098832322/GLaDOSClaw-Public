@@ -27,7 +27,7 @@ public class SkillsSection implements ContextSection {
             appendInstalledSkillsSummary(sb, skillsSummary);
         }
         
-        appendSkillSelfLearningGuide(sb, context.getWorkspace(), context.getPythonExecutablePath());
+        appendSkillSelfLearningGuide(sb, context.effectiveWorkspace(), context.getPythonExecutablePath());
         
         return sb.toString();
     }

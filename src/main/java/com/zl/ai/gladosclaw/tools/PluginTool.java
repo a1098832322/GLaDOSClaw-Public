@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.tools;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.plugin.PluginEntry;
 import com.zl.ai.gladosclaw.plugin.PluginManager;
+import lombok.RequiredArgsConstructor;
 
 import java.util.Collection;
 import java.util.Map;
@@ -15,15 +16,12 @@ import java.util.Map;
  * - enable: 启用指定插件
  * - disable: 禁用指定插件
  */
+@RequiredArgsConstructor
 public class PluginTool implements Tool {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("agent.tool");
 
     private final PluginManager pluginManager;
-
-    public PluginTool(PluginManager pluginManager) {
-        this.pluginManager = pluginManager;
-    }
 
     @Override
     public String name() {

@@ -25,6 +25,12 @@
                 <button class="btn btn-success" id="downloadUpdateBtn" style="display:none;">⬇️ 下载更新</button>
                 <button class="btn btn-warning" id="applyUpdateBtn" style="display:none;">🚀 安装更新并重启</button>
             </div>
+            <div id="updateDataState" hidden></div>
+            <div class="update-notes">
+                <p><strong>版本号说明：</strong>“当前版本”来自正在运行的服务，可能与源码仓库的提交版本不同；日志与界面显示不一致时，以运行中的服务版本为准。</p>
+                <p><strong>校验与签名：</strong>更新包下载后会校验 checksum（SHA-256）；缺少校验和或校验不通过的更新包会被拒绝。是否要求来源签名由环境配置中的更新设置决定。本页面不展示校验和数值，接口暂未返回该字段。</p>
+                <p><strong>安装影响：</strong>安装更新会重启应用，进行中的会话与任务会中断。安装脚本会在覆盖前备份旧文件，并在安装失败时尝试自动回退；界面没有提供手动或一键回滚入口。请在确认没有正在执行的任务后再安装。</p>
+            </div>
         </div>
     </div>
 
@@ -49,11 +55,14 @@
         <div class="config-card">
             <h3>📝 更新日志</h3>
             <div class="changelog-content" id="changelogContent"></div>
-            <div style="margin-top: 8px; color: #888; font-size: 13px;">
+            <div style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
                 发布日期：<span id="releaseDate">-</span>
             </div>
-            <div style="margin-top: 4px; color: #888; font-size: 13px;">
+            <div style="margin-top: 4px; color: var(--text-secondary); font-size: 13px;">
                 文件大小：<span id="updateFileSize">-</span>
+            </div>
+            <div style="margin-top: 4px; color: var(--text-secondary); font-size: 13px;">
+                更新包类型：<span id="updatePackageType">-</span>
             </div>
         </div>
     </div>
@@ -62,7 +71,7 @@
     <div class="section" id="applySection" style="display: none;">
         <div class="config-card">
             <h3>🔄 正在应用更新...</h3>
-            <p style="color: #888;">更新包已下载，正在准备安装。应用将自动重启，请稍候...</p>
+            <p style="color: var(--text-secondary);">更新包已下载，正在准备安装。应用将自动重启，请稍候...</p>
             <div class="loading-spinner" style="margin: 20px auto;"></div>
         </div>
     </div>

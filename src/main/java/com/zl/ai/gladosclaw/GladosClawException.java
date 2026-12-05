@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw;
 
+import lombok.Getter;
+
+@Getter
 /**
  * GLaDOS 基础异常类
  *
@@ -16,9 +19,9 @@ package com.zl.ai.gladosclaw;
  * </p>
  */
 public class GladosClawException extends RuntimeException {
-    
+
     private final String errorCode;
-    
+
     /**
      * 构造异常
      * 
@@ -28,7 +31,7 @@ public class GladosClawException extends RuntimeException {
         super(message);
         this.errorCode = "UNKNOWN";
     }
-    
+
     /**
      * 构造异常
      * 
@@ -39,7 +42,7 @@ public class GladosClawException extends RuntimeException {
         super(message, cause);
         this.errorCode = "UNKNOWN";
     }
-    
+
     /**
      * 构造异常
      * 
@@ -49,7 +52,7 @@ public class GladosClawException extends RuntimeException {
         super(cause);
         this.errorCode = "UNKNOWN";
     }
-    
+
     /**
      * 构造异常
      * 
@@ -60,7 +63,7 @@ public class GladosClawException extends RuntimeException {
         super(message);
         this.errorCode = errorCode;
     }
-    
+
     /**
      * 构造异常
      * 
@@ -72,13 +75,5 @@ public class GladosClawException extends RuntimeException {
         super(message, cause);
         this.errorCode = errorCode;
     }
-    
-    /**
-     * 获取错误代码
-     * 
-     * @return 错误代码
-     */
-    public String getErrorCode() {
-        return errorCode;
-    }
+
 }

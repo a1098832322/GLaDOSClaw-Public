@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "engine",
+  "id": "shimeji",
+  "version": "1.1.0",
+  "revision": "5",
+  "displayName": "Shimeji 引擎",
+  "runtime": "java",
+  "jar": "shimeji.jar",
+  "conf": "conf",
+  "bridgeVersion": "1.0.0",
+  "license": "GPL-3.0",
+  "licenseFile": "LICENSE.txt",
+  "jvm": {
+    "maxHeapMb": 128,
+    "initialHeapMb": 32,
+    "options": [
+      "-XX:+UseSerialGC",
+      "-XX:MaxMetaspaceSize=96m",
+      "-XX:+ExitOnOutOfMemoryError"
+    ]
+  }
+}

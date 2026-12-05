@@ -1,0 +1,40 @@
+<div id="page-team-deployment" class="page">
+    <div class="page-desc-row">
+        <p class="page-desc">配置 Gateway 的人类团队登录、角色权限和成员。</p>
+        <div class="team-deployment-save-area">
+            <span class="team-deployment-save-status" id="teamDeploymentSaveStatus" role="status" aria-live="polite">尚未读取配置</span>
+            <button class="btn btn-primary" id="teamDeploymentSave">保存全部配置</button>
+        </div>
+    </div>
+
+    <div id="teamDeploymentState" hidden></div>
+    <div id="teamDeploymentContent">
+        <div class="team-deployment-notice">
+            <strong>部署模式说明</strong>
+            <span>启用后，团队成员会按这里的角色和权限访问 Gateway。修改认证配置后，请确认至少有一个可用的 owner 账号。</span>
+        </div>
+
+        <section class="team-settings-panel">
+            <div class="team-settings-heading">
+                <div><h2>部署设置</h2><p>先配置团队行为，再添加成员。</p></div>
+                <label class="team-toggle"><input type="checkbox" id="teamDeploymentEnabled"><span>启用人类团队模式</span></label>
+            </div>
+            <div class="team-settings-grid">
+                <div class="form-group"><label for="teamDefaultRole">新成员默认角色</label><select class="form-control" id="teamDefaultRole"></select><span class="form-hint">新成员创建时默认使用的角色。</span></div>
+                <div class="form-group"><label for="teamCoAuthorDomain">协作署名邮箱域</label><input class="form-control" id="teamCoAuthorDomain" placeholder="例如 example.com"><span class="form-hint">Git 协作署名使用的邮箱域。</span></div>
+                <label class="team-check-row"><input type="checkbox" id="teamProviderFallback"><span><strong>提供商（Provider）账号回退</strong><small>成员没有可用的个人账号时，允许使用全局提供商账号。</small></span></label>
+                <label class="team-check-row"><input type="checkbox" id="teamCoAuthorEnabled"><span><strong>启用 Git 协作署名</strong><small>按成员身份生成协作署名信息。</small></span></label>
+            </div>
+        </section>
+
+        <section class="team-deployment-section">
+            <div class="section-heading"><div><h2>成员</h2><p>管理登录身份、角色和启用状态。</p></div><button class="btn btn-secondary" id="teamAddUser">添加成员</button></div>
+            <div class="team-users-table-wrap"><table class="team-users-table"><thead><tr><th>成员</th><th>角色</th><th>身份来源</th><th>状态</th><th>操作</th></tr></thead><tbody id="teamUsersBody"></tbody></table></div>
+        </section>
+
+        <section class="team-deployment-section">
+            <div class="section-heading"><div><h2>角色权限</h2><p>角色权限会影响通道管理、会话访问和智能体使用范围。</p></div><button class="btn btn-secondary" id="teamAddRole">添加角色</button></div>
+            <div class="team-roles-grid" id="teamRolesGrid"></div>
+        </section>
+    </div>
+</div>

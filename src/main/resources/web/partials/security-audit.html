@@ -1,0 +1,49 @@
+<section id="page-security-audit" class="page security-audit-page" aria-labelledby="securityAuditTitle">
+    <div class="security-audit-header">
+        <div>
+            <h2 id="securityAuditTitle">安全审计记录</h2>
+            <p>只读查看授权判断与执行结果。授权允许不代表执行成功；待审批操作仍在主对话中处理。</p>
+        </div>
+        <div class="security-audit-header-actions">
+            <a class="btn btn-secondary" href="#environments?section=security" data-security-audit-settings>安全配置</a>
+            <button class="btn btn-secondary" id="securityAuditRefreshBtn" type="button">刷新</button>
+        </div>
+    </div>
+
+    <form class="security-audit-filters" id="securityAuditFilters">
+        <div class="security-audit-filter-grid">
+            <label>开始时间（本地时区）<input type="datetime-local" id="securityAuditFrom"></label>
+            <label>结束时间（本地时区）<input type="datetime-local" id="securityAuditTo"></label>
+            <label>决策<select id="securityAuditDecision"><option value="">全部决策</option><option value="ALLOWED">已允许</option><option value="APPROVED">已批准</option><option value="DENIED">已拒绝</option><option value="FAILED">执行失败</option><option value="SUCCEEDED">执行成功</option><option value="BLOCKED">执行阻断</option><option value="EXPIRED">已超时</option></select></label>
+            <label>审批方式<select id="securityAuditApprovalType" title="按审批来源筛选"><option value="">全部审批方式</option><option value="AI">AI 审批（含转人工）</option><option value="HUMAN">人工审批</option></select></label>
+            <details class="security-audit-advanced">
+                <summary>高级筛选</summary>
+                <div class="security-audit-advanced-grid">
+                    <label>工具<select id="securityAuditTool" title="候选值来自当前返回的审计记录"><option value="">全部工具</option></select></label>
+                    <label>规则<select id="securityAuditRule" title="候选值来自当前返回的审计记录"><option value="">全部规则</option></select></label>
+                    <label>会话<input type="text" id="securityAuditSession" list="securityAuditSessionChoices" autocomplete="off" placeholder="选择或输入会话" title="可从当前返回记录选择，也可手动输入"><datalist id="securityAuditSessionChoices"></datalist></label>
+                    <label>操作/审批 ID<input type="text" id="securityAuditOperation" list="securityAuditOperationChoices" autocomplete="off" placeholder="选择或输入 ID" title="可从当前返回记录选择，也可手动输入"><datalist id="securityAuditOperationChoices"></datalist></label>
+                    <label>审计模型<select id="securityAuditModel" title="候选值来自当前返回的审计记录"><option value="">全部审计模型</option></select></label>
+                    <label id="securityAuditActorGroup" hidden>主体<input type="text" id="securityAuditActor" list="securityAuditActorChoices" autocomplete="off" placeholder="选择或输入主体" title="可从当前返回记录选择，也可手动输入"><datalist id="securityAuditActorChoices"></datalist></label>
+                </div>
+            </details>
+        </div>
+        <div class="security-audit-filter-actions">
+            <button class="btn btn-primary" type="submit">应用筛选</button>
+            <button class="btn btn-secondary" id="securityAuditResetBtn" type="button">重置</button>
+            <span id="securityAuditScope" class="security-audit-scope" role="status"></span>
+        </div>
+    </form>
+
+    <div id="securityAuditNotice" class="security-audit-notice" role="status" aria-live="polite"></div>
+    <div id="securityAuditMeta" class="security-audit-meta"></div>
+    <div id="securityAuditGroups" class="security-audit-groups" aria-live="polite"></div>
+
+    <dialog id="securityAuditDetailDialog" class="security-audit-dialog" aria-labelledby="securityAuditDetailTitle">
+        <div class="security-audit-dialog-header">
+            <h3 id="securityAuditDetailTitle">操作详情</h3>
+            <button type="button" id="securityAuditDetailClose" class="security-audit-dialog-close" aria-label="关闭详情" title="关闭">×</button>
+        </div>
+        <div id="securityAuditDetailBody" class="security-audit-dialog-body"></div>
+    </dialog>
+</section>

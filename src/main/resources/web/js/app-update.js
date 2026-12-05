@@ -13,10 +13,23 @@ GLaDOSConsole.prototype.loadUpdatePage = async function () {
 GLaDOSConsole.prototype.checkUpdateStatus = async function () {
     const badge = document.getElementById('updateStatusBadge');
     const latestVer = document.getElementById('latestVersion');
+    const stateEl = document.getElementById('updateDataState');
+    if (stateEl) {
+        stateEl.hidden = false;
+        this.renderDataState(stateEl, 'loading');
+    }
 
     try {
-        const response = await this.authFetch('/api/update/status');
+        // ARC-02：状态读取按页面 key 串行化，重复进入/刷新时旧响应作废。
+        const response = await this.guardedRequest('update:status', '/api/update/status');
+        if (!response) return;
         const data = await response.json();
+        if (!response.ok) {
+            badge.textContent = '无法确认';
+            badge.className = 'update-status-badge error';
+            if (stateEl) this.renderDataState(stateEl, this.getHttpState(response), { detail: await this.getResponseErrorMessage(response, '更新状态加载失败'), onRetry: () => this.checkUpdateStatus() });
+            return;
+        }
 
         document.getElementById('currentVersion').textContent = data.currentVersion || '-';
 
@@ -39,10 +52,12 @@ GLaDOSConsole.prototype.checkUpdateStatus = async function () {
             document.getElementById('downloadSection').style.display = '';
             this.pollUpdateProgress();
         }
+        if (stateEl) stateEl.hidden = true;
     } catch (error) {
         badge.textContent = '检查失败';
         badge.className = 'update-status-badge error';
         latestVer.textContent = '-';
+        if (stateEl) this.renderDataState(stateEl, 'error', { detail: error.message || '更新状态加载失败', onRetry: () => this.checkUpdateStatus() });
     }
 };
 
@@ -79,20 +94,26 @@ GLaDOSConsole.prototype.bindUpdateEvents = function () {
                         const size = data.update.fileSize;
                         document.getElementById('updateFileSize').textContent = size
                             ? this.formatFileSize(size) : '-';
+                        const pkgTypeEl = document.getElementById('updatePackageType');
+                        if (pkgTypeEl) {
+                            pkgTypeEl.textContent = data.update.packageType === 'incr'
+                                ? '增量包（仅 jar）' : '完整包（jar + lib 依赖）';
+                        }
                     }
+                } else if (data.error) {
+                    badge.textContent = '检查失败';
+                    badge.className = 'update-status-badge error';
+                    document.getElementById('latestVersion').textContent = '-';
+                    const securityHint = data.error.includes('必须使用 HTTPS')
+                        && !data.error.includes('环境配置 > 安全配置')
+                        ? ' 可在环境配置 > 安全配置中关闭“强制使用 HTTPS 更新源”。'
+                        : '';
+                    this.showToast('检查更新失败: ' + data.error + securityHint, 'warning');
                 } else {
                     badge.textContent = '已是最新';
                     badge.className = 'update-status-badge up-to-date';
                     document.getElementById('latestVersion').textContent = data.currentVersion || '-';
-                    if (data.error) {
-                        const securityHint = data.error.includes('必须使用 HTTPS')
-                            && !data.error.includes('环境配置 > 安全配置')
-                            ? ' 可在环境配置 > 安全配置中关闭“强制使用 HTTPS 更新源”。'
-                            : '';
-                        this.showToast('检查更新失败: ' + data.error + securityHint, 'warning');
-                    } else {
-                        this.showToast('当前已是最新版本', 'info');
-                    }
+                    this.showToast('当前已是最新版本', 'info');
                 }
             } catch (error) {
                 badge.textContent = '检查失败';
@@ -164,11 +185,13 @@ GLaDOSConsole.prototype.bindUpdateEvents = function () {
  * 轮询下载进度。
  */
 GLaDOSConsole.prototype.pollUpdateProgress = function () {
-    if (this._updateProgressTimer) clearInterval(this._updateProgressTimer);
+    this.stopUpdateProgress();
 
     this._updateProgressTimer = setInterval(async () => {
         try {
-            const response = await this.authFetch('/api/update/status');
+            // ARC-02：轮询走 guardedRequest；离开更新页时被取消，回调不再触碰已卸载的 DOM。
+            const response = await this.guardedRequest('update:progress', '/api/update/status');
+            if (!response) return;
             const data = await response.json();
 
             const pct = Math.round((data.downloadProgress || 0) * 100);
@@ -179,7 +202,7 @@ GLaDOSConsole.prototype.pollUpdateProgress = function () {
                 this.formatFileSize(data.totalBytes || 0);
 
             if (!data.downloading && data.downloaded) {
-                clearInterval(this._updateProgressTimer);
+                this.stopUpdateProgress();
                 document.getElementById('downloadPercent').textContent = '100%';
                 document.getElementById('downloadProgressBar').style.width = '100%';
                 document.getElementById('downloadUpdateBtn').style.display = 'none';
@@ -188,7 +211,7 @@ GLaDOSConsole.prototype.pollUpdateProgress = function () {
             }
 
             if (data.error && !data.downloading) {
-                clearInterval(this._updateProgressTimer);
+                this.stopUpdateProgress();
                 this.showToast('下载失败: ' + data.error, 'error');
                 document.getElementById('downloadUpdateBtn').disabled = false;
                 document.getElementById('downloadUpdateBtn').textContent = '⬇️ 下载更新';
@@ -197,4 +220,15 @@ GLaDOSConsole.prototype.pollUpdateProgress = function () {
             // 轮询可能因各种原因失败，静默处理
         }
     }, 1000);
+};
+
+/**
+ * 停掉更新进度轮询（V-07）。离开更新页时调用：
+ * 此前该定时器只在“下载完成/失败”时自停，用户中途离页会让它一直每秒请求下去。
+ */
+GLaDOSConsole.prototype.stopUpdateProgress = function () {
+    if (this._updateProgressTimer) {
+        clearInterval(this._updateProgressTimer);
+        this._updateProgressTimer = null;
+    }
 };

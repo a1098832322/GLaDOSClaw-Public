@@ -1,14 +1,24 @@
 // GLaDOS Web Console - Mcp Module
 
 GLaDOSConsole.prototype.loadMcpServers = async function () {
+        const grid = document.getElementById('mcpServersGrid');
+        this.renderListLoading(grid);
         try {
-            const response = await this.authFetch('/api/mcp');
+            // ARC-02：列表请求按页面 key 串行化，重复进入/刷新时旧响应作废。
+            const response = await this.guardedRequest('mcp:list', '/api/mcp');
+            if (!response) return;
+            if (!response.ok) {
+                const state = this.getHttpState(response);
+                this.handleListLoadFailure(grid, state, { detail: await this.getResponseErrorMessage(response, 'MCP 服务器加载失败'), onRetry: () => this.loadMcpServers() });
+                return;
+            }
             const data = await response.json();
 
-            // 设置全局开关状态
+            // 设置全局开关状态：文案、checked、aria-checked 与开关样式
+            // 全部由同一个真实状态源驱动，避免“文案说启用、开关却关闭”的分裂。
+            this.setMcpEnabledState(data.enabled === true, false);
             const toggle = document.getElementById('mcpEnabledToggle');
-            toggle.checked = data.enabled;
-            toggle.onchange = () => this.toggleMcpEnabled(toggle.checked);
+            if (toggle) toggle.onchange = () => this.toggleMcpEnabled(toggle.checked);
 
             // 绑定添加按钮
             document.getElementById('addMcpServerBtn').onclick = () => this.showAddMcpServerModal();
@@ -17,7 +27,8 @@ GLaDOSConsole.prototype.loadMcpServers = async function () {
             const servers = data.servers || [];
 
             if (servers.length === 0) {
-                grid.innerHTML = '<p class="empty-state">未配置 MCP 服务器</p>';
+                this.markListDataLoaded(grid);
+                this.renderDataState(grid, 'empty', { emptyTitle: '未配置外部工具', emptyDetail: '添加 MCP 服务器后，外部工具会显示在这里。' });
                 return;
             }
 
@@ -79,23 +90,78 @@ GLaDOSConsole.prototype.loadMcpServers = async function () {
                     </div>
                 `;
             }).join('');
+            this.markListDataLoaded(grid);
         } catch (error) {
             GLaDOSLogger.error('Failed to load MCP servers:', error);
+            this.handleListLoadFailure(grid, 'error', { detail: error.message, onRetry: () => this.loadMcpServers() });
+        }
+};
+
+/**
+ * 统一渲染 MCP 全局开关：一个状态源同时驱动文案、checked、aria-checked、
+ * disabled 与开关样式。pending 表示请求进行中，期间禁用交互并显示进行中文案。
+ */
+GLaDOSConsole.prototype.setMcpEnabledState = function (enabled, pending) {
+        const toggle = document.getElementById('mcpEnabledToggle');
+        if (toggle) {
+            toggle.checked = enabled;
+            toggle.disabled = Boolean(pending);
+            toggle.setAttribute('aria-checked', String(enabled));
+        }
+        const label = toggle ? toggle.closest('.toggle-label') : null;
+        if (label) {
+            const span = label.querySelector('span:first-child');
+            if (span) {
+                if (pending) {
+                    span.textContent = enabled ? 'MCP 已启用，正在保存…' : 'MCP 已禁用，正在保存…';
+                } else {
+                    span.textContent = enabled ? 'MCP 已启用' : 'MCP 已禁用';
+                }
+            }
         }
 };
 
 GLaDOSConsole.prototype.toggleMcpEnabled = async function (enabled) {
+        // 提交前的已确认状态：请求失败时回到这个值，不展示虚假成功。
+        const previous = !enabled;
+        this.setMcpEnabledState(enabled, true);
         try {
-            await this.authFetch('/api/mcp', {
-                method: 'POST',
+            // PUT /api/mcp 是「更新全局开关」；POST 是「添加服务器」，
+            // 两者共用同一路径，用错方法会被后端按添加校验拒绝（400 Server name is required）。
+            const response = await this.authFetch('/api/mcp', {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enabled })
             });
+            if (!response.ok) {
+                const detail = await this.getResponseErrorMessage(response, '更新 MCP 状态失败');
+                GLaDOSLogger.error('Failed to toggle MCP:', response.status, detail);
+                this.setMcpEnabledState(previous, false);
+                this.showToast(detail, 'error');
+                return;
+            }
+            this.setMcpEnabledState(enabled, false);
+            // 开关只改配置：已注册的 MCP 工具不会在本次运行里热增删（避免工具集在回合中途变化）。
+            this.showMcpRestartHint(enabled);
+            this.showToast(enabled ? 'MCP 已启用' : 'MCP 已禁用', 'success');
         } catch (error) {
             GLaDOSLogger.error('Failed to toggle MCP:', error);
-            // 回滚 toggle 状态
-            document.getElementById('mcpEnabledToggle').checked = !enabled;
+            this.setMcpEnabledState(previous, false);
+            this.showToast('更新 MCP 状态失败：' + error.message, 'error');
         }
+};
+
+/**
+ * 总开关的作用范围提示：如实说明「已保存但需重启生效」，不假装运行时已热加载。
+ * 提示放在工具栏下方常驻，避免只靠会消失的 toast。
+ */
+GLaDOSConsole.prototype.showMcpRestartHint = function (enabled) {
+        const hint = document.getElementById('mcpEnabledRestartHint');
+        if (!hint) return;
+        hint.textContent = enabled
+            ? '配置已保存：MCP 工具的注册状态在重启 GLaDOS 后与开关一致。'
+            : '配置已保存：当前已注册的 MCP 工具会继续可用，直到重启 GLaDOS。';
+        hint.hidden = false;
 };
 
 GLaDOSConsole.prototype.showAddMcpServerModal = function () {
@@ -110,7 +176,7 @@ GLaDOSConsole.prototype.showAddMcpServerModal = function () {
             </div>
             <div class="form-group">
                 <label>传输类型</label>
-                <select class="form-control" id="mcpServerType" onchange="app.toggleMcpTypeFields()">
+                <select class="form-control" id="mcpServerType" data-app-change-action="toggle-mcp-type">
                     <option value="sse">SSE (HTTP)</option>
                     <option value="streamable-http">Streamable HTTP</option>
                     <option value="stdio">Stdio（本地进程）</option>
@@ -224,7 +290,7 @@ GLaDOSConsole.prototype.showEditMcpServerModal = async function (serverName) {
                 </div>
                 <div class="form-group">
                     <label>传输类型</label>
-                    <select class="form-control" id="editMcpType" onchange="app.toggleEditMcpTypeFields()">
+                    <select class="form-control" id="editMcpType" data-app-change-action="toggle-edit-mcp-type">
                         <option value="sse" ${serverType === 'sse' ? 'selected' : ''}>SSE (HTTP)</option>
                         <option value="streamable-http" ${serverType === 'streamable-http' ? 'selected' : ''}>Streamable HTTP</option>
                         <option value="stdio" ${isStdio ? 'selected' : ''}>Stdio（本地进程）</option>
@@ -376,7 +442,7 @@ GLaDOSConsole.prototype.testMcpServer = async function (serverName) {
                     <div class="mcp-tools-header">
                         <span class="mcp-status-icon">✅</span>
                         <strong>已连接</strong> — ${tools.length} 个可用工具
-                        <button class="btn btn-text btn-sm" onclick="document.getElementById('mcpTools-${this.escapeHtml(this.escapeJsString(serverName))}').style.display='none'" style="float:right">✕</button>
+                        <button class="btn btn-text btn-sm" data-app-action="close-mcp-tools" data-app-target="mcpTools-${this.escapeHtml(serverName)}" style="float:right">✕</button>
                     </div>
                     ${serverInfoHtml}
                     <div class="mcp-tools-list">${toolsHtml}</div>

@@ -231,3 +231,56 @@ body.auth-required .app {
     justify-content: flex-end;
     gap: 12px;
 }
+
+.account-password-dialog:not([open]) { display: none; }
+.account-password-dialog[open] {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(480px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 28px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 14px;
+    color: var(--text);
+    background: var(--card-reading, var(--card));
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .28);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+.account-password-dialog::backdrop {
+    background: rgba(15, 23, 42, .48);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+.account-password-dialog form { display: grid; gap: 12px; width: 100%; }
+.account-password-dialog h2 { margin: 0; color: var(--text); font-size: 20px; }
+.account-password-dialog p { margin: 0 0 4px; color: var(--text-secondary); line-height: 1.5; }
+.account-password-dialog label { color: var(--text); font-size: 14px; font-weight: 500; }
+.account-password-dialog input[type="password"] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+}
+.account-password-dialog input[type="password"]:focus {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 1px;
+    border-color: var(--primary);
+}
+.account-password-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+#changePasswordError { color: var(--danger-text, var(--error-strong, var(--error))); }
+@media (max-width: 480px) {
+    .account-password-dialog[open] { padding: 22px 18px; border-radius: 12px; }
+    .account-password-actions { flex-wrap: wrap; }
+}

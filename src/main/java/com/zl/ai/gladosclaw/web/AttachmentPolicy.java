@@ -14,10 +14,10 @@ public final class AttachmentPolicy {
     private static final Set<String> IMAGE_EXTENSIONS = Set.of(
             "jpg", "jpeg", "png", "gif", "webp");
     private static final Set<String> DOCUMENT_EXTENSIONS = Set.of(
-            "txt", "json", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx");
+            "txt", "md", "markdown", "json", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx");
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
             "jpg", "jpeg", "png", "gif", "webp",
-            "txt", "json", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx");
+            "txt", "md", "markdown", "json", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx");
 
     private AttachmentPolicy() {
     }
@@ -31,7 +31,8 @@ public final class AttachmentPolicy {
     }
 
     public static boolean isAllowedExtension(String extensionOrPath) {
-        return ALLOWED_EXTENSIONS.contains(extension(extensionOrPath));
+        return ALLOWED_EXTENSIONS.contains(extension(extensionOrPath))
+                || MediaFilePolicy.isMediaExtension(extensionOrPath);
     }
 
     /** 校验 data URI 中声明的 MIME 类型。SVG 不在白名单内，避免同源存储型 XSS。 */
@@ -42,7 +43,11 @@ public final class AttachmentPolicy {
         String normalized = mimeType.trim().toLowerCase(Locale.ROOT);
         return switch (normalized) {
             case "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp",
-                    "text/plain", "application/json", "application/pdf",
+                    "video/mp4", "video/x-m4v", "video/webm", "video/quicktime", "video/x-msvideo",
+                    "video/x-matroska", "video/mpeg", "video/3gpp", "audio/mpeg", "audio/mp4",
+                    "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg",
+                    "audio/opus", "audio/flac", "audio/webm",
+                    "text/plain", "text/markdown", "text/x-markdown", "application/json", "application/pdf",
                     "application/msword", "application/vnd.ms-excel",
                     "application/vnd.ms-powerpoint",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -60,6 +65,7 @@ public final class AttachmentPolicy {
             case "image/png" -> ".png";
             case "image/gif" -> ".gif";
             case "image/webp" -> ".webp";
+            case "text/markdown", "text/x-markdown" -> ".md";
             case "text/plain" -> ".txt";
             case "application/json" -> ".json";
             case "application/pdf" -> ".pdf";

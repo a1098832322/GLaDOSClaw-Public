@@ -3,11 +3,15 @@
 /* Main Content */
 .main-content {
     flex: 1;
-    margin-left: var(--sidebar-width);
+    margin-left: var(--sidebar-gutter);
     min-height: 100vh;
     overflow-x: hidden;
-    max-width: calc(100vw - var(--sidebar-width));
+    max-width: calc(100vw - var(--sidebar-gutter));
     box-sizing: border-box;
+    /* 纵向 flex：让内容区撑满页头以下的剩余高度，
+       否则内容区背板会在短页面下提前结束，形成可见的色带断层。 */
+    display: flex;
+    flex-direction: column;
 }
 
 .page-header {
@@ -32,9 +36,13 @@
 
 .page-content {
     padding: 24px 32px;
+    /* 密集正文不直接压在背景图上，背景在导航与页面边缘仍然可见 */
+    background: var(--content-surface, transparent);
     overflow-x: hidden;
     max-width: 100%;
     box-sizing: border-box;
+    /* 撑满页头以下的高度，保证背板到底部连续 */
+    flex: 1 0 auto;
 }
 
 .page {
@@ -43,6 +51,117 @@
 
 .page.active {
     display: block;
+}
+
+.page-state {
+    min-height: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 32px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text);
+    text-align: center;
+}
+
+.page-state h2,
+.page-state p {
+    margin: 0;
+}
+
+.page-state-detail {
+    max-width: 760px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.page-state-error .page-state-detail {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+}
+
+.data-state {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    min-height: 132px;
+    padding: 28px 20px;
+    color: var(--text-primary, var(--text));
+    text-align: center;
+    /* 空态/错误态经常直接落在背景图上，用阅读玻璃承载，避免正文压在图片上 */
+    background: var(--card-reading, var(--card));
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.data-state p {
+    max-width: 560px;
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.data-state-error,
+.data-state-unauthorized,
+.data-state-forbidden {
+    color: var(--danger-text, var(--error-strong));
+}
+
+.data-state-warning,
+.data-state-filtered,
+.data-state-stale {
+    color: var(--warning-text, var(--warning-strong));
+}
+
+.data-state-retry {
+    margin-top: 4px;
+}
+
+/* 刷新失败但保留上次数据：就地提示，不覆盖列表也不占据整块高度 */
+.stale-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    justify-items: start;
+    gap: 6px 12px;
+    min-height: 0;
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--warning-border, var(--border));
+    border-radius: 8px;
+    background: var(--warning-surface, var(--card));
+    text-align: left;
+    font-size: 13px;
+}
+
+.stale-notice strong {
+    color: var(--warning-text, var(--warning-strong));
+}
+
+.stale-notice p {
+    max-width: none;
+    margin: 0;
+}
+
+.stale-notice .data-state-retry {
+    margin-top: 0;
+    margin-left: auto;
+}
+
+td.stale-notice {
+    display: table-cell;
+    margin-bottom: 0;
+    border-radius: 0;
+}
+
+.stale-notice-row td.stale-notice {
+    border-left: 0;
+    border-right: 0;
 }
 
 .page-desc {

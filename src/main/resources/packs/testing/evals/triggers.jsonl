@@ -1,0 +1,34 @@
+{"text": "帮我给这个类补单测，覆盖空值分支", "expected": ["testing", "coding"]}
+{"text": "跑一下测试，有三个用例失败，帮我看看", "expected": ["testing"]}
+{"text": "这个用例不稳定，十次里挂一次，帮我排查", "expected": ["testing"]}
+{"text": "帮我写测试：这个导出函数要覆盖正常和异常路径", "expected": ["testing", "coding"]}
+{"text": "测试覆盖率太低了，把核心模块补到 80%", "expected": ["testing"]}
+{"text": "写用例之前先跑一遍基线，确认现在是绿的", "expected": ["testing", "coding"]}
+{"text": "测试挂了，但本地跑又是好的，像是偶发失败", "expected": ["testing"]}
+{"text": "帮这个服务加集成测试，验证启动和健康检查", "expected": ["testing"]}
+{"text": "把这几个 flaky test 修稳，不许加 sleep", "expected": ["testing"]}
+{"text": "回归测试跑完帮我整理一份测试报告", "expected": ["testing"]}
+{"text": "用 pytest 给这个解析函数写用例，边界值都要测", "expected": ["testing", "coding"]}
+{"text": "这个 .spec.ts 文件里的用例失败，截图里按钮没出现", "expected": ["testing", "coding"]}
+{"text": "跑用例之前记得隔离环境，别用我本机配置", "expected": ["testing"]}
+{"text": "端到端测试整条链路：登录到下单", "expected": ["testing"]}
+{"text": "Playwright 的选择器老是失效，帮我改用例", "expected": ["testing", "coding"]}
+{"text": "帮我加用例：并发请求下不能重复扣款", "expected": ["testing"]}
+{"text": "单元测试和集成测试要分开跑，别串目录", "expected": ["testing"]}
+{"text": "E2E 环境起不来，先看看 playwright 装没装", "expected": ["testing"]}
+{"text": "修完代码跑测试，再补一个回归用例防止复发", "expected": ["testing", "coding"]}
+{"text": "给我写一份登录模块的测试用例设计，然后实现", "expected": ["testing", "coding"]}
+{"text": "体检报告看不懂，帮我解读一下", "expected": []}
+{"text": "驾考科目二有什么技巧", "expected": []}
+{"text": "帮我做个心理测试，看看我适合什么职业", "expected": []}
+{"text": "孩子要考试了，怎么帮他复习", "expected": []}
+{"text": "测一下网速，怎么知道带宽多少", "expected": []}
+{"text": "帮我出一份期末试卷，数学的", "expected": []}
+{"text": "软件测试培训班哪个好，转行用", "expected": []}
+{"text": "帮我修这个 bug，功能不工作", "expected": ["coding"]}
+{"text": "帮我写一篇产品发布文案", "expected": ["writing"]}
+{"text": "测个字：我今天运势怎么样", "expected": []}
+{"text": "报告写完了，帮我检查错别字", "expected": []}
+{"text": "打印机测试页怎么打", "expected": []}
+{"text": "帮我写一封测试团队的周报", "expected": ["writing"]}
+{"text": "用浏览器自动化完成报名网站回归操作", "expected": ["browser"]}

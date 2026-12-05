@@ -15,6 +15,7 @@ import com.zl.ai.gladosclaw.harness.select.ArchitectureRecommendation;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.util.Map;
@@ -22,6 +23,7 @@ import java.util.Map;
 /**
  * Harness 选型/执行 HTTP 处理器（/api/harness）。
  */
+@RequiredArgsConstructor
 public class HarnessHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
@@ -29,12 +31,6 @@ public class HarnessHandler {
     private final Config config;
     private final SecurityMiddleware security;
     private final HarnessService harnessService;
-
-    public HarnessHandler(Config config, SecurityMiddleware security, HarnessService harnessService) {
-        this.config = config;
-        this.security = security;
-        this.harnessService = harnessService;
-    }
 
     public void handle(HttpExchange exchange) throws IOException {
         if (!security.preCheck(exchange)) return;

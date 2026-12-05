@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "example-http-video",
+  "name": "异步视频 API 示例",
+  "version": "1.0.0",
+  "kind": "http",
+  "operations": {
+    "generate": {
+      "mediaType": "video",
+      "tasks": [
+        "t2v"
+      ],
+      "parameters": {
+        "prompt": {
+          "type": "string",
+          "title": "提示词",
+          "required": true
+        },
+        "duration": {
+          "type": "integer",
+          "title": "时长秒数",
+          "min": 1,
+          "max": 20,
+          "defaultValue": 5
+        }
+      },
+      "submit": {
+        "id": "submit",
+        "path": "/video/jobs",
+        "body": {
+          "model": "${model}",
+          "prompt": "${input.prompt}",
+          "seconds": "${input.duration}"
+        }
+      },
+      "taskIdPath": "$.id",
+      "poll": {
+        "request": {
+          "id": "poll",
+          "method": "GET",
+          "path": "/video/jobs/${task.id}"
+        },
+        "statusPath": "$.status",
+        "intervalMs": 2000
+      },
+      "outputsPath": "$.video_url",
+      "outputEncoding": "url",
+      "outputMimeType": "video/mp4"
+    }
+  }
+}

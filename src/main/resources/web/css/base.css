@@ -14,9 +14,16 @@
     --bg: #f8f9fc;
     --bg-dark: #f1f5f9;
     --card: rgba(255, 255, 255, 0.58);
+    /* 三档玻璃：展示 / 功能 / 阅读。阅读玻璃用于表格、表单与长文，
+       否则背景图的高饱和色会直接压低正文对比度（实测低于 4.5:1）。 */
+    --card-functional: rgba(255, 255, 255, 0.9);
+    --card-reading: rgba(255, 255, 255, 0.96);
     --text: #1e293b;
-    --text-secondary: #64748b;
+    /* 次级文字#64748b 在背景图上实测低至 2.59:1，加深后 ≥4.8:1 */
+    --text-secondary: #5d6a80;
     --border: #e2e8f0;
+    /* 控件边界（输入框/下拉）需与背景 ≥3:1；卡片、表格等装饰性边框仍用 --border */
+    --border-input: #8b95a7;
     --success: #22c55e;
     --warning: #f59e0b;
     --error: #ef4444;
@@ -24,8 +31,31 @@
     --warning-strong: #b45309;
     --error-strong: #dc2626;
     --text-on-accent: #ffffff;
+    --canvas: #f7f8fa;
+    --surface: #ffffff;
+    --surface-subtle: #f1f3f6;
+    --text-primary: #182230;
+    --text-muted: #667085;
+    --border-strong: #d0d5dd;
+    --accent: #1d4ed8;
+    --on-accent: #ffffff;
+    --success-text: #166534;
+    --success-surface: #dcfce7;
+    --warning-text: #92400e;
+    --warning-surface: #fef3c7;
+    --danger-text: #b42318;
+    --danger-surface: #fee4e2;
+    --focus-ring: #2563eb;
     --disabled: #9ca3af;
     --sidebar-width: 260px;
+    /* 内容区为导航预留的宽度：桌面端收起导航后归零，导航改为覆盖式抽屉。
+       只改这里，不直接改 --sidebar-width，否则导航自身也会被压成 0 宽。 */
+    --sidebar-gutter: var(--sidebar-width);
+    /* 工作区/内容区高度契约：中性层统一定义，主题只控制材质，不单独改几何。
+       聊天/团队/手册与工作空间共用可用视口底线，内容页按自身内容自然增高。 */
+    --workspace-height: calc(100vh - 140px);
+    --content-height: calc(100vh - 220px);
+    --workspace-sidebar-width: min(300px, 30%);
     --chat-user-bg: #6366f1;
     --chat-assistant-bg: #f1f5f9;
     --code-bg: rgba(255, 255, 255, 0.52);
@@ -39,6 +69,16 @@
     --scrollbar-thumb-hover: #94a3b8;
     --scrollbar-thumb-fill: linear-gradient(180deg, #f8fafc, #cbd5e1);
     --scrollbar-thumb-hover-fill: linear-gradient(180deg, #e2e8f0, #94a3b8);
+    /* 内容区背板：让密集正文下方的背景变化更平缓，导航/欢迎区仍保留渐变 */
+    --content-surface: rgba(255, 255, 255, 0.78);
+    /* 浮层菜单主题契约：亮色/暗色/极简各自给值，避免某档回退到白色兜底。
+       亮色华丽档下由 light-luxury 覆盖为毛玻璃材质（与卡片同族）。 */
+    --menu-bg: #ffffff;
+    --menu-text: #1e293b;
+    --menu-muted: #5d6a80;
+    --menu-border: #e2e8f0;
+    --menu-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+    --menu-danger: #dc2626;
     --glass-overlay:
         linear-gradient(135deg, rgba(248, 250, 252, 0.38), rgba(238, 242, 255, 0.28)),
         radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.18), transparent 34%);
@@ -52,9 +92,14 @@ body.dark-theme {
     --bg: #090614;
     --bg-dark: #120c27;
     --card: rgba(19, 12, 42, 0.78);
+    /* 阅读玻璃：暗色下比卡片更实一档，保证正文与表格文字稳定可读 */
+    --card-functional: rgba(19, 12, 42, 0.9);
+    --card-reading: rgba(19, 12, 42, 0.97);
     --text: #f5f3ff;
     --text-secondary: #c4b5d4;
     --border: rgba(167, 139, 250, 0.34);
+    --border-input: #7c8698;
+    --content-surface: rgba(11, 7, 28, 0.72);
     --success: #4ade80;
     --warning: #fbbf24;
     --error: #fb7185;
@@ -62,6 +107,21 @@ body.dark-theme {
     --warning-strong: #fbbf24;
     --error-strong: #fda4af;
     --text-on-accent: #ffffff;
+    --canvas: #111318;
+    --surface: #1b1f27;
+    --surface-subtle: #252b35;
+    --text-primary: #f3f4f6;
+    --text-muted: #a0aab8;
+    --border-strong: #475467;
+    --accent: #93c5fd;
+    --on-accent: #111827;
+    --success-text: #86efac;
+    --success-surface: #143022;
+    --warning-text: #fde68a;
+    --warning-surface: #342b16;
+    --danger-text: #fda29b;
+    --danger-surface: #3b1d20;
+    --focus-ring: #93c5fd;
     --disabled: #6b647d;
     --chat-user-bg: #0891b2;
     --chat-assistant-bg: rgba(42, 25, 78, 0.88);
@@ -78,6 +138,13 @@ body.dark-theme {
     --glass-overlay:
         radial-gradient(circle at 82% 8%, rgba(217, 70, 239, 0.12), transparent 32%),
         linear-gradient(135deg, rgba(5, 3, 16, 0.48), rgba(20, 9, 49, 0.40));
+    /* 浮层菜单：暗色表面 + 暗色正文/次级文字，绝不用固定白底。 */
+    --menu-bg: #1b142f;
+    --menu-text: #f5f3ff;
+    --menu-muted: #c4b5d4;
+    --menu-border: rgba(167, 139, 250, 0.42);
+    --menu-shadow: 0 14px 32px rgba(3, 1, 12, 0.62);
+    --menu-danger: #fda4af;
 }
 
 /* The document scrollbar belongs to html, so it needs the same variables as
@@ -90,14 +157,41 @@ html.dark-theme {
     --scrollbar-thumb-hover-fill: linear-gradient(180deg, #c4b5fd, #7c3aed);
 }
 
+/* low-power is intentionally independent from dark-theme so the runtime can
+   tune interaction cost without changing the light theme's appearance. */
+html.low-power,
+body.low-power {
+    --background-blur: 2px;
+}
+
+body.low-power::before {
+    filter: blur(var(--background-blur))
+        saturate(var(--background-saturation))
+        brightness(var(--background-brightness))
+        hue-rotate(var(--background-hue));
+}
+
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', sans-serif;
     background: transparent;
     color: var(--text);
     line-height: 1.5;
     position: relative;
     isolation: isolate;
     transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* 表单控件不自动继承 body 字体（UA 默认落到 Arial），统一继承全局中文
+   字体栈；等宽场景仍由各自的专用样式覆盖（代码路径、日志等）。 */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+}
+
+body.low-power {
+    transition: none;
 }
 
 /* The logo is a decorative accent, not a status indicator. */

@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.heartbeat;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.io.FileWriter;
 import java.io.IOException;
@@ -14,17 +15,17 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
 /**
- * 心跳服务 - 用于周期性检查和主动行动的定时任务
+ * AI 主动检查服务 - 用于周期性检查和主动行动的定时任务（内部类名保持兼容）
  * 
- * HeartbeatService 提供了一个可配置的定时心跳机制，用于定期执行自定义的检查逻辑。
- * 该服务支持通过回调函数实现灵活的心跳处理，并提供了完善的启动、停止和状态管理功能。
+ * HeartbeatService 提供了一个可配置的定时主动检查机制，用于定期执行自定义的检查逻辑。
+ * 该服务支持通过回调函数实现灵活的检查处理，并提供了完善的启动、停止和状态管理功能。
  * 
  * 主要功能：
  * - 可配置的执行间隔（秒级）
  * - 支持启用/禁用开关
  * - 线程安全的启动和停止控制
- * - 自定义心跳回调处理函数
- * - 自动读取和构建心跳提示信息
+ * - 自定义主动检查回调处理函数
+ * - 自动读取和构建主动检查提示信息
  * - 完善的日志记录和错误处理
  * 
  * 使用示例：
@@ -38,37 +39,39 @@ import java.util.function.Function;
  * service.stop();   // 停止服务
  */
 public class HeartbeatService {
-    
-    /** 心跳服务专用日志记录器 */
+
+    /** 主动检查服务专用日志记录器 */
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("heartbeat");
-    
-    /** 工作空间路径，用于存储心跳相关的文件（如 HEARTBEAT.md、heartbeat.log） */
+
+    /** 工作空间路径，用于存储主动检查相关的文件（如 HEARTBEAT.md、heartbeat.log） */
     private final String workspace;
-    
-    /** 心跳回调函数，每次心跳周期执行时调用 */
+
+    /** 主动检查回调函数，每次检查周期执行时调用 */
     private final Function<String, String> onHeartbeat;
-    
-    /** 心跳执行间隔（秒），volatile 支持运行时动态调整 */
+
+    /** 主动检查执行间隔（秒），volatile 支持运行时动态调整 */
     private volatile int intervalSeconds;
 
     /** 服务是否启用，volatile 支持运行时动态启停 */
+    @Getter
     private volatile boolean enabled;
-    
+
     /** 可重入锁，用于保证线程安全的启动和停止操作 */
     private final ReentrantLock lock = new ReentrantLock();
-    
+
     /** 服务运行状态标志 */
+    @Getter
     private volatile boolean running = false;
-    
-    /** 心跳执行线程 */
+
+    /** 主动检查执行线程 */
     private Thread heartbeatThread;
-    
+
     /**
      * 构造 HeartbeatService 实例
      * 
-     * @param workspace 工作空间路径，用于存储心跳相关文件
-     * @param onHeartbeat 心跳回调函数，接收构建的提示字符串，返回处理结果
-     * @param intervalSeconds 心跳执行间隔（秒）
+     * @param workspace 工作空间路径，用于存储主动检查相关文件
+     * @param onHeartbeat 主动检查回调函数，接收构建的提示字符串，返回处理结果
+     * @param intervalSeconds 主动检查执行间隔（秒）
      * @param enabled 是否启用该服务
      */
     public HeartbeatService(String workspace, Function<String, String> onHeartbeat, 
@@ -80,7 +83,7 @@ public class HeartbeatService {
     }
 
     /**
-     * 动态更新心跳间隔（秒），无需重启服务即可生效。
+     * 动态更新主动检查间隔（秒），无需重启服务即可生效。
      * 下次 sleep 结束后将使用新的间隔值。
      */
     public void setIntervalSeconds(int intervalSeconds) {
@@ -93,9 +96,9 @@ public class HeartbeatService {
     }
 
     /**
-     * 启动心跳服务
+     * 启动 AI 主动检查服务
      * 
-     * 该方法会创建一个守护线程来定期执行心跳检查。
+     * 该方法会创建一个守护线程来定期执行主动检查。
      * 如果服务已经在运行，则直接返回。如果服务被禁用，则抛出异常。
      * 
      * @throws IllegalStateException 如果服务被禁用
@@ -122,7 +125,7 @@ public class HeartbeatService {
     }
 
     /**
-     * 动态启用心跳服务（配合 {@link #setIntervalSeconds} 实现配置实时生效）。
+     * 动态启用主动检查服务（配合 {@link #setIntervalSeconds} 实现配置实时生效）。
      */
     public void enable() {
         this.enabled = true;
@@ -134,7 +137,7 @@ public class HeartbeatService {
     }
 
     /**
-     * 动态停用心跳服务。
+     * 动态停用主动检查服务。
      */
     public void disable() {
         this.enabled = false;
@@ -142,16 +145,9 @@ public class HeartbeatService {
     }
 
     /**
-     * 获取当前启用状态。
-     */
-    public boolean isEnabled() {
-        return enabled;
-    }
-    
-    /**
-     * 停止心跳服务
+     * 停止主动检查服务
      * 
-     * 该方法会中断心跳线程并标记服务为停止状态。
+     * 该方法会中断主动检查线程并标记服务为停止状态。
      * 如果服务未在运行，则直接返回。
      */
     public void stop() {
@@ -159,10 +155,10 @@ public class HeartbeatService {
         try {
             // 如果服务未在运行，直接返回
             if (!running) return;
-            
+
             // 标记服务为停止状态
             running = false;
-            // 中断心跳线程
+            // 中断主动检查线程
             if (heartbeatThread != null) {
                 heartbeatThread.interrupt();
             }
@@ -171,11 +167,11 @@ public class HeartbeatService {
             lock.unlock();
         }
     }
-    
+
     /**
-     * 心跳主循环
+     * 主动检查主循环
      * 
-     * 该方法在独立的守护线程中运行，按照配置的间隔定期执行心跳检查。
+     * 该方法在独立的守护线程中运行，按照配置的间隔定期执行主动检查。
      * 如果线程被中断或发生异常，则会退出循环。
      */
     private void runLoop() {
@@ -183,33 +179,33 @@ public class HeartbeatService {
             try {
                 // 等待指定的间隔时间
                 Thread.sleep(intervalSeconds * 1000L);
-                // 执行心跳检查
+                // 执行主动检查
                 checkHeartbeat();
             } catch (InterruptedException e) {
                 // 线程被中断，退出循环
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                // 记录心跳错误，但继续运行
+                // 记录主动检查错误，但继续运行
                 logger.error("Heartbeat error", Map.of("error", e.getMessage()));
             }
         }
     }
-    
+
     /**
-     * 执行心跳检查
+     * 执行主动检查
      * 
-     * 构建心跳提示信息并调用回调函数进行处理。
+     * 构建主动检查提示信息并调用回调函数进行处理。
      * 如果回调执行失败，则记录错误日志。
      */
     private void checkHeartbeat() {
         // 检查服务状态
         if (!enabled || !running) return;
-        
-        // 构建心跳提示信息
+
+        // 构建主动检查提示信息
         String prompt = buildPrompt();
-        
-        // 调用回调函数处理心跳
+
+        // 调用回调函数处理主动检查
         if (onHeartbeat != null) {
             try {
                 String result = onHeartbeat.apply(prompt);
@@ -221,20 +217,20 @@ public class HeartbeatService {
             }
         }
     }
-    
+
     /**
-     * 构建心跳提示信息
+     * 构建主动检查提示信息
      * 
      * 从工作空间的 memory/HEARTBEAT.md 文件中读取额外的上下文信息，
-     * 并结合当前时间构建完整的心跳提示字符串。
+     * 并结合当前时间构建完整的主动检查提示字符串。
      * 
-     * @return 构建好的心跳提示字符串
+     * @return 构建好的主动检查提示字符串
      */
     private String buildPrompt() {
-        // 读取心跳记忆文件
+        // 读取主动检查上下文文件（文件名 HEARTBEAT.md 保持兼容）
         Path notesFile = Paths.get(workspace, "memory", "HEARTBEAT.md");
         String notes = "";
-        
+
         if (Files.exists(notesFile)) {
             try {
                 notes = Files.readString(notesFile);
@@ -242,24 +238,24 @@ public class HeartbeatService {
                 // 忽略读取错误，使用空字符串
             }
         }
-        
+
         // 格式化当前时间
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-        
+
         // 构建并返回提示信息
         return String.format("""
-            # 心跳检查
-            
+            # AI 主动检查
+
             当前时间: %s
-            
+
             检查是否有我需要关注的任务或需要采取的行动。
             审查记忆文件中是否有重要的更新或变更。
             主动识别潜在的问题或可改进之处。
-            
+
             %s
             """, now, notes);
     }
-    
+
     /**
      * 记录日志到文件
      * 
@@ -277,11 +273,5 @@ public class HeartbeatService {
             // 忽略写入错误
         }
     }
-    
-    /**
-     * 检查心跳服务是否正在运行
-     * 
-     * @return 如果服务正在运行返回 true，否则返回 false
-     */
-    public boolean isRunning() { return running; }
+
 }

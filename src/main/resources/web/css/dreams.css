@@ -1,0 +1,726 @@
+/* 记忆 / 梦境页面（FR-DR-R05） */
+
+/* MX-11：焦点可见，不只靠颜色区分选中状态 */
+#page-dreams :focus-visible {
+    outline: 2px solid var(--primary, #2563eb);
+    outline-offset: 2px;
+}
+
+.dreams-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.dreams-run-details {
+    margin: 0 0 20px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+.dreams-run-details > summary {
+    cursor: pointer;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
+.dreams-run-details-body { padding-top: 14px; }
+
+.dreams-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    min-height: 44px;
+}
+
+.dreams-status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.dreams-card-title {
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.dreams-kv-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 0;
+    font-size: 13px;
+}
+
+.dreams-kv-key {
+    opacity: 0.75;
+}
+
+.dreams-kv-value {
+    text-align: right;
+    word-break: break-all;
+}
+
+.dreams-section {
+    margin-bottom: 20px;
+}
+
+.dreams-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.dreams-section-header h3 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.dreams-section-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.dreams-hint {
+    font-size: 13px;
+    margin: 0 0 8px;
+}
+
+.dreams-unavailable {
+    font-size: 13px;
+    opacity: 0.75;
+    margin: 0 0 8px;
+}
+
+.dreams-candidate {
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+}
+
+.dreams-candidate-content {
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.dreams-candidate-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 6px;
+    font-size: 12px;
+    opacity: 0.75;
+}
+
+.dreams-diary {
+    max-height: 320px;
+    overflow: auto;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.dreams-section-note {
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+/* DR-12：高级维护默认折叠，避免技术操作干扰普通用户 */
+.dreams-advanced {
+    margin-bottom: 20px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+.dreams-advanced > summary {
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+}
+
+.dreams-advanced-note {
+    font-size: 13px;
+    opacity: 0.75;
+    margin: 8px 0 12px;
+}
+
+.dreams-maintenance-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+}
+
+.dreams-maintenance-desc {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dreams-maintenance-desc strong {
+    font-size: 13px;
+}
+
+.dreams-maintenance-desc span {
+    font-size: 12px;
+    opacity: 0.75;
+    word-break: break-word;
+}
+
+.dreams-maintenance-item .btn {
+    white-space: nowrap;
+    min-height: 36px;
+}
+
+@media (max-width: 700px) {
+    .dreams-maintenance-item {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dreams-maintenance-item .btn {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .dreams-section-header {
+        flex-wrap: wrap;
+    }
+
+    .dreams-section-actions {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .dreams-section-actions .btn {
+        width: 100%;
+    }
+}
+
+/* N-14：常驻精简运行摘要。 */
+.dreams-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    margin: 10px 0 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 10px;
+    background: var(--surface-subtle, transparent);
+}
+
+.dreams-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.dreams-summary-label {
+    font-size: 0.78rem;
+    opacity: 0.7;
+}
+
+.dreams-summary-value {
+    font-size: 0.92rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.dreams-summary-value.is-warning {
+    color: var(--warning-color, #b45309);
+}
+
+.dreams-summary .btn {
+    margin-left: auto;
+}
+
+.dreams-evolution-details > summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding: 6px 0;
+}
+
+@media (max-width: 780px) {
+    .dreams-summary .btn {
+        margin-left: 0;
+    }
+}
+
+/* ==================== 需求 §4：记忆与梦境页面重构 ==================== */
+
+/* 顶部摘要：启停/上次/下次 + 短期/长期/待确认计数 */
+.dreams-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    align-items: center;
+    padding: 14px 16px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-radius: 8px;
+    margin-bottom: 10px;
+}
+
+.dreams-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.dreams-summary-label {
+    font-size: 12px;
+    opacity: .7;
+}
+
+.dreams-summary-value {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.dreams-summary-value.is-warning {
+    color: var(--warning, #d97706);
+}
+
+.dreams-summary-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+/* MX-01：author 的 display:flex 会盖过 UA 的 [hidden]{display:none}，
+   导致 hidden 属性失效、正常状态也常驻「重试 / 查看运行记录」。
+   只修本页面这一处，不无依据地改全站隐藏规则。 */
+.dreams-summary-actions[hidden] {
+    display: none;
+}
+
+/* 四个一级视图 */
+.dreams-tabs,
+.dreams-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0;
+    border-bottom: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    padding-bottom: 0;
+}
+
+.dreams-tab,
+.dreams-subtab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 8px 12px;
+    font-size: 14px;
+    color: var(--text-secondary, inherit);
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.dreams-subtab {
+    font-size: 13px;
+    padding: 6px 10px;
+    min-height: 44px;
+}
+
+.dreams-tab.active,
+.dreams-subtab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    font-weight: 600;
+}
+
+.dreams-view {
+    padding-top: 8px;
+}
+
+.dreams-view-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.dreams-view-header h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.dreams-view-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.dreams-view-meta {
+    font-size: 12px;
+    opacity: .75;
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+}
+
+/* 阶段卡片（§6.5） */
+.dreams-phase-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.dreams-phase {
+    display: grid;
+    grid-template-columns: minmax(80px, auto) 1fr auto;
+    gap: 4px 12px;
+    align-items: baseline;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .2));
+    border-radius: 6px;
+}
+
+.dreams-phase-name {
+    font-weight: 600;
+    font-size: 13px;
+}
+
+/* MX-07：主动作（收集信息 / 回顾纠错 / 整理长期记忆）为主，梦境比喻作副标签 */
+.dreams-phase-name small {
+    font-weight: 400;
+    font-size: 11px;
+    opacity: .6;
+    margin-left: 6px;
+}
+
+.dreams-phase-desc {
+    font-size: 12px;
+    opacity: .8;
+    overflow-wrap: anywhere;
+}
+
+.dreams-phase-state {
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* 对话日记（§5） */
+.dreams-diary-status {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.dreams-diary-block {
+    margin-bottom: 16px;
+}
+
+.dreams-diary-block h4 {
+    margin: 0 0 6px;
+    font-size: 14px;
+}
+
+.dreams-diary-block ul {
+    margin: 0;
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.dreams-diary-item {
+    margin-bottom: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.dreams-diary-text {
+    display: block;
+}
+
+.dreams-diary-type {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    margin-right: 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .3));
+}
+
+.dreams-diary-source {
+    display: block;
+    font-size: 12px;
+    opacity: .75;
+}
+
+.dreams-diary-note {
+    font-size: 12px;
+    opacity: .75;
+    margin: 0 0 6px;
+}
+
+/* 部分完成：结构化日记已保存但 DREAMS.md 分区未更新（验收 §3 P1） */
+.dreams-diary-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(200, 140, 40, .55);
+    background: rgba(200, 140, 40, .12);
+    overflow-wrap: anywhere;
+}
+
+.dreams-diary-footer {
+    font-size: 13px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    overflow-wrap: anywhere;
+}
+
+/* 记忆库（§7） */
+.dreams-library,
+.dreams-review-items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.dreams-library-card,
+.dreams-review-item {
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-radius: 8px;
+    padding: 12px 14px;
+}
+
+.dreams-library-content,
+.dreams-review-title {
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+}
+
+.dreams-library-meta,
+.dreams-review-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12px;
+    opacity: .8;
+    margin-bottom: 8px;
+}
+
+.dreams-source-badge {
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .35));
+    border-radius: 4px;
+    padding: 0 6px;
+    opacity: 1;
+}
+
+.dreams-library-actions,
+.dreams-review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+/* 复盘与改进（§8） */
+.dreams-review-counts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.dreams-review-count {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-radius: 8px;
+    background: none;
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.dreams-review-count-value {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.dreams-review-count-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dreams-review-count-desc {
+    font-size: 12px;
+    opacity: .75;
+    overflow-wrap: anywhere;
+}
+
+/* 需求 §8.3.1：普通候选不用紧急语义，数量为 0 时进一步弱化 */
+.dreams-review-count.is-zero {
+    opacity: .6;
+}
+
+/* 需求 §8.1.5：已批准待应用是信息位，不是可点击的决策入口 */
+.dreams-review-count.is-informational {
+    cursor: default;
+    border-style: dashed;
+    background: none;
+}
+
+/* 需求 §5.5：活动与决策的二级面板 */
+.dreams-activity-panel {
+    margin-top: 12px;
+}
+
+.dreams-field-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dreams-select {
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .35));
+    background: var(--input-bg, transparent);
+    color: inherit;
+    font: inherit;
+}
+
+/* MX-09：记忆库搜索 / 排序 / 分页 */
+.dreams-library-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 8px 0 4px;
+}
+
+.dreams-library-search {
+    flex: 1 1 200px;
+    min-width: 160px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .35));
+    background: var(--input-bg, transparent);
+    color: inherit;
+    font: inherit;
+}
+
+.dreams-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px;
+}
+
+/* 与 .dreams-summary-actions 同理：display:flex 会盖过 UA 的 [hidden] */
+.dreams-pagination[hidden] {
+    display: none;
+}
+
+.dreams-hint.is-error {
+    color: var(--danger-color, #c0392b);
+}
+
+.dreams-review-item-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.dreams-review-type {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dreams-review-status {
+    font-size: 12px;
+    opacity: .75;
+}
+
+.dreams-diff {
+    max-height: 320px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    padding: 10px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-radius: 6px;
+}
+
+.dreams-edit-input {
+    width: 100%;
+    resize: vertical;
+}
+
+@media (max-width: 700px) {
+    .dreams-phase {
+        grid-template-columns: 1fr;
+    }
+    .dreams-phase-state {
+        white-space: normal;
+    }
+    .dreams-summary {
+        gap: 10px 16px;
+    }
+}
+
+/* ------------------------------------------------------------------
+   MX-11：窄屏 / 触屏把可点控件抬到 44px 最小热区。桌面鼠标环境保持原尺寸，
+   不做无谓的整页拉高。
+   只在 #page-dreams 内生效（与 security-audit.css 的同类规则同法）：这里是
+   .btn-sm/.btn-text 最密集的页面，而全局改 buttons.css 会波及聊天工具行的
+   宽度预算，风险与收益不成比例。
+   ------------------------------------------------------------------ */
+@media (max-width: 600px), (pointer: coarse) {
+    #page-dreams .btn-sm,
+    #page-dreams .btn-text {
+        min-height: 44px;
+    }
+    #page-dreams .dreams-select,
+    #page-dreams .dreams-library-search {
+        min-height: 44px;
+    }
+}

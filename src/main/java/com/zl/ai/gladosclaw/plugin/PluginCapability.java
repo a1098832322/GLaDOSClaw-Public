@@ -33,6 +33,9 @@ public interface PluginCapability {
      */
     default void registerHooks(HookDispatcher dispatcher) {}
 
+    /** Media adapters participate in model selection and the normal generation task lifecycle. */
+    default void registerMediaAdapters(com.zl.ai.gladosclaw.providers.media.MediaAdapterPlugins registry, String owner) {}
+
     /**
      * 插件卸载/禁用时调用，清理资源。
      */

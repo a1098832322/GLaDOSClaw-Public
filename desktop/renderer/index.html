@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' glados-pet: data: blob: http: https:; media-src 'self' blob: data: http: https:; font-src 'self'; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+    <title>GLaDOS</title>
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/startup.css">
+    <link rel="stylesheet" href="css/pages/chat.css">
+    <link rel="stylesheet" href="css/pages/tasks.css">
+    <link rel="stylesheet" href="css/pages/cron.css">
+    <link rel="stylesheet" href="css/pages/workspace.css">
+    <link rel="stylesheet" href="css/pages/capabilities.css">
+    <link rel="stylesheet" href="css/pages/experts.css">
+    <link rel="stylesheet" href="css/pages/settings.css">
+    <link rel="stylesheet" href="css/pages/settings-extra.css">
+    <link rel="stylesheet" href="css/components/dir-picker.css">
+    <link rel="stylesheet" href="css/features.css">
+    <link rel="stylesheet" href="css/extras.css">
+    <link rel="stylesheet" href="css/assistant.css">
+</head>
+<body>
+    <div id="app">
+        <header class="titlebar drag">
+            <div class="brand">
+                <img class="logo-dark" src="assets/logo-dark.png" alt="">
+                <img class="logo-light" src="assets/logo-light.png" alt="">
+                <div class="brand-copy">
+                    <span class="brand-name">GLaDOS</span>
+                    <small class="brand-version" id="brandVersion" aria-label="应用版本" hidden></small>
+                </div>
+            </div>
+            <div class="capsules no-drag" id="capsules"></div>
+            <div class="titlebar-spacer"></div>
+            <button class="theme-toggle no-drag" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">
+                <span class="theme-toggle-icon" aria-hidden="true"></span>
+                <span class="theme-toggle-label">主题</span>
+            </button>
+        </header>
+        <div class="shell-body">
+            <nav class="nav" id="nav" aria-label="主导航"></nav>
+            <main class="views" id="views"></main>
+        </div>
+    </div>
+    <div id="backendOverlay" class="backend-overlay" hidden></div>
+
+    <script src="vendor/marked.min.js"></script>
+    <script src="vendor/mermaid.min.js"></script>
+    <script src="js/core/bus.js"></script>
+    <script src="js/core/clipboard.js"></script>
+    <script src="js/core/icons.js"></script>
+    <script src="js/core/api.js"></script>
+    <script src="js/core/ui.js"></script>
+    <script src="js/core/kb-menu.js"></script>
+    <script src="js/core/approval-modes.js"></script>
+    <script src="js/core/thinking-levels.js"></script>
+    <script src="js/core/mermaid.js"></script>
+    <script src="js/core/md.js"></script>
+    <script src="js/core/router.js"></script>
+    <script src="js/pages/chat-export.js"></script>
+    <script src="js/pages/chat-questions.js"></script>
+    <script src="js/pages/chat-mention.js"></script>
+    <script src="js/pages/chat.js"></script>
+    <script src="js/pages/chat-activity.js"></script>
+    <script src="js/pages/chat-approvals.js"></script>
+    <script src="js/pages/chat-media-confirmations.js"></script>
+    <script src="js/pages/chat-composer.js"></script>
+    <script src="js/pages/tasks.js"></script>
+    <script src="js/pages/cron.js"></script>
+    <script src="js/pages/workspace.js"></script>
+    <script src="js/pages/capabilities.js"></script>
+    <script src="js/pages/experts.js"></script>
+    <script src="js/pages/capabilities-market.js"></script>
+    <script src="js/pages/settings.js"></script>
+    <script src="js/pages/settings-security.js"></script>
+    <script src="js/pages/settings-memory.js"></script>
+    <script src="js/settings/common.js"></script>
+    <script src="js/components/dir-picker.js"></script>
+    <script src="js/pages/settings-compression.js"></script>
+    <script src="js/settings/share.js"></script>
+    <script src="js/pages/knowledge-ingest.js"></script>
+    <script src="js/pages/knowledge.js"></script>
+    <script src="js/settings/model.js"></script>
+    <script src="js/settings/channel.js"></script>
+    <script src="js/settings/network.js"></script>
+    <script src="js/settings/web-tools.js"></script>
+    <script src="js/settings/environment.js"></script>
+    <script src="js/settings/members.js"></script>
+    <script src="js/settings/token.js"></script>
+    <script src="js/settings/appearance.js"></script>
+    <script src="js/settings/shortcuts.js"></script>
+    <script src="js/settings/pet.js"></script>
+    <script src="js/settings/about-update.js"></script>
+    <script src="js/settings/about-logs.js"></script>
+    <script src="js/settings/about-help.js"></script>
+    <script src="js/settings/about.js"></script>
+    <script src="js/extras/capsules.js"></script>
+    <script src="js/extras/account.js"></script>
+    <script src="js/extras/assistant.js"></script>
+    <script src="js/extras/onboarding.js"></script>
+    <script src="js/core/startup-mark.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

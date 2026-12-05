@@ -39,7 +39,7 @@ public final class RuntimeEnvironmentDetector {
         if (agentConfig.getSecurity().isRestricted()) {
             SystemProcessSandboxProvider sandbox = new SystemProcessSandboxProvider();
             if (!sandbox.isAvailable(SandboxMode.READ_ONLY)) {
-                logger.warn("Restricted workspace mode has no system process sandbox; exec will use application-level fallback",
+                logger.warn("Restricted workspace mode has no system process sandbox; exec will be denied",
                         Map.of("os", osName, "hint", "install bwrap/sandbox-exec or keep exec disabled"));
             }
         }
@@ -49,10 +49,13 @@ public final class RuntimeEnvironmentDetector {
     public static String processSandboxDiagnostic() {
         String osName = System.getProperty("os.name", "");
         SystemProcessSandboxProvider sandbox = new SystemProcessSandboxProvider();
-        if (sandbox.isAvailable(SandboxMode.READ_ONLY)) {
-            return "系统级进程沙箱（sandbox）可用";
+        com.zl.ai.gladosclaw.security.SandboxCapabilities caps = sandbox.capabilities(SandboxMode.WORKSPACE_WRITE);
+        if (caps.anyConfinement()) {
+            return "系统级进程沙箱可用（" + caps.describe() + "）";
         }
-        return "警告：" + osName + " 上系统级进程沙箱（sandbox）不可用；受限 exec 将回退到应用级拦截";
+        // R-S2 诚实性：不存在"应用级拦截"回退路径，受限 exec 的实际行为是被拒绝。
+        return "警告：" + osName + " 上系统级进程沙箱（sandbox）不可用；受限 exec 将被拒绝执行。"
+                + " 可安装 bwrap（Linux）/ 使用 macOS 内置 seatbelt / 在 Windows 上启用受限令牌后端。";
     }
 
     static Optional<String> detectNode(Map<String, String> environment, String osName) {
@@ -65,6 +68,13 @@ public final class RuntimeEnvironmentDetector {
         String[] explicit = {"PYTHON", "PYTHON3", "PYTHON_EXECUTABLE", "PYTHON_HOME", "VIRTUAL_ENV", "CONDA_PREFIX"};
         String[] executables = executableNames("python3", osName, "python");
         return detect(environment, explicit, executables, osName);
+    }
+
+    /** Find a runtime using the launch environment without changing saved configuration. */
+    public static Optional<String> detectRuntime(String runtime) {
+        String osName = System.getProperty("os.name", "");
+        return "node".equals(runtime) ? detectNode(System.getenv(), osName)
+                : "python".equals(runtime) ? detectPython(System.getenv(), osName) : Optional.empty();
     }
 
     private static Optional<String> detect(Map<String, String> environment,
@@ -122,10 +132,15 @@ public final class RuntimeEnvironmentDetector {
             return null;
         }
         if (Files.isDirectory(path)) {
-            for (String executable : executableNames) {
-                Path candidate = path.resolve(executable);
-                if (isExecutable(candidate, osName)) {
-                    return candidate.toAbsolutePath().normalize().toString();
+            for (Path directory : new Path[]{path, path.resolve("bin"), path.resolve("Scripts")}) {
+                for (String executable : executableNames) {
+                    String name = osName.toLowerCase(Locale.ROOT).contains("win")
+                            && !executable.toLowerCase(Locale.ROOT).endsWith(".exe")
+                            ? executable + ".exe" : executable;
+                    Path candidate = directory.resolve(name);
+                    if (isExecutable(candidate, osName)) {
+                        return candidate.toAbsolutePath().normalize().toString();
+                    }
                 }
             }
             return null;
@@ -173,9 +188,6 @@ public final class RuntimeEnvironmentDetector {
     }
 
     private static Path expandHome(String value) {
-        if (value.startsWith("~/") || value.startsWith("~\\")) {
-            return Paths.get(System.getProperty("user.home"), value.substring(2));
-        }
-        return Paths.get(value);
+        return PathResolver.expandHomePath(value);
     }
 }

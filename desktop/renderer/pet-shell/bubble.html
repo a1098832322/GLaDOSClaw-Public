@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+    <link rel="stylesheet" href="bubble.css">
+    <title>桌宠回复</title>
+</head>
+<body>
+    <div id="bubble" aria-label="桌宠回复">
+        <button id="close" type="button" aria-label="关闭回复气泡" title="关闭">×</button>
+        <div id="content" tabindex="0" aria-label="回复内容"></div>
+    </div>
+    <script src="../vendor/marked.min.js"></script>
+    <script src="bubble-setup.js"></script>
+    <script src="../js/core/md.js"></script>
+    <script src="bubble.js"></script>
+</body>
+</html>

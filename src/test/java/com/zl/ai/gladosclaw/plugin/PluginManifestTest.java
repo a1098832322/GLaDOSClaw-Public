@@ -41,9 +41,10 @@ class PluginManifestTest {
 
         assertNotNull(loaded.getChannelConfigs());
         assertEquals("QQ Bot", loaded.getChannelConfigs().get("qqbot").getLabel());
-        assertEquals("string", loaded.getChannelConfigSchema("qqbot").get("type"));
-        assertTrue(((java.util.Map<?, ?>) loaded.getChannelConfigSchema("qqbot").get("properties"))
-                .containsKey("clientSecret"));
+        assertEquals("object", loaded.getChannelConfigSchema("qqbot").get("type"));
+        java.util.Map<?, ?> properties = (java.util.Map<?, ?>) loaded.getChannelConfigSchema("qqbot").get("properties");
+        assertEquals("string", ((java.util.Map<?, ?>) properties.get("appId")).get("type"));
+        assertTrue(properties.containsKey("clientSecret"));
         assertNull(loaded.getChannelConfigSchema("missing"));
     }
 }

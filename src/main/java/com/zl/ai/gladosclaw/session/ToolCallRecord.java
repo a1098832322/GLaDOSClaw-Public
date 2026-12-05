@@ -1,8 +1,12 @@
 package com.zl.ai.gladosclaw.session;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import lombok.Getter;
+import lombok.Setter;
 import java.time.Instant;
 
+@Getter
+@Setter
 /**
  * 工具调用记录，用于持久化工具调用过程，支持历史会话回放。
  *
@@ -50,54 +54,6 @@ public class ToolCallRecord {
     }
 
     // ==================== Getters and Setters ====================
-
-    public String getToolName() {
-        return toolName;
-    }
-
-    public void setToolName(String toolName) {
-        this.toolName = toolName;
-    }
-
-    public String getArgsSummary() {
-        return argsSummary;
-    }
-
-    public void setArgsSummary(String argsSummary) {
-        this.argsSummary = argsSummary;
-    }
-
-    public String getResultSummary() {
-        return resultSummary;
-    }
-
-    public void setResultSummary(String resultSummary) {
-        this.resultSummary = resultSummary;
-    }
-
-    public boolean isSuccess() {
-        return success;
-    }
-
-    public void setSuccess(boolean success) {
-        this.success = success;
-    }
-
-    public Instant getTimestamp() {
-        return timestamp;
-    }
-
-    public void setTimestamp(Instant timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public int getMessageIndex() {
-        return messageIndex;
-    }
-
-    public void setMessageIndex(int messageIndex) {
-        this.messageIndex = messageIndex;
-    }
 
     /**
      * 截断字符串到指定长度，超出部分用省略号替代。

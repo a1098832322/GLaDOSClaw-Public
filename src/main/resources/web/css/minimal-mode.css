@@ -1,0 +1,527 @@
+/* ==========================================================================
+   GLaDOS Web Console - 精简模式（minimal-mode）
+   ------------------------------------------------------------
+   目标：在保留 Gateway 全部页面功能的前提下，尽可能去除页面效果、
+   图片/图标装饰样式与特效，作为低性能设备的浅色扁平外观。
+
+   配色与极简外观独立：minimal-mode 可与亮色或暗色同时存在。
+
+   设计要点：
+   - 本文件在 index.html 中最后加载，全部规则作用域为 body.minimal-mode，
+     可稳定压过 neon-theme-preview.css 中 body:not(.dark-theme) 与
+     body.dark-theme 的装饰规则（更高加载顺序 + !important）。
+   - 精简模式基于当前明暗主题变量，只压效果与装饰，
+     不重定义布局与功能样式；Markdown / Mermaid 渲染、图标本体全部保留。
+   - 与暗色共用 low-power class，因此 getChatScrollBehavior() 等
+     JS 性能降级判断自动生效（详见 js/app-auth.js / app-foundation.js）。
+   ========================================================================== */
+
+/* --- 1. 扁平化 CSS 变量：卡片/代码块/聊天气泡用纯色，去半透明玻璃感 --- */
+body.minimal-mode {
+    --card: #ffffff;
+    /* 极简模式无背景图，三档玻璃统一为纯色，层级改用边框表达 */
+    --card-functional: #ffffff;
+    --card-reading: #ffffff;
+    --border-input: #8b95a7;
+    --content-surface: transparent;
+    --canvas: #f7f8fa;
+    --surface: #ffffff;
+    --surface-subtle: #f1f3f6;
+    --text-primary: #182230;
+    --text-muted: #667085;
+    --border-strong: #d0d5dd;
+    --accent: #1d4ed8;
+    --focus-ring: #2563eb;
+    --code-bg: #f1f5f9;
+    --chat-assistant-bg: #f1f5f9;
+    --scrollbar-track: rgba(226, 232, 240, 0.9);
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --scrollbar-thumb-fill: #cbd5e1;
+    --scrollbar-thumb-hover-fill: #94a3b8;
+    --glass-overlay: none;
+    background: var(--bg, #f8f9fc);
+}
+
+/* 极简暗色：保留暗色的语义色与深色层级，只去除装饰效果。 */
+body.dark-theme.minimal-mode {
+    --bg: #111318;
+    --bg-dark: #0b0e12;
+    --card: #1b1f27;
+    --card-functional: #242a34;
+    --card-reading: #202630;
+    --content-surface: #111318;
+    --canvas: #111318;
+    --surface: #1b1f27;
+    --surface-subtle: #252b35;
+    --text-primary: #f3f4f6;
+    --text-muted: #a0aab8;
+    --text: #f3f4f6;
+    --text-secondary: #c4ccd8;
+    --border: #475467;
+    --border-strong: #475467;
+    --primary: #22d3ee;
+    --primary-hover: #67e8f9;
+    --primary-light: rgba(34, 211, 238, 0.14);
+    --error: #fb7185;
+    --error-strong: #fda4af;
+    --warning: #fbbf24;
+    --success: #4ade80;
+    --code-bg: #252b35;
+    --chat-assistant-bg: #252b35;
+    --glass-overlay: none;
+}
+
+html.minimal-mode {
+    --scrollbar-track: rgba(226, 232, 240, 0.9);
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --scrollbar-thumb-fill: #cbd5e1;
+    --scrollbar-thumb-hover-fill: #94a3b8;
+    /* 极简不用阴影表达层级：菜单靠静态边框分界，但仍必须有明确表面色。 */
+    --menu-bg: #ffffff;
+    --menu-text: #182230;
+    --menu-muted: #667085;
+    --menu-border: #8b95a7;
+    --menu-shadow: none;
+    --menu-danger: #b42318;
+}
+
+html.dark-theme.minimal-mode {
+    --scrollbar-track: rgba(8, 5, 23, 0.86);
+    --scrollbar-thumb: #6b7280;
+    --scrollbar-thumb-hover: #9ca3af;
+    --scrollbar-thumb-fill: #6b7280;
+    --scrollbar-thumb-hover-fill: #9ca3af;
+    /* 极简暗色：菜单保持深色表面与静态边界，不能回退成白色菜单。 */
+    --menu-bg: #202630;
+    --menu-text: #f3f4f6;
+    --menu-muted: #c4ccd8;
+    --menu-border: #475467;
+    --menu-shadow: none;
+    --menu-danger: #fda4af;
+}
+
+/* --- 2. 去除页面背景图与玻璃遮罩（body::before/::after、登录页背景） --- */
+body.minimal-mode::before,
+body.minimal-mode::after {
+    display: none !important;
+}
+
+body.minimal-mode .login-overlay::before {
+    display: none !important;
+}
+
+body.minimal-mode .login-overlay {
+    background: var(--bg, #f8f9fc) !important;
+}
+
+/* --- 3. 全局毛玻璃清零（所有容器 backdrop-filter 全部关闭） --- */
+body.minimal-mode *,
+body.minimal-mode *::before,
+body.minimal-mode *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* --- 4. 全局动画/过渡/平滑滚动清零（功能 spinner 变为静态指示，仍可见） --- */
+body.minimal-mode *,
+body.minimal-mode *::before,
+body.minimal-mode *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+}
+
+body.minimal-mode,
+html.minimal-mode {
+    scroll-behavior: auto !important;
+}
+
+/* --- 5. 去除霓虹/装饰 box-shadow；保留键盘焦点可识别性 --- */
+body.minimal-mode *,
+body.minimal-mode *::before,
+body.minimal-mode *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
+body.minimal-mode :focus-visible {
+    outline: 2px solid var(--primary, #6366f1) !important;
+    outline-offset: 2px;
+}
+
+/* --- 6. 渐变背景改纯色（按钮/消息气泡/容器/弹出层/进度条） --- */
+body.minimal-mode .btn-primary,
+body.minimal-mode .btn-send,
+body.minimal-mode .btn-install,
+body.minimal-mode .btn-sm-toggle.active,
+body.minimal-mode .page-btn.active,
+body.minimal-mode .nav-tag,
+body.minimal-mode .message.user .message-content {
+    background-image: none !important;
+    background-color: var(--primary, #6366f1) !important;
+    color: #ffffff !important;
+}
+
+body.minimal-mode .btn-send.stop-mode,
+body.minimal-mode .btn-send.stop-mode:hover:not(:disabled) {
+    background: #fff1f2 !important;
+    color: #be123c !important;
+    border: 1px solid #fb7185 !important;
+}
+
+body.minimal-mode .chat-container,
+body.minimal-mode .chat-messages,
+body.minimal-mode .chat-input-container,
+body.minimal-mode .chat-sidebar,
+body.minimal-mode .chat-turn-outline,
+body.minimal-mode .main-content,
+body.minimal-mode .sidebar,
+body.minimal-mode .page-header,
+body.minimal-mode .team-layout,
+body.minimal-mode .environment-settings-panel,
+body.minimal-mode .modal-content,
+body.minimal-mode .login-modal,
+body.minimal-mode .popover,
+body.minimal-mode .dropdown-menu,
+body.minimal-mode .context-menu,
+body.minimal-mode .at-mention-popup,
+body.minimal-mode .toast,
+body.minimal-mode .chat-history-item.active,
+body.minimal-mode .collaboration-banner,
+body.minimal-mode .sync-warning,
+body.minimal-mode .badge-active,
+body.minimal-mode .progress-bar,
+body.minimal-mode .progress-bar-fill,
+body.minimal-mode .plugin-progress-fill {
+    background-image: none !important;
+    background-color: var(--card, #ffffff) !important;
+}
+
+/* 渐变文字（logo 等 background-clip: text）改单色 */
+body.minimal-mode .logo-text {
+    background: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    -webkit-text-fill-color: var(--text, #1e293b) !important;
+    color: var(--text, #1e293b) !important;
+}
+
+/* --- 7. 滚动条：去掉渐变/发光自定义样式，保留简单扁平滚动条 --- */
+body.minimal-mode *::-webkit-scrollbar,
+html.minimal-mode::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+body.minimal-mode *::-webkit-scrollbar-track,
+html.minimal-mode::-webkit-scrollbar-track {
+    background: transparent;
+    border: none;
+}
+
+body.minimal-mode *::-webkit-scrollbar-thumb,
+html.minimal-mode::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb, #cbd5e1) !important;
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    box-shadow: none !important;
+}
+
+body.minimal-mode *::-webkit-scrollbar-thumb:hover,
+html.minimal-mode::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover, #94a3b8) !important;
+}
+
+body.minimal-mode * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb, #cbd5e1) transparent;
+}
+
+/* 聊天轮次大纲的自定义滚动指示器改为隐藏，回归原生滚动条 */
+body.minimal-mode .chat-turn-outline-scroll-indicator {
+    display: none !important;
+}
+
+/* --- 8. 图标/Logo 装饰样式清零（本体保留，去发光/彩色阴影/悬停变换） --- */
+body.minimal-mode .logo-mark,
+body.minimal-mode .brand-logo,
+body.minimal-mode .login-logo,
+body.minimal-mode .login-brand-logo,
+body.minimal-mode .logo-lens,
+body.minimal-mode .environment-brand-logo,
+body.minimal-mode .nav-item .menu-icon,
+body.minimal-mode .menu-icon {
+    filter: none !important;
+    transform: none !important;
+}
+
+/* --- 9. 状态脉冲/呼吸点改静态 --- */
+body.minimal-mode .pulse-busy,
+body.minimal-mode .streaming-pulse,
+body.minimal-mode .status-pulse {
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+/* --- 10. 登录页氛围动画随全局动画清零关闭；登录按钮静态化 --- */
+body.minimal-mode .light-login-atmosphere,
+body.minimal-mode .login-overlay::before {
+    animation: none !important;
+}
+
+/* ============================================================
+   UI-06 §H：极简模式下的主对话一体面板
+   极简不靠"把亮色变素"实现一体化，而是单层边界 + 实色表面：
+   外壳一条 1px 边框、无毛玻璃、无投影；外壳以内仍然全部透明。
+   弹层是前景菜单，必须是不透明实色（极简不给半透明表面）。
+   ============================================================ */
+
+body.minimal-mode .chat-composer {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    --reasoning-popover-surface: #ffffff;
+    --reasoning-popover-border: #cbd5e1;
+    --reasoning-popover-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+}
+
+body.minimal-mode .chat-composer:focus-within {
+    border-color: #94a3b8 !important;
+    box-shadow: none !important;
+}
+
+body.minimal-mode .chat-composer .chat-input,
+body.minimal-mode .chat-composer .chat-input:focus,
+body.minimal-mode .chat-composer-toolbar {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+body.minimal-mode .chat-composer .btn-upload,
+body.minimal-mode .chat-composer .reasoning-trigger,
+body.minimal-mode .chat-composer .security-trigger,
+body.minimal-mode .chat-composer .model-trigger,
+body.minimal-mode .chat-composer .chat-image-tool:not(.is-warning) {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+body.minimal-mode .chat-composer .btn-upload:hover,
+body.minimal-mode .chat-composer .reasoning-trigger:hover,
+body.minimal-mode .chat-composer .reasoning-trigger[aria-expanded="true"],
+body.minimal-mode .chat-composer .security-trigger:hover,
+body.minimal-mode .chat-composer .security-trigger[aria-expanded="true"],
+body.minimal-mode .chat-composer .model-trigger:hover,
+body.minimal-mode .chat-composer .model-trigger[aria-expanded="true"],
+body.minimal-mode .chat-composer .chat-image-tool:not(.is-warning):hover,
+body.minimal-mode .chat-composer .chat-image-tool[aria-expanded="true"] {
+    background: #f1f5f9 !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+body.minimal-mode .reasoning-popover {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* 暗色极简必须沿用暗色表面令牌；上面的浅色极简规则不能覆盖它。
+   主题启动阶段可能先只给 html 挂类，运行时再同步到 body，因此两层都覆盖。 */
+:is(html, body).dark-theme.minimal-mode .chat-composer {
+    background: var(--card-functional) !important;
+    border-color: var(--border-strong) !important;
+    --reasoning-popover-surface: var(--card-reading);
+    --reasoning-popover-border: var(--border-strong);
+    --reasoning-popover-shadow: none;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer:focus-within {
+    border-color: var(--primary) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .chat-input,
+:is(html, body).dark-theme.minimal-mode .chat-composer .chat-input::placeholder {
+    color: var(--text) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .reasoning-trigger,
+:is(html, body).dark-theme.minimal-mode .chat-composer .security-trigger,
+:is(html, body).dark-theme.minimal-mode .chat-composer .model-trigger {
+    background: transparent !important;
+    color: var(--text-secondary) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .model-trigger.is-overridden {
+    color: var(--primary) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .security-trigger.is-overridden {
+    color: var(--primary) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .security-trigger.is-danger {
+    color: var(--error) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .chat-composer .btn-upload:hover,
+:is(html, body).dark-theme.minimal-mode .chat-composer .reasoning-trigger:hover,
+:is(html, body).dark-theme.minimal-mode .chat-composer .reasoning-trigger[aria-expanded="true"],
+:is(html, body).dark-theme.minimal-mode .chat-composer .security-trigger:hover,
+:is(html, body).dark-theme.minimal-mode .chat-composer .security-trigger[aria-expanded="true"],
+:is(html, body).dark-theme.minimal-mode .chat-composer .model-trigger:hover,
+:is(html, body).dark-theme.minimal-mode .chat-composer .model-trigger[aria-expanded="true"],
+:is(html, body).dark-theme.minimal-mode .chat-composer .chat-image-tool:not(.is-warning):hover,
+:is(html, body).dark-theme.minimal-mode .chat-composer .chat-image-tool[aria-expanded="true"] {
+    background: var(--surface-subtle) !important;
+    color: var(--text) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .reasoning-popover,
+:is(html, body).dark-theme.minimal-mode .security-popover,
+:is(html, body).dark-theme.minimal-mode .model-popover {
+    background: var(--card-reading) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+    box-shadow: none !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .model-popover .model-search {
+    background: var(--surface-subtle) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .model-popover .model-option,
+:is(html, body).dark-theme.minimal-mode .model-popover .model-group-title {
+    color: var(--text) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .model-popover .model-option-meta {
+    color: var(--text-secondary) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .security-popover .security-mode-option,
+:is(html, body).dark-theme.minimal-mode .security-popover .security-access-option {
+    color: var(--text) !important;
+}
+
+:is(html, body).dark-theme.minimal-mode .security-popover .security-mode-option small,
+:is(html, body).dark-theme.minimal-mode .security-popover .security-access-option small {
+    color: var(--text-secondary) !important;
+}
+
+/* ============================================================
+   环境配置设置工作台：霓虹紫硬编码在极简下拍平
+   config.css 的暗色专属规则用了硬编码紫调（外壳 rgba(24,14,48)、
+   激活项 cyan→purple 渐变、hover 青色、侧栏紫分隔线），而面板
+   本体已被上面的列表拍平为 --card 实色——外壳与面板之间会出现
+   色差割裂。这里把外壳收敛为同一实色，激活态改用与主侧边栏
+   一致的 primary-light 底 + primary 字。
+   （特异性对齐 config.css 的 body.dark-theme 规则，本文件
+   最后加载故胜出。）
+   ============================================================ */
+
+body.minimal-mode #agentConfigForm.environment-settings-shell {
+    border-color: var(--border-strong) !important;
+    background: var(--card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.minimal-mode .environment-settings-sidebar {
+    border-right-color: var(--border) !important;
+}
+
+body.minimal-mode #agentConfigForm .environment-settings-nav:hover,
+body.minimal-mode #agentConfigForm .environment-settings-nav:focus-visible {
+    background: var(--surface-subtle) !important;
+    color: var(--text) !important;
+}
+
+body.minimal-mode #agentConfigForm .environment-settings-nav.active {
+    background-image: none !important;
+    background-color: var(--primary-light) !important;
+    color: var(--primary) !important;
+}
+
+/* 搜索图标聚焦时的粉紫 drop-shadow 发光一并去掉 */
+body.minimal-mode .environment-settings-search:focus-within .environment-search-icon svg {
+    filter: none !important;
+    transform: none !important;
+}
+
+/* ============================================================
+   全站区块背景统一：暗色霓虹玻璃在极简下打回基础语义色
+   极简会同时挂 low-power，neon 的 low-power 段落把 .card 染成
+   紫黑（token 用量汇总卡、记忆整理卡等）；手册三块与协作侧栏
+   在暗色下用 --theme-surface 紫玻璃，表单输入用硬编码紫黑。
+   这些块与同页已拍平的中性面板并存时形成色差割裂，统一收敛：
+   卡片/手册 → var(--card)，协作区打回 teams.css 基础语义，
+   输入 → var(--surface-subtle)（与弹出层搜索框同款）。
+   亮色极简的这些组件本就落在中性变量上，无需处理（仅去 blur）。
+   ============================================================ */
+
+/* 通用卡片：紫黑实色化 + 中性边框（仅暗色需要，亮色本就是 var(--card)） */
+:is(html, body).dark-theme.minimal-mode .card {
+    background: var(--card) !important;
+    border-color: var(--border) !important;
+}
+
+/* 用户手册：目录/大纲/正文三块打回 var(--card)，两种模式都去毛玻璃 */
+body.minimal-mode .guide-navigation,
+body.minimal-mode .guide-outline,
+body.minimal-mode .guide-article {
+    background: var(--card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* 智能体协作：侧栏画布色、聊天面板卡片色、其上子区透明（teams.css 基础语义） */
+body.minimal-mode .team-sidebar {
+    background: var(--bg) !important;
+}
+
+body.minimal-mode .team-chat-panel {
+    background: var(--card) !important;
+}
+
+body.minimal-mode .team-chat-messages,
+body.minimal-mode .team-chat-header,
+body.minimal-mode .team-chat-input-area,
+body.minimal-mode .team-member-panel {
+    background: transparent !important;
+}
+
+/* 对话工具调用展开的内容块：紫黑 → 中性次表面 */
+:is(html, body).dark-theme.minimal-mode .editor-content,
+:is(html, body).dark-theme.minimal-mode .tool-call-args,
+:is(html, body).dark-theme.minimal-mode .tool-call-result {
+    background: var(--surface-subtle) !important;
+}
+
+/* 暗色极简的表单输入：紫黑玻璃 → 中性实色（与 model-popover 搜索框同款） */
+:is(html, body).dark-theme.minimal-mode input,
+:is(html, body).dark-theme.minimal-mode input[type="text"],
+:is(html, body).dark-theme.minimal-mode input[type="password"],
+:is(html, body).dark-theme.minimal-mode input[type="number"],
+:is(html, body).dark-theme.minimal-mode input[type="email"],
+:is(html, body).dark-theme.minimal-mode input[type="date"],
+:is(html, body).dark-theme.minimal-mode input[type="search"],
+:is(html, body).dark-theme.minimal-mode textarea,
+:is(html, body).dark-theme.minimal-mode select,
+:is(html, body).dark-theme.minimal-mode .form-control {
+    background: var(--surface-subtle) !important;
+    color: var(--text) !important;
+}

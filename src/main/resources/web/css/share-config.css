@@ -1,0 +1,262 @@
+/* GLaDOS Web Console - 配置加密分享（设计 §6.4 / §7.5） */
+
+/* ==================== 独立 overlay ====================
+   #modal 是单例（项目记忆 glados-single-modal-no-stack）：分享弹层有自己的
+   表单与二次确认，必须独立挂载，否则打开确认条会把正在编辑的内容抹掉。
+   放在 body 直接子节点，body 根变量可以直接继承。 */
+
+.share-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: shareFadeIn 0.2s ease-out;
+}
+
+.share-overlay.active {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@keyframes shareFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.share-dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, calc(100% - 40px));
+    max-height: min(86vh, 760px);
+    background: var(--surface, var(--card, #fff));
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+}
+
+.share-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.share-dialog-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.share-dialog-close {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.share-dialog-close:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+.share-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px;
+}
+
+.share-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+}
+
+/* ==================== 表单 ==================== */
+
+.share-section {
+    margin-bottom: 16px;
+}
+
+.share-section-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.share-checkbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+}
+
+.share-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.share-checkbox-row input[type="checkbox"] {
+    flex: 0 0 auto;
+}
+
+.share-checkbox-meta {
+    margin-left: auto;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+/* 红字风险提示：必须是 block 且单独占行，避免与说明文字黏在一起 */
+.share-danger-note {
+    display: block;
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--warning-surface);
+    color: var(--warning-text);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* 口令一次性展示区 */
+.share-password-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+}
+
+.share-password-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    word-break: break-all;
+    user-select: all;
+}
+
+.share-file-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.share-file-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    word-break: break-all;
+}
+
+.share-preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    font-size: 13px;
+}
+
+.share-preview-table th,
+.share-preview-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+}
+
+.share-preview-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 12px;
+}
+
+.share-status {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.share-status-new {
+    background: var(--success-surface, #dcfce7);
+    color: var(--success-text, #166534);
+}
+
+.share-status-conflict {
+    background: var(--warning-surface);
+    color: var(--warning-text);
+}
+
+.share-status-invalid {
+    background: var(--error-surface, #fee2e2);
+    color: var(--error-text, #991b1b);
+}
+
+.share-decision {
+    min-width: 120px;
+}
+
+.share-warning-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: var(--warning-text);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.share-error {
+    margin: 8px 0 0;
+    color: var(--error-strong);
+    font-size: 13px;
+}
+
+.share-error[hidden],
+.share-block[hidden],
+.share-warning-list[hidden] {
+    display: none;
+}
+
+.share-form-row {
+    display: flex;
+    gap: 12px;
+}
+
+.share-form-row > .form-group {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* 知识库连接配置区里的分享入口 */
+.kb-config-share-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 10px;
+}

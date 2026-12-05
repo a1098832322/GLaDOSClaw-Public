@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>Portal 蛋糕</title>
+  <desc>巧克力圆蛋糕、奶油团、红樱桃与单根蜡烛。</desc>
+
+  <defs>
+    <linearGradient id="cake-body-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--art-chocolate-light, #956547)"/>
+      <stop offset="0.5" stop-color="var(--art-chocolate, #573727)"/>
+      <stop offset="1" stop-color="var(--art-chocolate-dark, #2A1D1B)"/>
+    </linearGradient>
+  </defs>
+  <ellipse data-part="cake-plate" cx="256" cy="416" rx="177" ry="34" fill="var(--art-plate, #A99563)" stroke="var(--art-edge-cyan, #7CCFFF)" stroke-opacity="0.2" stroke-width="2"/>
+  <ellipse cx="256" cy="397" rx="155" ry="54" fill="#2A1D1B"/>
+  <rect data-part="cake-body" x="101" y="250" width="310" height="147" fill="url(#cake-body-grad)"/>
+  <ellipse data-part="cake-top" cx="256" cy="250" rx="155" ry="54" fill="#956547"/>
+  <rect data-part="shard" x="300" y="300" width="6" height="6" rx="1" fill="#2A1D1B" transform="rotate(15 303 303)"/>
+  <rect data-part="shard" x="210" y="290" width="7" height="7" rx="1" fill="#956547" transform="rotate(-20 213.5 293.5)"/>
+  <rect data-part="shard" x="350" y="265" width="5" height="5" rx="1" fill="#2A1D1B" transform="rotate(40 352.5 267.5)"/>
+  <rect data-part="shard" x="180" y="265" width="6" height="6" rx="1" fill="#956547" transform="rotate(10 183 268)"/>
+  <rect data-part="shard" x="280" y="320" width="5" height="5" rx="1" fill="#2A1D1B" transform="rotate(-35 282.5 322.5)"/>
+  <rect data-part="shard" x="230" y="315" width="6" height="6" rx="1" fill="#956547" transform="rotate(25 233 318)"/>
+  <rect data-part="shard" x="150" y="300" width="5" height="5" rx="1" fill="#2A1D1B" transform="rotate(-15 152.5 302.5)"/>
+  <rect data-part="shard" x="370" y="300" width="5" height="5" rx="1" fill="#956547" transform="rotate(5 372.5 302.5)"/>
+  <rect data-part="shard" x="250" y="330" width="6" height="6" rx="1" fill="#956547" transform="rotate(20 253 333)"/>
+  <rect data-part="shard" x="320" y="340" width="5" height="5" rx="1" fill="#2A1D1B" transform="rotate(-45 322.5 342.5)"/>
+  <rect data-part="shard" x="190" y="340" width="5" height="5" rx="1" fill="#956547" transform="rotate(30 192.5 342.5)"/>
+  <rect data-part="shard" x="360" y="340" width="5" height="5" rx="1" fill="#956547" transform="rotate(15 362.5 342.5)"/>
+  <rect data-part="shard" x="260" y="360" width="6" height="6" rx="1" fill="#956547" transform="rotate(-10 263 363)"/>
+  <rect data-part="shard" x="300" y="370" width="5" height="5" rx="1" fill="#956547" transform="rotate(25 302.5 372.5)"/>
+  <rect data-part="shard" x="210" y="365" width="5" height="5" rx="1" fill="#956547" transform="rotate(-30 212.5 367.5)"/>
+  <rect data-part="shard" x="340" y="380" width="5" height="5" rx="1" fill="#2A1D1B" transform="rotate(10 342.5 382.5)"/>
+  <g data-part="cream">
+    <ellipse cx="256" cy="207" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="256" cy="205" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="256" cy="203" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="256" cy="197" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 250 200 A 11 11 0 0 0 261 201" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="252" cy="194" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="341" cy="220" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="341" cy="218" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="341" cy="216" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="341" cy="210" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 335 213 A 11 11 0 0 0 346 214" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="337" cy="207" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="377" cy="250" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="377" cy="248" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="377" cy="246" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="377" cy="240" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 371 243 A 11 11 0 0 0 382 244" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="373" cy="237" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="135" cy="250" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="135" cy="248" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="135" cy="246" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="135" cy="240" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 129 243 A 11 11 0 0 0 140 244" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="131" cy="237" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="171" cy="220" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="171" cy="218" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="171" cy="216" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="171" cy="210" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 165 213 A 11 11 0 0 0 176 214" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="167" cy="207" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="candle">
+    <rect x="251" y="150" width="10" height="91" rx="3" fill="var(--art-cream, #F3E9D3)"/>
+    <rect x="251" y="150" width="10" height="18" rx="3" fill="#FBF4E6"/>
+    <line x1="256" y1="150" x2="256" y2="138" stroke="#392C29" stroke-width="3"/>
+    <path d="M 256 118 C 262 124, 264 132, 256 141 C 248 132, 250 124, 256 118 Z" fill="var(--art-fire-orange, #FF8A2B)"/>
+    <path d="M 256 126 C 259 130, 260 134, 256 140 C 252 134, 253 130, 256 126 Z" fill="var(--art-fire-light, #FFE39A)"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="341" cy="280" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="341" cy="278" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="341" cy="276" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="341" cy="270" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 335 273 A 11 11 0 0 0 346 274" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="337" cy="267" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="256" cy="293" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="256" cy="291" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="256" cy="289" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="256" cy="283" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 250 286 A 11 11 0 0 0 261 287" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="252" cy="280" r="3" fill="#F7D7CE"/>
+  </g>
+  <g data-part="cream">
+    <ellipse cx="171" cy="280" rx="17" ry="10" fill="var(--art-cream, #F3E9D3)"/>
+    <ellipse cx="171" cy="278" rx="13" ry="8" fill="#F3E9D3" opacity="0.96"/>
+    <ellipse cx="171" cy="276" rx="10" ry="6" fill="#FBF4E6"/>
+  </g>
+  <g data-part="cherry">
+    <circle cx="171" cy="270" r="11" fill="var(--art-cherry, #C74755)"/>
+    <path d="M 165 273 A 11 11 0 0 0 176 274" fill="none" stroke="#7F2436" stroke-width="3"/>
+    <circle cx="167" cy="267" r="3" fill="#F7D7CE"/>
+  </g>
+</svg>
+

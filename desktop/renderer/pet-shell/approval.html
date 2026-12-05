@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>桌宠审批授权</title>
+    <link rel="stylesheet" href="approval.css">
+</head>
+<body>
+    <header><strong>需要你的审批</strong><span id="count"></span></header>
+    <nav id="requests" aria-label="待审批请求"></nav>
+    <main id="details"></main>
+    <footer><div id="error" role="alert"></div><div id="actions"></div></footer>
+    <script src="approval.js"></script>
+</body>
+</html>

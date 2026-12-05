@@ -65,4 +65,6 @@ public class BridgeProtocol {
     public static final String METHOD_CHANNEL_START = "channel.start";
     public static final String METHOD_CHANNEL_STOP = "channel.stop";
     public static final String METHOD_CHANNEL_SEND = "channel.send";
+    /** 插件媒体能力协商（FR-BOT-M03）；旧插件返回 unknown method 时核心退化为纯文本。 */
+    public static final String METHOD_CHANNEL_CAPABILITIES = "channel.capabilities";
 }

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "video-gen",
+  "version": "1.0.0",
+  "name": "生视频",
+  "description": "以分镜和关键帧驱动视频生成，控制成本、连续性与异步任务恢复",
+  "icon": "video",
+  "domains": [
+    "video",
+    "generation",
+    "storyboard"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "生成视频",
+        "视频生成",
+        "做一段视频",
+        "视频介绍",
+        "制作短片",
+        "生成短片",
+        "文生视频",
+        "图生视频",
+        "视频分镜",
+        "关键帧动画",
+        "产品宣传片",
+        "动画视频",
+        "创作视频"
+      ],
+      "en": [
+        "generate a video",
+        "video generation",
+        "text to video",
+        "image to video",
+        "storyboard for a video",
+        "create a video"
+      ]
+    },
+    "patterns": [
+      "(?:生成|制作|创作|拍摄|合成).{0,16}(?:视频|短片|动画|宣传片|镜头)",
+      "(?:视频生成|图生视频|文生视频|视频分镜|关键帧动画|动画视频)|\\b(?:image to video|text to video|storyboard for a video)\\b",
+      "\\b(?:generate|create|produce|animate)\\b.{0,40}\\b(?:video|clip|film|animation)\\b"
+    ],
+    "negative": [
+      "视频播放器",
+      "无法播放",
+      "视频打不开",
+      "格式转换",
+      "转成 GIF",
+      "下载视频",
+      "视频截图",
+      "提取字幕",
+      "纯图片",
+      "视频课程",
+      "视频剪辑软件",
+      "封面 Word",
+      "排版成 PDF"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [],
+    "tools": [
+      "generate_video",
+      "generate_image",
+      "view_image",
+      "read_file",
+      "ask_user"
+    ],
+    "skills": [],
+    "models": [
+      "video"
+    ]
+  },
+  "suggests": {
+    "packs": [
+      "image-gen"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "medium"
+    }
+  },
+  "checklist": [
+    "交付成片、分镜对照表和各段实际参数与任务 ID",
+    "关键帧已检查，成片在可用能力范围内核查连续性和转场",
+    "多段或长视频调用预算已确认，恢复任务未重复提交"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:b4d5cecc1ecfdf8c33bb3dec6a13bb0900aacbc19739b49a901ce8714b8cc672",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

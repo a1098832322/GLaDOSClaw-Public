@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>Black Mesa 徽记</title>
+  <desc>圆环与下半平顶台地构成的 Black Mesa 实验室徽记。</desc>
+
+  <defs>
+    <linearGradient id="black-mesa-ring-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="var(--art-amber, #FFC75E)"/>
+      <stop offset="1" stop-color="#A8793E"/>
+    </linearGradient>
+    <clipPath id="black-mesa-clip"><circle cx="256" cy="256" r="171"/></clipPath>
+  </defs>
+  <circle data-part="mesa-ring" cx="256" cy="256" r="182" fill="none" stroke="url(#black-mesa-ring-grad)" stroke-width="18"/>
+  <path data-part="mesa-plateau" d="M 122 363 H 205 V 253 H 341 L 399 326 V 438 H 122 Z" fill="#E4BE63" clip-path="url(#black-mesa-clip)"/>
+</svg>
+

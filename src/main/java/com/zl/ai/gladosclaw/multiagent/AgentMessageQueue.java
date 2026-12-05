@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.util.AtomicJsonStore;
+import lombok.Getter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -57,10 +58,15 @@ public class AgentMessageQueue {
     private final Set<String> activeDedupeKeys = ConcurrentHashMap.newKeySet();
     private final Path persistenceFile;
     private final ObjectMapper mapper = new ObjectMapper();
+    @Getter
     private final int maxMessagesPerAgent;
+    @Getter
     private final int maxTotalMessages;
+    @Getter
     private final long messageTtlMs;
+    @Getter
     private final long leaseMs;
+    @Getter
     private final int maxRetries;
     private final Object admissionLock = new Object();
     private final AtomicLong coalescedMessages = new AtomicLong();
@@ -89,6 +95,7 @@ public class AgentMessageQueue {
         load();
     }
 
+    @Getter
     /**
      * 队列中的消息表示。
      */
@@ -119,14 +126,6 @@ public class AgentMessageQueue {
         public QueuedMessage(String messageId, String senderAgentId, String content) {
             this(messageId, senderAgentId, content, 0);
         }
-
-        public String getMessageId() { return messageId; }
-        public String getSenderAgentId() { return senderAgentId; }
-        public String getContent() { return content; }
-        public long getTimestamp() { return timestamp; }
-        public int getHopCount() { return hopCount; }
-        public int getRetryCount() { return retryCount; }
-        public Map<String, String> getMetadata() { return metadata; }
 
         public QueuedMessage withHopCount(int count) {
             return new QueuedMessage(this.messageId, this.senderAgentId, this.content, timestamp,
@@ -294,6 +293,27 @@ public class AgentMessageQueue {
             if (claim != null) deactivate(claim.message());
         }
         persist();
+    }
+
+    /** 将缺少权威 teamId 的历史控制消息隔离到 DLQ，不允许猜测团队后执行。 */
+    public int deadLetterMissingTeamContext(String agentId, List<QueuedMessage> messages) {
+        if (agentId == null || messages == null || messages.isEmpty()) return 0;
+        int moved = 0;
+        synchronized (admissionLock) {
+            Map<String, ClaimedMessage> claims = inflight.get(agentId);
+            for (QueuedMessage message : messages) {
+                if (message == null || !"system".equals(message.getSenderAgentId())
+                        || message.getMetadata().getOrDefault("messageKind", "").isBlank()
+                        || message.getMetadata().containsKey("teamId")) continue;
+                ClaimedMessage claim = claims == null ? null : claims.remove(message.getMessageId());
+                if (claim != null) {
+                    deadLetter(agentId, claim.message(), "MISSING_TEAM_CONTEXT");
+                    moved++;
+                }
+            }
+        }
+        if (moved > 0) persist();
+        return moved;
     }
 
     /** Requeues a failed claim or sends it to the dead-letter queue after the retry limit. */
@@ -470,11 +490,6 @@ public class AgentMessageQueue {
         return moved[0];
     }
 
-    public int getMaxMessagesPerAgent() { return maxMessagesPerAgent; }
-    public int getMaxTotalMessages() { return maxTotalMessages; }
-    public long getMessageTtlMs() { return messageTtlMs; }
-    public long getLeaseMs() { return leaseMs; }
-    public int getMaxRetries() { return maxRetries; }
     public long getCoalescedMessages() { return coalescedMessages.get(); }
     public long getHighWaterRejectedMessages() { return highWaterRejectedMessages.get(); }
 

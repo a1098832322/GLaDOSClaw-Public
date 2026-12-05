@@ -1,9 +1,13 @@
-/* GLaDOS Web Console - SubAgent Cards */
+/* GLaDOS Web Console - SubAgent Cards
+ *
+ * 常驻的后台任务卡片（.subagent-task-dock 系列）已收敛到输入框上方的
+ * 本轮执行状态栏（见 turn-status.css），这里只保留对话流内的子代理卡片样式。
+ */
 
 /* SubAgent 卡片 */
 .subagent-card {
     margin: 6px 0;
-    border: 1px solid #ddd6fe;
+    border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;
     background: var(--card);
@@ -17,23 +21,23 @@
     padding: 8px 12px;
     cursor: pointer;
     user-select: none;
-    background: #f5f3ff;
+    background: var(--bg);
     transition: background 0.15s;
 }
 
 .subagent-header:hover {
-    background: #ede9fe;
+    background: var(--primary-light);
 }
 
 .subagent-name {
     font-weight: 600;
-    color: #5b21b6;
+    color: var(--primary);
     flex: 1;
 }
 
 .subagent-status {
     font-size: 12px;
-    color: #7c3aed;
+    color: var(--primary);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -47,9 +51,28 @@
     color: var(--error);
 }
 
+.subagent-cancel {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    padding: 2px 4px;
+}
+
+.subagent-cancel:hover {
+    color: var(--error);
+}
+
+.subagent-progress {
+    color: var(--text-secondary);
+    min-height: 1.4em;
+}
+
 .subagent-body {
     display: none;
-    border-top: 1px solid #ddd6fe;
+    border-top: 1px solid var(--border);
     padding: 10px 12px;
     font-size: 12px;
     color: var(--text-secondary);
@@ -67,7 +90,7 @@
 .subagent-body.markdown-body pre {
     white-space: pre-wrap;
     word-break: break-word;
-    background: #f8f8f8;
+    background: var(--code-bg, var(--bg));
     padding: 8px;
     border-radius: 4px;
     font-size: 12px;
@@ -75,7 +98,7 @@
 
 .subagent-body.markdown-body code {
     font-size: 12px;
-    background: #f0f0f0;
+    background: var(--code-bg, var(--bg));
     padding: 1px 4px;
     border-radius: 3px;
 }

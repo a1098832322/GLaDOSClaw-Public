@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
+import com.zl.ai.gladosclaw.config.ReasoningProtocol;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.providers.Message;
@@ -42,8 +43,10 @@ class ExecutionContextRoleModelTest {
     void appliesCallerExecutionBehaviorToRoleExecutor() {
         RecordingProvider provider = new RecordingProvider("caller");
         AgentExecutionContext snapshot = new AgentExecutionContext(provider, "caller", "caller-model",
-                1, 321, 4096, true, 0.37, 3, null, null, 12);
-        RoleModelBinding binding = new RoleModelBinding(provider, "caller", "caller-model", "caller_context");
+                1, 321, 4096, true, 0.37, 3, null, null, 12,
+                ReasoningProtocol.ENABLE_THINKING);
+        RoleModelBinding binding = new RoleModelBinding(provider, "caller", "caller-model", "caller_context",
+                ReasoningProtocol.ENABLE_THINKING);
         ExecutionContext context = new ExecutionContext(snapshot, new ToolRegistry(), workspace.toString(), null,
                 binding, (role, fallback) -> fallback);
 
@@ -58,11 +61,12 @@ class ExecutionContextRoleModelTest {
         RecordingProvider caller = new RecordingProvider("caller");
         RecordingProvider roleProvider = new RecordingProvider("role-provider");
         AgentExecutionContext snapshot = new AgentExecutionContext(caller, "caller", "caller-model",
-                1, 321, 4096, true, 0.37, 3, null, null, 12);
+                1, 321, 4096, true, 0.37, 3, null, null, 12,
+                ReasoningProtocol.ENABLE_THINKING);
         RoleModelBinding fallback = new RoleModelBinding(caller, "caller", "caller-model", "caller_context");
         ExecutionContext context = new ExecutionContext(snapshot, new ToolRegistry(), workspace.toString(), null,
                 fallback, (role, ignored) -> new RoleModelBinding(roleProvider, "role-provider", "role-model",
-                        "role_override"));
+                        "role_override", ReasoningProtocol.ENABLE_THINKING));
 
         var executor = context.createAgentExecutor(AgentRole.of("worker", "test").withModel("role"))
                 .getReActExecutor();
@@ -71,6 +75,7 @@ class ExecutionContextRoleModelTest {
         assertEquals("role-model", executor.getExecutionContext().actualModel());
         assertEquals(0.37, executor.getExecutionContext().temperature());
         assertTrue(executor.getExecutionContext().thinkingEnabled());
+        assertEquals(ReasoningProtocol.ENABLE_THINKING, executor.getExecutionContext().reasoningProtocol());
     }
 
     @Test

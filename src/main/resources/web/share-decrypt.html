@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>GLaDOS 分享配置离线解密</title>
+<!--
+  GLaDOSClaw 配置加密分享 - 独立离线解密器（设计 §8）
+
+  约束：
+    * 完全自包含：无外部脚本、样式、字体、图片；classic script（不能是 module，
+      file:// 下模块脚本受 CORS 限制会直接失败）。
+    * 不发起任何 fetch / XMLHttpRequest / WebSocket；CSP 也挡住了。
+    * 只读本页输入框与本地文件；不读取剪贴板。
+    * 解密算法必须与 Java 侧 ShareCipher 逐字节一致：
+        - base64url 无 padding
+        - AAD 文本见下方 payloadAad / wrapAad（换行符不可改）
+        - PBKDF2-HMAC-SHA256 -> 256 bit KEK，包裹 32 字节 DEK
+        - AES-256-GCM，128 bit tag，12 字节 IV
+    * 默认只显示脱敏摘要；导出明文需要手动输入 EXPORT。
+-->
+<style>
+    :root {
+        color-scheme: light dark;
+        --bg: #0f1216;
+        --surface: #171b21;
+        --surface-2: #1e242c;
+        --border: #2b333d;
+        --text: #e6e9ee;
+        --muted: #9aa4b1;
+        --accent: #6aa9ff;
+        --danger: #ff7b72;
+        --warning: #d6a33a;
+        --ok: #57c98a;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        padding: 32px 16px 64px;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+              "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; }
+    .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 18px;
+        margin-bottom: 16px;
+    }
+    label { display: block; font-weight: 600; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+    textarea, input[type=password], input[type=text] {
+        width: 100%;
+        background: var(--surface-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    textarea { min-height: 150px; resize: vertical; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    button {
+        background: var(--accent);
+        color: #06121f;
+        border: 0;
+        border-radius: 8px;
+        padding: 9px 16px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    button.secondary {
+        background: var(--surface-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+    }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .error {
+        color: var(--danger);
+        background: rgba(255, 123, 114, .08);
+        border: 1px solid rgba(255, 123, 114, .35);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-top: 14px;
+    }
+    .warn {
+        color: var(--warning);
+        background: rgba(214, 163, 58, .08);
+        border: 1px solid rgba(214, 163, 58, .35);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-top: 14px;
+    }
+    .ok { color: var(--ok); }
+    .meta { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; margin: 0; }
+    .meta dt { color: var(--muted); }
+    .meta dd { margin: 0; word-break: break-all; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    th, td {
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 6px;
+        vertical-align: top;
+        word-break: break-all;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    code {
+        font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: var(--surface-2);
+        border-radius: 4px;
+        padding: 1px 5px;
+    }
+    .hidden-key { color: var(--muted); letter-spacing: 1px; }
+    .section-title { font-weight: 700; margin: 18px 0 4px; }
+    .footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+    [hidden] { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <h1>GLaDOS 分享配置离线解密</h1>
+    <p class="sub">
+        本页完全离线运行，不会发起任何网络请求。文件版本 <span class="mono" id="pageVersion">1</span>；
+        请只从官方发布渠道获取本文件（发布说明中附 SHA-256）。
+    </p>
+
+    <div class="card">
+        <label for="shareText">分享内容</label>
+        <textarea id="shareText" spellcheck="false"
+                  placeholder="粘贴 .gladoss 文件内容，或从下方选择文件"></textarea>
+        <div class="row">
+            <input type="file" id="shareFile" accept=".gladoss,.json,application/json,text/plain">
+            <span class="hint">选择文件只在本机读取，不会上传。</span>
+        </div>
+        <div class="row">
+            <label for="password" style="margin:0">口令</label>
+            <input type="password" id="password" autocomplete="off" style="flex:1;min-width:220px"
+                   placeholder="分享方通过其他渠道发来的口令">
+        </div>
+        <div class="row">
+            <button id="decryptBtn" type="button">解密并预览</button>
+            <button id="clearBtn" type="button" class="secondary">清除输入</button>
+        </div>
+        <p class="error" id="errorBox" hidden></p>
+        <p class="warn" id="supportBox" hidden></p>
+    </div>
+
+    <div class="card" id="resultCard" hidden>
+        <div class="section-title">分享摘要</div>
+        <dl class="meta" id="summaryMeta"></dl>
+        <div id="summaryWarnings"></div>
+
+        <div class="section-title">模型提供商</div>
+        <div id="providersView"></div>
+
+        <div class="section-title">知识库</div>
+        <div id="knowledgeView"></div>
+
+        <div class="section-title">导出明文</div>
+        <p class="hint">
+            明文包含完整 API Key。导出前请在下方输入 <code>EXPORT</code> 确认，
+            并妥善保管导出文件。
+        </p>
+        <div class="row">
+            <input type="text" id="exportConfirm" placeholder="输入 EXPORT"
+                   style="max-width:220px" autocomplete="off">
+            <button id="exportBtn" type="button" class="secondary">导出明文 JSON</button>
+            <button id="reloadBtn" type="button" class="secondary" hidden>清除并重载</button>
+        </div>
+        <p class="hint" id="exportHint" hidden>
+            已导出明文文件。JS 无法可靠擦除内存中的字符串，建议完成后点击「清除并重载」。
+        </p>
+    </div>
+
+    <p class="footer">
+        解密失败统一提示「口令错误，或文件已损坏/被篡改」，不区分原因。
+        若此页面无法运行（例如浏览器限制），可使用 <code>glados share decrypt</code> 离线解密。
+    </p>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var MAGIC = 'GLADOS-SHARE';
+    var FORMAT = 1;
+    var KEY_BYTES = 32;
+    var GCM_TAG_BITS = 128;
+
+    var input = document.getElementById('shareText');
+    var passwordInput = document.getElementById('password');
+    var fileInput = document.getElementById('shareFile');
+    var decryptBtn = document.getElementById('decryptBtn');
+    var clearBtn = document.getElementById('clearBtn');
+    var errorBox = document.getElementById('errorBox');
+    var supportBox = document.getElementById('supportBox');
+    var resultCard = document.getElementById('resultCard');
+    var summaryMeta = document.getElementById('summaryMeta');
+    var summaryWarnings = document.getElementById('summaryWarnings');
+    var providersView = document.getElementById('providersView');
+    var knowledgeView = document.getElementById('knowledgeView');
+    var exportConfirm = document.getElementById('exportConfirm');
+    var exportBtn = document.getElementById('exportBtn');
+    var reloadBtn = document.getElementById('reloadBtn');
+    var exportHint = document.getElementById('exportHint');
+
+    var plaintext = null;
+    var bundle = null;
+    var decryptSeq = 0;
+
+    // ==================== 基础编码 / 加解密 ====================
+
+    function showError(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = !message;
+    }
+
+    function b64uToBytes(text) {
+        if (typeof text !== 'string') throw new Error('bad base64');
+        var normalized = text.replace(/-/g, '+').replace(/_/g, '/');
+        while (normalized.length % 4 !== 0) normalized += '=';
+        var binary = atob(normalized);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+    }
+
+    function utf8(text) {
+        return new TextEncoder().encode(text);
+    }
+
+    function payloadAad(payloadId) {
+        return MAGIC + '\n' + FORMAT + '\n' + payloadId + '\npayload';
+    }
+
+    function wrapAad(payloadId, iterations, saltB64) {
+        return MAGIC + '\n' + FORMAT + '\n' + payloadId + '\nkey\npassword\n' + iterations + '\n' + saltB64;
+    }
+
+    function assertEnvelope(envelope) {
+        if (!envelope || typeof envelope !== 'object') throw new Error('malformed');
+        if (envelope.magic !== MAGIC) throw new Error('malformed');
+        if (envelope.format !== FORMAT) throw new Error('version');
+        if (typeof envelope.payloadId !== 'string' || !envelope.payloadId) throw new Error('malformed');
+        if (!Array.isArray(envelope.keys) || envelope.keys.length !== 1) throw new Error('malformed');
+        var key = envelope.keys[0];
+        if (!key || key.type !== 'password' || !key.kdf || !key.wrap) throw new Error('malformed');
+        if (key.kdf.alg !== 'PBKDF2-HMAC-SHA256') throw new Error('malformed');
+        if (key.wrap.alg !== 'AES-256-GCM') throw new Error('malformed');
+        if (!envelope.payload || envelope.payload.alg !== 'AES-256-GCM') throw new Error('malformed');
+        var iterations = key.kdf.iterations;
+        if (typeof iterations !== 'number' || iterations < 100000 || iterations > 5000000) {
+            throw new Error('malformed');
+        }
+    }
+
+    async function decryptEnvelope(envelope, password) {
+        assertEnvelope(envelope);
+        var firstFailure = null;
+        try {
+            return await decryptEnvelopeRaw(envelope, password);
+        } catch (first) {
+            firstFailure = first;
+        }
+        var candidates = passwordCandidates(password);
+        for (var i = 0; i < candidates.length; i++) {
+            try {
+                return await decryptEnvelopeRaw(envelope, candidates[i]);
+            } catch (ignored) {
+                // 继续尝试下一个候选
+            }
+        }
+        throw firstFailure;
+    }
+
+    /**
+     * 与 ShareValidation.passwordCandidates 对齐的候选序列：
+     * 1) 去首尾空白后只去掉分组位置（每第 6 位）的连字符；
+     * 2) 去掉全部连字符。
+     * 原样口令由调用方先试。
+     */
+    function passwordCandidates(password) {
+        var trimmed = String(password == null ? '' : password).trim();
+        var degrouped = '';
+        for (var i = 0; i < trimmed.length; i++) {
+            var c = trimmed.charAt(i);
+            if (i % 6 === 5 && isSeparator(c)) continue;
+            degrouped += c;
+        }
+        var stripped = '';
+        for (var j = 0; j < degrouped.length; j++) {
+            if (!isSeparator(degrouped.charAt(j))) stripped += degrouped.charAt(j);
+        }
+        var result = [];
+        if (degrouped !== password) result.push(degrouped);
+        if (stripped !== password && result.indexOf(stripped) === -1) result.push(stripped);
+        return result;
+    }
+
+    function isSeparator(c) {
+        return c === '-' || c === '‐' || c === '‑' || c === '–' || c === '—';
+    }
+
+    async function decryptEnvelopeRaw(envelope, password) {
+        var key = envelope.keys[0];
+        var salt = b64uToBytes(key.kdf.salt);
+        var wrapIv = b64uToBytes(key.wrap.iv);
+        var payloadIv = b64uToBytes(envelope.payload.iv);
+
+        var passwordKey = await crypto.subtle.importKey(
+            'raw', utf8(password), 'PBKDF2', false, ['deriveKey']);
+        var kek = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt: salt, iterations: key.kdf.iterations, hash: 'SHA-256' },
+            passwordKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        var dek = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: wrapIv, additionalData: utf8(wrapAad(
+                envelope.payloadId, key.kdf.iterations, key.kdf.salt)), tagLength: GCM_TAG_BITS },
+            kek, b64uToBytes(key.wrap.wrappedKey));
+        if (dek.byteLength !== KEY_BYTES) throw new Error('password');
+
+        var dekKey = await crypto.subtle.importKey(
+            'raw', dek, { name: 'AES-GCM' }, false, ['decrypt']);
+        var plainBytes = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: payloadIv,
+              additionalData: utf8(payloadAad(envelope.payloadId)), tagLength: GCM_TAG_BITS },
+            dekKey, b64uToBytes(envelope.payload.ciphertext));
+        return new TextDecoder('utf-8', { fatal: true }).decode(plainBytes);
+    }
+
+    // ==================== 展示（默认脱敏） ====================
+
+    function maskSecret(secret) {
+        if (!secret) return '';
+        if (secret.length <= 8) return '****';
+        return secret.substring(0, 4) + '****' + secret.substring(secret.length - 4);
+    }
+
+    function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(function (name) {
+                if (name === 'text') node.textContent = attrs[name];
+                else if (name === 'className') node.className = attrs[name];
+                else node.setAttribute(name, attrs[name]);
+            });
+        }
+        (children || []).forEach(function (child) { node.appendChild(child); });
+        return node;
+    }
+
+    /** 密钥单元格：默认脱敏，点「显示」后逐项展开。 */
+    function secretNodes(secret) {
+        if (!secret) return [document.createTextNode('（无）')];
+        var masked = el('span', { className: 'hidden-key', text: maskSecret(secret) });
+        var full = el('code', { text: secret, hidden: '' });
+        var toggle = el('button', { type: 'button', className: 'secondary', text: '显示' });
+        toggle.style.marginLeft = '8px';
+        toggle.addEventListener('click', function () {
+            var revealed = full.hidden;
+            full.hidden = !revealed;
+            masked.hidden = revealed;
+            toggle.textContent = revealed ? '隐藏' : '显示';
+        });
+        return [masked, full, toggle];
+    }
+
+    function secretDefinitionRow(meta, secret) {
+        meta.appendChild(el('dt', { text: 'API Key' }));
+        meta.appendChild(el('dd', {}, secretNodes(secret)));
+    }
+
+    function appendMeta(term, value) {
+        summaryMeta.appendChild(el('dt', { text: term }));
+        summaryMeta.appendChild(el('dd', { text: value }));
+    }
+
+    /** MASK_PREFIX/SUFFIX 与 Java 侧 WebUtils.maskSecret 保持一致。 */
+function renderProviders(models) {
+        providersView.textContent = '';
+        var providers = bundle.providers || [];
+        if (!providers.length) {
+            providersView.appendChild(el('p', { className: 'hint', text: '本次分享不包含模型提供商。' }));
+            return;
+        }
+        providers.forEach(function (provider) {
+            var card = el('div', { className: 'card' });
+            card.appendChild(el('div', { className: 'section-title', text: provider.name || '(未命名)' }));
+            var meta = el('dl', { className: 'meta' });
+            card.appendChild(meta);
+            [['API Base', provider.apiBase || ''],
+             ['Collection 前缀', provider.collectionPrefix || ''],
+             ['流式恢复', provider.streamRecovery ? JSON.stringify(provider.streamRecovery) : ''],
+             ['其它字段', otherFields(provider)]
+            ].forEach(function (row) {
+                if (!row[1]) return;
+                meta.appendChild(el('dt', { text: row[0] }));
+                meta.appendChild(el('dd', { text: row[1] }));
+            });
+            secretDefinitionRow(meta, provider.apiKey);
+
+            var related = (models || []).filter(function (m) { return m.provider === provider.name; });
+            if (related.length) {
+                var table = el('table');
+                table.appendChild(el('tr', {}, [
+                    el('th', { text: '模型 ID' }), el('th', { text: '实际模型' }), el('th', { text: '类型' })]));
+                related.forEach(function (m) {
+                    table.appendChild(el('tr', {}, [
+                        el('td', { text: m.id || '' }),
+                        el('td', { text: m.model || '' }),
+                        el('td', { text: m.type || '' })]));
+                });
+                card.appendChild(table);
+            }
+            providersView.appendChild(card);
+        });
+    }
+
+    function otherFields(provider) {
+        var known = { name: 1, apiBase: 1, apiKey: 1, collectionPrefix: 1, streamRecovery: 1 };
+        var rest = {};
+        Object.keys(provider).forEach(function (key) {
+            if (!known[key] && provider[key] !== undefined && provider[key] !== null
+                    && provider[key] !== '') rest[key] = provider[key];
+        });
+        return Object.keys(rest).length ? JSON.stringify(rest) : '';
+    }
+
+    function renderKnowledge() {
+        knowledgeView.textContent = '';
+        var kb = bundle.knowledgeBase;
+        if (!kb) {
+            knowledgeView.appendChild(el('p', { className: 'hint', text: '本次分享不包含知识库配置。' }));
+            return;
+        }
+        if (kb.store) {
+            var storeCard = el('div', { className: 'card' });
+            storeCard.appendChild(el('div', { className: 'section-title', text: '向量库连接' }));
+            var meta = el('dl', { className: 'meta' });
+            [['类型', kb.store.type || ''], ['地址', kb.store.url || ''],
+             ['Collection 前缀', kb.store.collectionPrefix || ''],
+             ['选项', kb.store.options ? JSON.stringify(kb.store.options) : '']].forEach(function (row) {
+                if (!row[1]) return;
+                meta.appendChild(el('dt', { text: row[0] }));
+                meta.appendChild(el('dd', { text: row[1] }));
+            });
+            secretDefinitionRow(meta, kb.store.apiKey);
+            storeCard.appendChild(meta);
+            knowledgeView.appendChild(storeCard);
+        }
+        if (kb.embedding) {
+            var embCard = el('div', { className: 'card' });
+            embCard.appendChild(el('div', { className: 'section-title', text: 'Embedding 配置' }));
+            var embMeta = el('dl', { className: 'meta' });
+            [['协议', kb.embedding.protocol || ''], ['地址', kb.embedding.baseUrl || ''],
+             ['模型', kb.embedding.model || ''],
+             ['维度', kb.embedding.dimension == null ? '' : String(kb.embedding.dimension)]]
+                .forEach(function (row) {
+                    if (!row[1]) return;
+                    embMeta.appendChild(el('dt', { text: row[0] }));
+                    embMeta.appendChild(el('dd', { text: row[1] }));
+                });
+            secretDefinitionRow(embMeta, kb.embedding.apiKey);
+            embCard.appendChild(embMeta);
+            knowledgeView.appendChild(embCard);
+        }
+    }
+
+    function renderWarnings() {
+        summaryWarnings.textContent = '';
+        if (bundle.includesSecrets === false) {
+            summaryWarnings.appendChild(el('p', { className: 'warn',
+                text: '本次分享不含 API Key，导入后需要自行填写密钥。' }));
+        }
+        if (bundle.label) {
+            summaryWarnings.appendChild(el('p', { className: 'hint', text: '标签：' + bundle.label }));
+        }
+    }
+
+    function renderResult() {
+        summaryMeta.textContent = '';
+        appendMeta('schema', String(bundle.schema));
+        if (bundle.createdAt) appendMeta('创建时间', bundle.createdAt);
+        if (bundle.producers && bundle.producers.app) {
+            appendMeta('生成方', bundle.producers.app + ' ' + (bundle.producers.version || ''));
+        }
+        appendMeta('包含密钥', bundle.includesSecrets === false ? '否' : '是');
+        renderWarnings();
+        renderProviders(bundle.models || []);
+        renderKnowledge();
+        // 不清空 exportConfirm：解密是异步的，用户可能已经先输入了 EXPORT。
+        // 重置动作放在 decryptBtn 的点击处理开头。
+        exportHint.hidden = true;
+        reloadBtn.hidden = true;
+        resultCard.hidden = false;
+    }
+
+    // ==================== 事件 ====================
+
+    decryptBtn.addEventListener('click', async function () {
+        showError('');
+        // 明文是最后一次成功解出的结果，重新解密期间不应再可导出
+        plaintext = null;
+        bundle = null;
+        exportConfirm.value = '';
+        var text = input.value.trim();
+        var password = passwordInput.value;
+        if (!text) {
+            showError('请先粘贴分享内容或选择 .gladoss 文件。');
+            return;
+        }
+        if (!password) {
+            showError('请输入口令。');
+            return;
+        }
+        decryptBtn.disabled = true;
+        decryptBtn.textContent = '解密中…';
+        // 用局部变量接收；只在仍是"最新一次解密"时才落状态，
+        // 避免连点两次时旧结果覆盖新结果。
+        var seq = ++decryptSeq;
+        try {
+            var envelope;
+            try {
+                envelope = JSON.parse(text);
+            } catch (parseError) {
+                throw new Error('malformed');
+            }
+            var decrypted = await decryptEnvelope(envelope, password);
+            if (seq !== decryptSeq) return;
+            var parsed;
+            try {
+                parsed = JSON.parse(decrypted);
+            } catch (parseError) {
+                throw new Error('malformed');
+            }
+            plaintext = decrypted;
+            bundle = parsed;
+            renderResult();
+        } catch (error) {
+            if (seq !== decryptSeq) return;
+            plaintext = null;
+            bundle = null;
+            resultCard.hidden = true;
+            if (error && error.message === 'version') {
+                showError('不支持的文件版本，请升级 GLaDOS 或使用最新版解密页。');
+            } else if (error && error.message === 'malformed') {
+                showError('分享文件格式不正确。');
+            } else {
+                showError('口令错误，或文件已损坏/被篡改。');
+            }
+        } finally {
+            decryptBtn.disabled = false;
+            decryptBtn.textContent = '解密并预览';
+        }
+    });
+
+    clearBtn.addEventListener('click', function () {
+        input.value = '';
+        passwordInput.value = '';
+        fileInput.value = '';
+        plaintext = null;
+        bundle = null;
+        resultCard.hidden = true;
+        showError('');
+    });
+
+    fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () { input.value = String(reader.result || ''); };
+        reader.onerror = function () { showError('读取文件失败，请直接粘贴分享内容。'); };
+        reader.readAsText(file, 'utf-8');
+    });
+
+    exportBtn.addEventListener('click', function () {
+        if (!plaintext) {
+            showError('请先完成一次成功解密。');
+            return;
+        }
+        if (exportConfirm.value.trim() !== 'EXPORT') {
+            showError('请在确认框中输入 EXPORT 后再导出明文。');
+            return;
+        }
+        showError('');
+        // 不用 Blob：浏览器 file:// 页面可能限制 Blob 下载，data: 链接更稳定。
+        // 明文出现在 data: URI 里，但仍在当前文档内，不产生网络请求。
+        var url = 'data:application/json;charset=utf-8,'
+            + encodeURIComponent(plaintext);
+        var anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'glados-share-plain.json';
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        exportHint.hidden = false;
+        reloadBtn.hidden = false;
+    });
+
+    reloadBtn.addEventListener('click', function () { location.reload(); });
+
+    // Safari 等浏览器在 file:// 下可能不暴露 crypto.subtle：给出明确指引而不是静默失败。
+    if (!window.crypto || !window.crypto.subtle) {
+        supportBox.textContent = '当前浏览器在此页面（file://）下不提供 WebCrypto，无法离线解密。'
+            + '请改用 Chrome / Firefox，或运行 glados share decrypt <文件>。';
+        supportBox.hidden = false;
+        decryptBtn.disabled = true;
+        exportBtn.disabled = true;
+    }
+})();
+</script>
+</body>
+</html>

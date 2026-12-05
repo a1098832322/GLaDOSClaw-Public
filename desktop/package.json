@@ -1,0 +1,36 @@
+{
+  "name": "glados-desktop",
+  "productName": "GLaDOS",
+  "version": "3.0.2",
+  "description": "GLaDOS Desktop 桌面客户端（Electron 原生壳 + sidecar Java 后端）",
+  "main": "main/main.js",
+  "author": "GLaDOS",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node scripts/fix-sevenzip-mode.js",
+    "fix:7zip": "node scripts/fix-sevenzip-mode.js",
+    "test": "node --test test/unit/*.test.js",
+    "test:suite": "node test/run-suite.js",
+    "test:e2e": "node test/e2e/run.js",
+    "dist": "electron-builder --config electron-builder.config.js",
+    "dist:dir": "electron-builder --config electron-builder.config.js --dir",
+    "dist:select": "node scripts/dist-select.js",
+    "dist:mac": "electron-builder --config electron-builder.config.js --mac",
+    "dist:win": "electron-builder --config electron-builder.config.js --win",
+    "dist:linux": "electron-builder --config electron-builder.config.js --linux AppImage --x64",
+    "dist:linux:arm64": "electron-builder --config electron-builder.config.js --linux AppImage --arm64",
+    "check:version": "node scripts/release-version.js"
+  },
+  "devDependencies": {
+    "@electron/asar": "^3.4.1",
+    "electron": "^45.0.0",
+    "electron-builder": "^24.13.3",
+    "js-yaml": "^4.1.0"
+  },
+  "dependencies": {
+    "7zip-bin": "^5.2.0",
+    "electron-updater": "^6.3.9",
+    "semver": "^7.8.5"
+  }
+}

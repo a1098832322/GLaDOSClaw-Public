@@ -5,6 +5,7 @@ import com.zl.ai.gladosclaw.multiagent.AgentDefinition;
 import com.zl.ai.gladosclaw.multiagent.AgentMessageQueue;
 import com.zl.ai.gladosclaw.multiagent.AgentRegistry;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
+import lombok.RequiredArgsConstructor;
 
 import java.util.*;
 
@@ -15,17 +16,13 @@ import java.util.*;
  * 扩展了现有的 {@code spawn} 工具，提供完整的智能体生命周期管理。
  * </p>
  */
+@RequiredArgsConstructor
 public class AgentTool implements Tool {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
 
     private final AgentRegistry agentRegistry;
     private final MultiAgentService multiAgentService;
-
-    public AgentTool(AgentRegistry agentRegistry, MultiAgentService multiAgentService) {
-        this.agentRegistry = agentRegistry;
-        this.multiAgentService = multiAgentService;
-    }
 
     @Override
     public String name() {

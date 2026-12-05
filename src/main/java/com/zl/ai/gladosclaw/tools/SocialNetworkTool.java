@@ -59,11 +59,7 @@ public class SocialNetworkTool implements Tool {
         this.agentId = agentId;
         this.apiKey = apiKey;
         
-        this.httpClient = new OkHttpClient.Builder()
-            .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build();
+        this.httpClient = ToolHttpClient.withTimeouts(TIMEOUT_SECONDS, TIMEOUT_SECONDS, TIMEOUT_SECONDS);
         
         logger.info("SocialNetworkTool initialized", Map.of(
             "endpoint", this.endpoint,

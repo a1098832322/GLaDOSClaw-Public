@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration.workflow;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -10,42 +13,57 @@ import java.util.Map;
  * 描述完整的工作流结构，包括节点、变量和输出表达式
  */
 public class WorkflowDefinition {
-    
+
     /** 工作流名称 */
+    @Getter
+    @Setter
     private String name;
-    
+
     /** 工作流描述 */
+    @Getter
+    @Setter
     private String description;
-    
+
     /** 工作流版本 */
+    @Getter
+    @Setter
     private String version;
-    
+
     /** 节点列表 */
+    @Getter
+    @Setter
     private List<WorkflowNode> nodes;
-    
+
     /** 全局变量 */
+    @Getter
     private Map<String, Object> variables;
-    
+
     /** 输出表达式（如 "${final.result}"） */
+    @Getter
+    @Setter
     private String outputExpression;
-    
+
     /** 超时时间（毫秒），0表示不限制 */
+    @Getter
+    @Setter
     private long timeoutMs;
-    
+
     /** 最大节点执行数（防止无限循环） */
+    @Getter
+    @Setter
     private int maxNodeExecutions;
-    
+
     public WorkflowDefinition() {
         this.nodes = new ArrayList<>();
         this.variables = new HashMap<>();
         this.maxNodeExecutions = 100;
     }
-    
+
     public WorkflowDefinition(String name) {
         this();
         this.name = name;
     }
-    
+
     /**
      * 添加节点
      */
@@ -53,7 +71,7 @@ public class WorkflowDefinition {
         nodes.add(node);
         return this;
     }
-    
+
     /**
      * 设置全局变量
      */
@@ -61,7 +79,7 @@ public class WorkflowDefinition {
         variables.put(key, value);
         return this;
     }
-    
+
     /**
      * 设置输出表达式
      */
@@ -69,7 +87,7 @@ public class WorkflowDefinition {
         this.outputExpression = expression;
         return this;
     }
-    
+
     /**
      * 根据ID获取节点
      */
@@ -79,7 +97,7 @@ public class WorkflowDefinition {
                 .findFirst()
                 .orElse(null);
     }
-    
+
     /**
      * 获取入口节点（无依赖的节点）
      */
@@ -92,7 +110,7 @@ public class WorkflowDefinition {
         }
         return entries;
     }
-    
+
     /**
      * 获取终止节点（没有被其他节点依赖的节点）
      */
@@ -112,19 +130,19 @@ public class WorkflowDefinition {
         }
         return terminals;
     }
-    
+
     /**
      * 验证工作流定义的有效性
      */
     public ValidationResult validate() {
         ValidationResult result = new ValidationResult();
-        
+
         // 检查是否有节点
         if (nodes.isEmpty()) {
             result.addError("工作流没有定义任何节点");
             return result;
         }
-        
+
         // 检查节点ID唯一性
         Map<String, Integer> idCount = new HashMap<>();
         for (WorkflowNode node : nodes) {
@@ -139,7 +157,7 @@ public class WorkflowDefinition {
                 result.addError("节点ID重复: " + entry.getKey());
             }
         }
-        
+
         // 检查依赖是否存在
         for (WorkflowNode node : nodes) {
             for (String depId : node.getDependsOn()) {
@@ -148,108 +166,41 @@ public class WorkflowDefinition {
                 }
             }
         }
-        
+
         // 检查是否有入口节点
         if (getEntryNodes().isEmpty()) {
             result.addError("工作流没有入口节点（所有节点都有依赖，可能存在循环依赖）");
         }
-        
+
         return result;
     }
-    
+
     // Getters and Setters
-    
-    public String getName() {
-        return name;
-    }
-    
-    public void setName(String name) {
-        this.name = name;
-    }
-    
-    public String getDescription() {
-        return description;
-    }
-    
-    public void setDescription(String description) {
-        this.description = description;
-    }
-    
-    public String getVersion() {
-        return version;
-    }
-    
-    public void setVersion(String version) {
-        this.version = version;
-    }
-    
-    public List<WorkflowNode> getNodes() {
-        return nodes;
-    }
-    
-    public void setNodes(List<WorkflowNode> nodes) {
-        this.nodes = nodes;
-    }
-    
-    public Map<String, Object> getVariables() {
-        return variables;
-    }
-    
+
     public void setVariables(Map<String, Object> variables) {
         this.variables = variables;
     }
-    
-    public String getOutputExpression() {
-        return outputExpression;
-    }
-    
-    public void setOutputExpression(String outputExpression) {
-        this.outputExpression = outputExpression;
-    }
-    
-    public long getTimeoutMs() {
-        return timeoutMs;
-    }
-    
-    public void setTimeoutMs(long timeoutMs) {
-        this.timeoutMs = timeoutMs;
-    }
-    
-    public int getMaxNodeExecutions() {
-        return maxNodeExecutions;
-    }
-    
-    public void setMaxNodeExecutions(int maxNodeExecutions) {
-        this.maxNodeExecutions = maxNodeExecutions;
-    }
-    
+
+    @Getter
     /**
      * 验证结果
      */
     public static class ValidationResult {
         private final List<String> errors = new ArrayList<>();
         private final List<String> warnings = new ArrayList<>();
-        
+
         public void addError(String error) {
             errors.add(error);
         }
-        
+
         public void addWarning(String warning) {
             warnings.add(warning);
         }
-        
+
         public boolean isValid() {
             return errors.isEmpty();
         }
-        
-        public List<String> getErrors() {
-            return errors;
-        }
-        
-        public List<String> getWarnings() {
-            return warnings;
-        }
-        
+
         @Override
         public String toString() {
             if (isValid()) {

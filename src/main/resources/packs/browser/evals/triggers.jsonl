@@ -1,0 +1,38 @@
+{"text": "帮我实现浏览器自动化，每天登录网站点一次签到", "expected": ["browser"]}
+{"text": "自动填表：把这个 Excel 里的信息填到报名网页上", "expected": ["browser"]}
+{"text": "帮我抓取网页上的商品价格，存成表格", "expected": ["browser"]}
+{"text": "网页自动化：批量下载这个页面的所有附件", "expected": ["browser"]}
+{"text": "帮我操作网页，把购物车里的东西结算了", "expected": ["browser"]}
+{"text": "每天自动登录这个后台导出报表", "expected": ["browser"]}
+{"text": "帮我爬这个网站的全部文章列表和链接", "expected": ["browser"]}
+{"text": "自动化操作网页：勾选所有未读消息标记为已读", "expected": ["browser"]}
+{"text": "帮我在这个页面上自动下单，地址用默认的", "expected": ["browser"]}
+{"text": "网页截图这个长页面，整页保存下来", "expected": ["browser"]}
+{"text": "帮我采集页面上的评论区数据做个分析", "expected": ["browser"]}
+{"text": "自动化填表：把简历投到这三个招聘网站", "expected": ["browser"]}
+{"text": "浏览器自动化跑一遍回归：登录、下单、退款流程", "expected": ["browser", "testing"]}
+{"text": "帮我抓取页面上的实时价格，每十分钟一次", "expected": ["browser"]}
+{"text": "scrape this page and save all product names", "expected": ["browser"]}
+{"text": "帮我自动签到，连续七天，失败要提醒我", "expected": ["browser"]}
+{"text": "用浏览器自动化打开后台，逐页检查订单状态并截图", "expected": ["browser"]}
+{"text": "请操作网页搜索指定型号，把筛选结果整理成清单", "expected": ["browser"]}
+{"text": "登录这个网站后下载上个月的账单，保存到工作空间", "expected": ["browser"]}
+{"text": "automate the checkout on this shopping site but ask before payment", "expected": ["browser"]}
+{"text": "网页打不开了，一直转圈，怎么办", "expected": []}
+{"text": "浏览器打不开，双击没反应", "expected": []}
+{"text": "浏览器主页被劫持了，怎么改回来", "expected": []}
+{"text": "浏览器闪退，重装也不行", "expected": []}
+{"text": "怎么清理浏览器缓存，Mac 上", "expected": []}
+{"text": "网速太慢，网页加载半天", "expected": []}
+{"text": "帮我写代码解析这个网页的 HTML", "expected": ["coding"]}
+{"text": "帮我写个 Chrome 插件屏蔽广告", "expected": ["coding"]}
+{"text": "这个网页的按钮点了没反应，帮我看看前端代码", "expected": []}
+{"text": "手机浏览器哪个好用", "expected": []}
+{"text": "帮我做一份网页设计稿", "expected": []}
+{"text": "把这段文字翻译成英文", "expected": []}
+{"text": "帮我写一篇网页设计的文章", "expected": ["writing"]}
+{"text": "网站证书过期了怎么处理", "expected": []}
+{"text": "帮我发一封邮件给客户", "expected": []}
+{"text": "生成一个网页设计的静态图片", "expected": ["image-gen"]}
+{"text": "用 Three.js 编写 3D 网页动画代码", "expected": ["coding"]}
+{"text": "把网页测试报告排版为 PDF", "expected": ["office"]}

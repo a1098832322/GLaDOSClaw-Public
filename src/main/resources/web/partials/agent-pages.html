@@ -1,9 +1,15 @@
                 <!-- Workspace 页面 -->
                 <div id="page-workspace" class="page">
                     <div class="workspace-header">
+                        <nav class="workspace-breadcrumb" id="workspaceBreadcrumb" aria-label="当前路径">
+                            <span class="workspace-crumb workspace-crumb-root">工作空间</span>
+                            <span class="workspace-crumb-sep" aria-hidden="true">/</span>
+                            <span class="workspace-crumb is-current" id="workspaceBreadcrumbFile">未选择文件</span>
+                        </nav>
                         <div class="workspace-path">
-                            <span class="workspace-label">Workspace:</span>
-                            <span class="workspace-path-value" id="workspacePath">/app/working</span>
+                            <span class="workspace-label">根目录：</span>
+                            <span class="workspace-path-value" id="workspacePath">读取中…</span>
+                            <button class="btn btn-text btn-copy-path" type="button" id="workspacePathCopyBtn" data-copy-label="工作空间路径" aria-label="复制工作空间路径">复制路径</button>
                         </div>
                     </div>
                     
@@ -17,7 +23,7 @@
                                         <span>↻</span>
                                     </button>
                                 </div>
-                                <p class="workspace-section-desc">引导人格、身份和工具指南。</p>
+                                <p class="workspace-section-desc">引导人格、身份、工具指南与梦境日记。</p>
                                 <div class="workspace-files" id="workspaceFiles">
                                     <div class="empty-state">正在加载文件...</div>
                                 </div>
@@ -31,9 +37,10 @@
                             </div>
                             <div class="editor-container" id="editorContainer" style="display: none;">
                                 <div class="editor-header">
-                                    <span id="editorFileName">选择文件</span>
+                                    <span class="editor-file-title"><span id="editorFileName">选择文件</span><span class="workspace-save-status" id="workspaceSaveStatus" role="status" aria-live="polite">未选择文件</span></span>
                                     <button class="btn btn-primary btn-sm" id="saveFileBtn">保存</button>
                                 </div>
+                                <p class="workspace-file-note" id="workspaceFileNote" hidden></p>
                                 <textarea class="editor-content" id="editorContent" placeholder="选择文件进行编辑..."></textarea>
                             </div>
                         </div>
@@ -75,39 +82,38 @@
                     
                     <div class="mcp-toolbar">
                         <div class="mcp-toggle">
-                            <label class="toggle-label">
-                                <span>MCP 已启用</span>
-                                <input type="checkbox" id="mcpEnabledToggle">
+                            <label class="toggle-label" id="mcpEnabledToggleLabel">
+                                <span id="mcpEnabledToggleText">MCP 已禁用</span>
+                                <input type="checkbox" id="mcpEnabledToggle" role="switch" aria-label="启用或禁用 MCP">
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
                         <button class="btn btn-primary" id="addMcpServerBtn">+ 添加服务器</button>
                     </div>
-                    
+                    <!-- 总开关只改配置：工具集不在运行中热增删，如实告知生效时机。 -->
+                    <p class="mcp-restart-hint" id="mcpEnabledRestartHint" role="status" hidden></p>
+
                     <div class="card-grid" id="mcpServersGrid">
                         <p class="empty-state">未配置 MCP 服务器</p>
                     </div>
                 </div>
 
-                <!-- 智能体管理页面 -->
+                <!-- 专家团管理页面 -->
                 <div id="page-agents" class="page">
-                    <p class="page-desc">创建和管理持久化 AI 智能体，每个智能体拥有独立的工作空间和配置</p>
-                    <div class="sessions-toolbar" style="margin-bottom:12px;">
-                        <input type="text" class="form-control filter-input" id="agentsSearchInput"
-                               placeholder="🔍 搜索智能体名称或描述..." style="max-width:400px;"
-                               data-app-input-action="filter-agents">
-                        <span class="agent-count" id="agentCount" style="margin-left:12px;color:var(--text-secondary);font-size:13px;"></span>
-                    </div>
+                    <p class="page-desc">管理可在主对话中使用的专家身份，每个专家拥有独立的工作空间和预置身份配置</p>
                     <div class="agent-toolbar">
-                        <button class="btn btn-primary" id="createAgentBtn">+ 创建智能体</button>
+                        <input type="text" class="form-control filter-input" id="agentsSearchInput"
+                               placeholder="🔍 搜索专家名称或描述..." data-app-input-action="filter-agents">
+                        <span class="agent-count" id="agentCount"></span>
+                        <button class="btn btn-primary" id="createAgentBtn">+ 创建专家</button>
                         <button class="btn btn-secondary" id="refreshAgentsBtn">↻ 刷新</button>
                     </div>
                     <div class="card-grid" id="agentsGrid">
-                        <p class="empty-state">暂无智能体，点击"创建智能体"开始</p>
+                        <p class="empty-state">暂无专家，点击"创建专家"开始</p>
                     </div>
                     <!-- 分页 -->
                     <div class="pagination-container">
-                        <div class="pagination-left">共 <span id="totalAgents">0</span> 个智能体</div>
+                        <div class="pagination-left">共 <span id="totalAgents">0</span> 个专家</div>
                         <div class="pagination-right">
                             <select id="agentsPageSize" class="page-size-select">
                                 <option value="10">10 条/页</option>
@@ -129,7 +135,7 @@
                         <div class="team-sidebar" id="teamSidebar">
                             <div class="team-sidebar-header">
                                 <span style="font-weight:600;">👥 我的团队</span>
-                                <button class="btn btn-primary btn-sm" id="createTeamBtn">+ 创建</button>
+                                <button class="btn btn-primary" id="createTeamBtn">+ 创建团队</button>
                             </div>
                             <div class="team-list" id="teamList">
                                 <p class="empty-state" style="padding:20px;">暂无团队，点击"+ 创建"开始</p>
@@ -145,7 +151,7 @@
                                 <div style="text-align:center;padding:60px 20px;color:var(--text-secondary);">
                                     <div style="font-size:48px;margin-bottom:16px;">👥</div>
                                     <p style="font-size:16px;font-weight:500;margin:0;">选择一个团队开始群聊</p>
-                                    <p style="font-size:13px;margin:8px 0 0;">在左侧选择团队，查看智能体间的实时对话</p>
+                                    <p style="font-size:13px;margin:8px 0 0;">在左侧选择团队，查看成员之间的实时对话</p>
                                 </div>
                             </div>
                             <div class="team-chat-active" id="teamChatActive" style="display:none;">
@@ -153,6 +159,8 @@
                                     <div class="team-chat-title-area">
                                         <span id="teamChatTitle" style="font-weight:600;"></span>
                                         <span id="teamChatStatus" style="font-size:12px;color:var(--success);">● 实时</span>
+                                        <span id="teamPlanInline" class="team-plan-inline" hidden></span>
+                                        <span id="teamScoreRoundStatus" style="font-size:12px;color:var(--text-secondary);" hidden></span>
                                     </div>
                                     <div class="team-chat-actions">
                                         <div class="team-chat-action-group team-chat-tool-actions" id="teamToolActions">
@@ -190,17 +198,88 @@
                                             <span style="font-weight:600;">📋 任务看板</span>
                                             <button class="btn-icon" data-app-action="close-team-panel" data-app-target="teamTaskPanel" title="关闭">✕</button>
                                         </div>
+                                        <div id="teamPlanSummary" class="team-plan-summary" hidden></div>
                                         <div class="team-member-panel-list" id="teamTaskList" style="padding:8px;">
                                             <p style="font-size:12px;color:var(--text-secondary);">正在加载...</p>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="team-file-preview" id="teamFilePreview" style="display:none;"></div>
-                                <div class="team-chat-input-area">
-                                    <button class="btn btn-secondary btn-sm" id="teamUploadBtn" title="上传文件（图片/文档）">📎</button>
-                                    <input type="file" id="teamFileInput" accept="image/jpeg,image/png,image/gif,image/webp,.txt,.json,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" multiple style="display:none;">
-                                    <textarea id="teamChatInput" placeholder="输入消息... 支持 @agent @所有人" rows="2"></textarea>
-                                    <button class="btn btn-primary" id="teamChatSendBtn">发送</button>
+                                <!-- 团队执行状态栏：与主对话共用同一组件，常驻群聊输入区上方 -->
+                                <div class="turn-status" id="teamTurnStatus" hidden></div>
+                                <!-- UX-01：AI 审计动态条幅（与主对话同款式），仅审计/转人工/告警/未知时显示 -->
+                                <div class="security-audit-status" id="teamSecurityAuditStatus" hidden
+                                     role="status" aria-live="polite" aria-label="团队安全审计状态">
+                                    <div class="security-audit-status-body" id="teamSecurityAuditStatusBody"></div>
+                                </div>
+                                <div class="team-chat-input-area chat-composer">
+                                    <textarea class="chat-input" id="teamChatInput" placeholder="输入消息... 支持 @agent @所有人" rows="1"></textarea>
+                                    <div class="chat-composer-toolbar team-chat-composer-toolbar">
+                                        <div class="chat-composer-tools">
+                                            <button class="btn btn-icon btn-upload" id="teamUploadBtn" type="button" title="上传文件（图片/文档）" aria-label="上传文件">
+                                                <svg class="composer-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                                </svg>
+                                            </button>
+                                            <input type="file" id="teamFileInput" accept="image/jpeg,image/png,image/gif,image/webp,.txt,.md,.markdown,.json,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.m4v,.webm,.mov,.avi,.mkv,.mpeg,.mpg,.3gp,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac" multiple style="display:none;">
+                                            <div class="security-trigger-wrap">
+                                                <button class="security-trigger" id="teamSecurityTrigger" type="button"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="teamSecurityPopover">
+                                                    <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M12 3 5 6v5c0 4.6 2.9 8.5 7 10 4.1-1.5 7-5.4 7-10V6l-7-3Z"></path>
+                                                        <path d="m9.5 12 1.7 1.7 3.5-3.5"></path>
+                                                    </svg>
+                                                    <span class="security-trigger-text" id="teamSecurityTriggerText">审批：读取中</span>
+                                                    <span class="security-trigger-caret" aria-hidden="true">▾</span>
+                                                </button>
+                                            </div>
+                                            <div class="audit-trigger-wrap">
+                                                <button class="audit-trigger" id="teamAuditTrigger" type="button"
+                                                        aria-haspopup="dialog" aria-expanded="false" aria-controls="teamAuditPopover"
+                                                        data-tone="idle" title="安全审计 AI：读取中">
+                                                    <svg class="composer-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                        <circle cx="11" cy="11" r="7"></circle>
+                                                        <line x1="21" y1="21" x2="16.2" y2="16.2"></line>
+                                                        <line x1="8.5" y1="11" x2="13.5" y2="11"></line>
+                                                    </svg>
+                                                    <span class="audit-trigger-dot" aria-hidden="true"></span>
+                                                    <span class="audit-trigger-text" id="teamAuditTriggerText">审计：读取中</span>
+                                                    <span class="audit-trigger-caret" aria-hidden="true">▾</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <button class="btn btn-primary btn-send" id="teamChatSendBtn" type="button" aria-label="发送消息" title="发送消息（Enter 发送，Shift+Enter 换行）">
+                                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                            </svg>
+                                            发送
+                                        </button>
+                                    </div>
+                                    <div class="reasoning-popover security-popover" id="teamSecurityPopover" role="dialog" aria-label="团队安全设置" hidden>
+                                        <div class="reasoning-popover-title">团队安全设置</div>
+                                        <div class="reasoning-popover-model" id="teamSecurityConfigNote">默认跟随环境配置</div>
+                                        <div class="reasoning-popover-note">仅影响你在当前团队后续发起的新任务及其派生执行，不修改环境默认，也不改变已运行任务。</div>
+                                        <div class="security-mode-options" id="teamSecurityModeOptions" role="radiogroup" aria-label="团队授权审批模式"></div>
+                                        <label class="security-access-option">
+                                            <input type="checkbox" id="teamSecurityOutsideAccess">
+                                            <span><strong>允许读取工作空间外目录</strong><small>仅影响本轮文件读取与目录查看，不改变环境配置。</small></span>
+                                        </label>
+                                        <div class="security-popover-warning" id="teamSecurityWarning" role="note"></div>
+                                        <button class="btn btn-secondary btn-sm security-reset" id="teamSecurityReset" type="button">跟随环境配置</button>
+                                        <!-- TS-07：团队本轮临时授权列表与撤销入口（按 teamId 过滤，不挂主对话 DOM）。 -->
+                                        <div class="team-grant-section" id="teamSecurityGrants" hidden>
+                                            <div class="team-grant-title">本轮临时授权</div>
+                                            <div class="team-grant-list" id="teamSecurityGrantList"></div>
+                                        </div>
+                                    </div>
+                                    <div class="reasoning-popover audit-popover" id="teamAuditPopover" role="dialog" aria-label="安全审计 AI" hidden>
+                                        <div class="reasoning-popover-title">安全审计 AI</div>
+                                        <div class="reasoning-popover-model" id="teamAuditStateNote">状态：读取中…</div>
+                                        <div class="reasoning-popover-note">符合条件的命令与文件变更将先由 AI 审核，明确允许后自动放行；AI 不确定时转人工确认。</div>
+                                        <button class="btn btn-secondary btn-sm audit-settings" id="teamAuditRecordsBtn" type="button">查看当前团队审计记录</button>
+                                    </div>
                                 </div>
                             </div>
                         </div>

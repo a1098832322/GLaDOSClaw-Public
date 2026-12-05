@@ -1,5 +1,7 @@
 package com.zl.ai.gladosclaw.harness.microkernel;
 
+import lombok.Getter;
+
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -7,12 +9,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class ResourceBudget {
 
+    @Getter
     private final long tokenBudget;
     private final long maxTimeMs;
     private final long startTime;
     private final AtomicLong tokensUsed = new AtomicLong(0);
     private final AtomicLong tokensReserved = new AtomicLong(0);
     private final AtomicLong tokensReleased = new AtomicLong(0);
+    @Getter
     private volatile boolean blocked;
 
     public ResourceBudget(long tokenBudget, long maxTimeMs) {
@@ -72,9 +76,8 @@ public class ResourceBudget {
         return false;
     }
 
-    public boolean isBlocked() { return blocked; }
     public long getTokensUsed() { return tokensUsed.get(); }
-    public long getTokenBudget() { return tokenBudget; }
+
     public long getTokensReserved() { return tokensReserved.get(); }
     public long getTokensReleased() { return tokensReleased.get(); }
 }

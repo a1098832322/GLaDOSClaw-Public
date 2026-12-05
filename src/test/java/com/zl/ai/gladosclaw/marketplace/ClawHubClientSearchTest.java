@@ -4,8 +4,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -154,6 +156,80 @@ class ClawHubClientSearchTest {
             assertEquals("/api/v1/download?slug=downloaded-skill&version=1.0.0", requested.get());
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void marksThirdPartySkillsShSearchItemAsExternal() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/search", exchange -> respond(exchange,
+                "{\"results\":[{\"id\":\"skills-sh:tt-a1i/archify/archify\","
+                        + "\"slug\":\"archify\",\"displayName\":\"archify\","
+                        + "\"source\":\"skills-sh\",\"native\":null,"
+                        + "\"install\":{\"kind\":\"skills-sh\","
+                        + "\"reference\":\"skills-sh:tt-a1i/archify/archify\"}}]}"));
+        server.createContext("/api/v1/skills/archify", exchange -> respond404(exchange));
+        server.start();
+        try {
+            ClawHubClient client = new ClawHubClient("http://127.0.0.1:" + server.getAddress().getPort());
+            List<MarketplaceItem> results = client.list("skills", "archify");
+            assertEquals(1, results.size());
+            MarketplaceItem item = results.get(0);
+            assertEquals("archify", item.getId());
+            assertEquals("skills-sh", item.getSource());
+            assertTrue(item.isExternal());
+            assertTrue(item.getDownloadUrl().isBlank());
+            assertTrue(item.getVersion().isBlank());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void downloadOfThirdPartyItemFailsFastWithoutHittingDownloadEndpoint() throws Exception {
+        AtomicReference<Boolean> downloadHit = new AtomicReference<>(false);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/search", exchange -> respond(exchange,
+                "{\"results\":[{\"slug\":\"archify\",\"source\":\"skills-sh\","
+                        + "\"install\":{\"kind\":\"skills-sh\"}}]}"));
+        server.createContext("/api/v1/skills/archify", exchange -> respond404(exchange));
+        server.createContext("/api/v1/download", exchange -> downloadHit.set(true));
+        server.start();
+        try {
+            ClawHubClient client = new ClawHubClient("http://127.0.0.1:" + server.getAddress().getPort());
+            MarketplaceItem item = client.get("skills", "archify");
+            assertTrue(item.isExternal());
+            IOException ex = assertThrows(IOException.class, () -> client.download(item));
+            assertTrue(ex.getMessage().contains("第三方来源"), ex.getMessage());
+            assertFalse(downloadHit.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void nativeItemWithoutSourceFieldIsNotExternal() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/search", exchange -> respond(exchange,
+                "{\"results\":[{\"slug\":\"native-skill\",\"source\":\"clawhub\","
+                        + "\"native\":{},\"install\":{\"kind\":\"clawhub\"}}]}"));
+        server.createContext("/api/v1/skills/native-skill", exchange -> respond404(exchange));
+        server.start();
+        try {
+            ClawHubClient client = new ClawHubClient("http://127.0.0.1:" + server.getAddress().getPort());
+            MarketplaceItem item = client.list("skills", "native-skill").get(0);
+            assertEquals("clawhub", item.getSource());
+            assertFalse(item.isExternal());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private void respond404(HttpExchange exchange) throws java.io.IOException {
+        byte[] bytes = "Skill not found".getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(404, bytes.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(bytes);
         }
     }
 

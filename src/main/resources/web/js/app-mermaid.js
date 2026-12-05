@@ -532,6 +532,8 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
                     showToast('图表未加载，无法下载', 'error');
                     return;
                 }
+                // FR-UI-R01：SVG→Canvas 库（204KB）仅在导出时按需加载
+                await self._loadScriptOnce('js:umd.js', 'js/umd.js');
                 
                 // 克隆 SVG 元素（参考 demo1.html）
                 const clonedSvg = svg.cloneNode(true);
@@ -599,7 +601,14 @@ GLaDOSConsole.prototype.openMermaidPreview = function (mermaidCode) {
             if (toast) {
                 const toastEl = document.createElement('div');
                 toastEl.className = `toast toast-${type}`;
-                toastEl.innerHTML = `<span class="toast-icon">${type === 'success' ? '✓' : '✕'}</span><span class="toast-content">${message}</span>`;
+                // 消息可能带异常文本，用 DOM API 写入而不是拼 HTML
+                const iconEl = document.createElement('span');
+                iconEl.className = 'toast-icon';
+                iconEl.textContent = type === 'success' ? '✓' : '✕';
+                const contentEl = document.createElement('span');
+                contentEl.className = 'toast-content';
+                contentEl.textContent = message;
+                toastEl.append(iconEl, contentEl);
                 toast.appendChild(toastEl);
                 setTimeout(() => toastEl.remove(), 3000);
             }

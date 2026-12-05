@@ -3,6 +3,8 @@ package com.zl.ai.gladosclaw.plugin;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,45 +21,73 @@ public class PluginManifest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /** 插件唯一标识（必填） */
+    @Getter
+    @Setter
     private String id;
     /** 插件显示名称 */
+    @Getter
+    @Setter
     private String name;
     /** 插件描述 */
+    @Getter
+    @Setter
     private String description;
     /** 版本号 */
+    @Getter
+    @Setter
     private String version;
     /** 配置 JSON Schema */
+    @Getter
     private Map<String, Object> configSchema;
     /** Per-channel setup metadata and JSON Schemas from OpenClaw's channelConfigs. */
+    @Getter
     private Map<String, ChannelConfig> channelConfigs;
     /** 激活策略 */
+    @Getter
+    @Setter
     private Activation activation;
     /** 能力契约 */
+    @Getter
+    @Setter
     private Contracts contracts;
     /** 插件种类（memory / context-engine 等独占型） */
+    @Getter
+    @Setter
     private String kind;
     /** 通道 ID 列表 */
+    @Getter
+    @Setter
     private List<String> channels;
     /** Provider ID 列表 */
+    @Getter
+    @Setter
     private List<String> providers;
     /** 工具元数据 */
+    @Getter
     private Map<String, ToolMeta> toolMetadata;
     /** 安装/设置描述符 */
+    @Getter
+    @Setter
     private Setup setup;
     /** Provider 配置后自动启用 */
+    @Getter
+    @Setter
     @JsonProperty("autoEnableWhenConfiguredProviders")
     private List<String> autoEnableWhenConfiguredProviders;
 
     // ---- 内嵌类 ----
 
+    @Getter
+    @Setter
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Activation {
         @JsonProperty("onStartup")
         private boolean onStartup;
-        public boolean isOnStartup() { return onStartup; }
-        public void setOnStartup(boolean v) { this.onStartup = v; }
+
     }
 
+    @Getter
+    @Setter
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Contracts {
         private List<String> tools;
@@ -67,48 +97,39 @@ public class PluginManifest {
         private List<String> embeddingsProviders;
         @JsonProperty("speechProviders")
         private List<String> speechProviders;
-        public List<String> getTools() { return tools; }
-        public void setTools(List<String> v) { this.tools = v; }
-        public List<String> getWebSearchProviders() { return webSearchProviders; }
-        public void setWebSearchProviders(List<String> v) { this.webSearchProviders = v; }
-        public List<String> getEmbeddingsProviders() { return embeddingsProviders; }
-        public void setEmbeddingsProviders(List<String> v) { this.embeddingsProviders = v; }
-        public List<String> getSpeechProviders() { return speechProviders; }
-        public void setSpeechProviders(List<String> v) { this.speechProviders = v; }
+
     }
 
+    @Getter
+    @Setter
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ToolMeta {
         private boolean optional;
-        public boolean isOptional() { return optional; }
-        public void setOptional(boolean v) { this.optional = v; }
+
     }
 
+    @Getter
+    @Setter
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Setup {
         private String title;
         private String description;
         @JsonProperty("setupCommand")
         private String setupCommand;
-        public String getTitle() { return title; }
-        public void setTitle(String v) { this.title = v; }
-        public String getDescription() { return description; }
-        public void setDescription(String v) { this.description = v; }
-        public String getSetupCommand() { return setupCommand; }
-        public void setSetupCommand(String v) { this.setupCommand = v; }
+
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ChannelConfig {
+        @Getter
+        @Setter
         private String label;
+        @Getter
+        @Setter
         private String description;
+        @Getter
         private Map<String, Object> schema;
 
-        public String getLabel() { return label; }
-        public void setLabel(String v) { this.label = v; }
-        public String getDescription() { return description; }
-        public void setDescription(String v) { this.description = v; }
-        public Map<String, Object> getSchema() { return schema; }
         public void setSchema(Map<String, Object> v) { this.schema = v; }
     }
 
@@ -159,17 +180,8 @@ public class PluginManifest {
 
     // ---- Getters / Setters ----
 
-    public String getId() { return id; }
-    public void setId(String v) { this.id = v; }
-    public String getName() { return name; }
-    public void setName(String v) { this.name = v; }
-    public String getDescription() { return description; }
-    public void setDescription(String v) { this.description = v; }
-    public String getVersion() { return version; }
-    public void setVersion(String v) { this.version = v; }
-    public Map<String, Object> getConfigSchema() { return configSchema; }
     public void setConfigSchema(Map<String, Object> v) { this.configSchema = v; }
-    public Map<String, ChannelConfig> getChannelConfigs() { return channelConfigs; }
+
     public void setChannelConfigs(Map<String, ChannelConfig> v) { this.channelConfigs = v; }
 
     /**
@@ -181,20 +193,7 @@ public class PluginManifest {
         ChannelConfig descriptor = channelConfigs.get(channelId);
         return descriptor == null ? null : descriptor.getSchema();
     }
-    public Activation getActivation() { return activation; }
-    public void setActivation(Activation v) { this.activation = v; }
-    public Contracts getContracts() { return contracts; }
-    public void setContracts(Contracts v) { this.contracts = v; }
-    public String getKind() { return kind; }
-    public void setKind(String v) { this.kind = v; }
-    public List<String> getChannels() { return channels; }
-    public void setChannels(List<String> v) { this.channels = v; }
-    public List<String> getProviders() { return providers; }
-    public void setProviders(List<String> v) { this.providers = v; }
-    public Map<String, ToolMeta> getToolMetadata() { return toolMetadata; }
+
     public void setToolMetadata(Map<String, ToolMeta> v) { this.toolMetadata = v; }
-    public Setup getSetup() { return setup; }
-    public void setSetup(Setup v) { this.setup = v; }
-    public List<String> getAutoEnableWhenConfiguredProviders() { return autoEnableWhenConfiguredProviders; }
-    public void setAutoEnableWhenConfiguredProviders(List<String> v) { this.autoEnableWhenConfiguredProviders = v; }
+
 }

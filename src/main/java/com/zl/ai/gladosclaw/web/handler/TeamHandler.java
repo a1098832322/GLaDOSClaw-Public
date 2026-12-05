@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
+import com.zl.ai.gladosclaw.agent.ReasoningSelection;
+import com.zl.ai.gladosclaw.agent.SecuritySelection;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.multiagent.AgentDefinition;
 import com.zl.ai.gladosclaw.multiagent.AgentMessageQueue;
@@ -12,10 +14,18 @@ import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.multiagent.TeamDefinition;
 import com.zl.ai.gladosclaw.multiagent.TeamRegistry;
 import com.zl.ai.gladosclaw.multiagent.TeamConcurrencyManager;
+import com.zl.ai.gladosclaw.multiagent.EngineeringPlan;
+import com.zl.ai.gladosclaw.multiagent.EngineeringPlanStore;
 import com.zl.ai.gladosclaw.harness.ArchitectureType;
+import com.zl.ai.gladosclaw.security.AuditLog;
+import com.zl.ai.gladosclaw.security.OperatorAuthorization;
+import com.zl.ai.gladosclaw.security.OperatorScopes;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.AttachmentPolicy;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import com.zl.ai.gladosclaw.tools.SubagentManager;
+import lombok.Setter;
 
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -41,7 +51,11 @@ public class TeamHandler {
     private final SecurityMiddleware security;
     private final TeamRegistry teamRegistry;
     private final MultiAgentService multiAgentService;
+    @Setter
     private volatile com.zl.ai.gladosclaw.harness.HarnessService harnessService;
+    private final EngineeringPlanStore planStore;
+    @Setter
+    private volatile SubagentManager subagentManager;
 
     public TeamHandler(Config config, SecurityMiddleware security,
                       TeamRegistry teamRegistry, MultiAgentService multiAgentService) {
@@ -49,11 +63,7 @@ public class TeamHandler {
         this.security = security;
         this.teamRegistry = teamRegistry;
         this.multiAgentService = multiAgentService;
-    }
-
-    /** 注入 Harness 服务（可选：任务入口自动选型路由） */
-    public void setHarnessService(com.zl.ai.gladosclaw.harness.HarnessService harnessService) {
-        this.harnessService = harnessService;
+        this.planStore = new EngineeringPlanStore(teamRegistry.getTeamsDir());
     }
 
     public void handle(HttpExchange exchange) throws IOException {
@@ -64,6 +74,7 @@ public class TeamHandler {
         String corsOrigin = config.getGateway().getCorsOrigin();
 
         try {
+            if (!authorizeTeamRequest(exchange, path, method, corsOrigin)) return;
             // GET /api/teams
             if (WebUtils.API_TEAMS.equals(path) && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 handleList(exchange, corsOrigin);
@@ -83,6 +94,22 @@ public class TeamHandler {
                 String teamId = extractId(base, WebUtils.API_TEAMS);
                 String action = path.substring(path.indexOf("/run/") + 5);
                 handleTeamRunAction(exchange, teamId, action, corsOrigin);
+
+            // Versioned engineering workflow. Plan mutations are separate from chat.
+            } else if (path.endsWith("/plan") && (WebUtils.HTTP_METHOD_GET.equals(method)
+                    || WebUtils.HTTP_METHOD_PUT.equals(method))) {
+                String teamId = extractId(path.replace("/plan", ""), WebUtils.API_TEAMS);
+                if (WebUtils.HTTP_METHOD_GET.equals(method)) handleGetPlan(exchange, teamId, corsOrigin);
+                else handleSavePlan(exchange, teamId, corsOrigin);
+            } else if (path.endsWith("/plan/validate") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String teamId = extractId(path.replace("/plan/validate", ""), WebUtils.API_TEAMS);
+                handlePlanValidate(exchange, teamId, corsOrigin);
+            } else if (path.endsWith("/plan/approve") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String teamId = extractId(path.replace("/plan/approve", ""), WebUtils.API_TEAMS);
+                handlePlanApproval(exchange, teamId, corsOrigin);
+            } else if (path.endsWith("/plan/stage") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String teamId = extractId(path.replace("/plan/stage", ""), WebUtils.API_TEAMS);
+                handlePlanStage(exchange, teamId, corsOrigin);
 
             // GET /api/teams/{id}/chat
             } else if (path.endsWith("/chat") && WebUtils.HTTP_METHOD_GET.equals(method)) {
@@ -126,6 +153,11 @@ public class TeamHandler {
             } else if (path.endsWith("/tasks") && WebUtils.HTTP_METHOD_GET.equals(method)) {
                 String teamId = extractId(path.replace("/tasks", ""), WebUtils.API_TEAMS);
                 handleGetTasks(exchange, teamId, corsOrigin);
+
+            // POST /api/teams/{id}/subagents: the only team-owned temporary-agent entry point
+            } else if (path.endsWith("/subagents") && WebUtils.HTTP_METHOD_POST.equals(method)) {
+                String teamId = extractId(path.replace("/subagents", ""), WebUtils.API_TEAMS);
+                handleTeamSubagent(exchange, teamId, corsOrigin);
 
             // GET /api/teams/{id}
             } else if (path.startsWith(WebUtils.API_TEAMS + "/") && WebUtils.HTTP_METHOD_GET.equals(method)
@@ -205,8 +237,9 @@ public class TeamHandler {
     private void handleList(HttpExchange exchange, String corsOrigin) throws IOException {
         List<TeamDefinition> teams = teamRegistry.listAll();
         ArrayNode arr = WebUtils.MAPPER.createArrayNode();
+        String username = security.currentUsername(exchange);
         for (TeamDefinition team : teams) {
-            arr.add(teamToJson(team));
+            if (canAccessTeam(team, username)) arr.add(teamToJson(team));
         }
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.set("teams", arr);
@@ -241,6 +274,11 @@ public class TeamHandler {
         if (!WebUtils.isValidIdentifier(leaderId)
                 || !multiAgentService.getAgentRegistry().exists(leaderId)) {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("指定的队长不存在"), corsOrigin);
+            return;
+        }
+        String username = security.currentUsername(exchange);
+        if (!OperatorAuthorization.canUseAgent(config, username, leaderId)) {
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("无权使用指定的队长 Agent"), corsOrigin);
             return;
         }
 
@@ -425,6 +463,53 @@ public class TeamHandler {
     }
 
     /**
+     * Enforce human-operator scope and Agent-range isolation at the HTTP boundary.
+     * Team definitions are shared runtime objects, so checking only the task owner
+     * would allow a user to read another team's board when both use the same manager.
+     */
+    private boolean authorizeTeamRequest(HttpExchange exchange, String path, String method,
+                                         String corsOrigin) throws IOException {
+        String username = security.currentUsername(exchange);
+        String scope = WebUtils.HTTP_METHOD_GET.equals(method) ? OperatorScopes.READ : OperatorScopes.WRITE;
+        if (!OperatorAuthorization.hasScope(config, username, scope)) {
+            AuditLog.denied("team.api", username, path, "missing " + scope);
+            WebUtils.sendJson(exchange, 403, WebUtils.errorJson("无权访问团队接口"), corsOrigin);
+            return false;
+        }
+        String teamId = extractTeamIdForAuthorization(path);
+        if (teamId == null) return true;
+        TeamDefinition team = teamRegistry.get(teamId);
+        if (team == null || !canAccessTeam(team, username)) {
+            AuditLog.denied("team.api", username, teamId, "TEAM_NOT_VISIBLE");
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("团队不存在"), corsOrigin);
+            return false;
+        }
+        return true;
+    }
+
+    /** Package-private for the cross-user/cross-team authorization contract tests. */
+    static boolean canAccessTeam(TeamDefinition team, String username, Config config) {
+        if (team == null || !OperatorAuthorization.hasScope(config, username, OperatorScopes.READ)) return false;
+        List<String> allowedAgents = OperatorAuthorization.allowedAgents(config, username);
+        if (allowedAgents.isEmpty()) return true;
+        return team.getMemberIds() != null && team.getMemberIds().stream().anyMatch(allowedAgents::contains);
+    }
+
+    private boolean canAccessTeam(TeamDefinition team, String username) {
+        return canAccessTeam(team, username, config);
+    }
+
+    private static String extractTeamIdForAuthorization(String path) {
+        String prefix = WebUtils.API_TEAMS + "/";
+        if (path == null || !path.startsWith(prefix)) return null;
+        String rest = path.substring(prefix.length());
+        int slash = rest.indexOf('/');
+        String raw = slash < 0 ? rest : rest.substring(0, slash);
+        if (raw.isBlank()) return null;
+        return URLDecoder.decode(raw, StandardCharsets.UTF_8);
+    }
+
+    /**
      * 手动触发团队所有成员的上下文压缩。
      */
     /**
@@ -454,6 +539,10 @@ public class TeamHandler {
     }
 
     private void handleGetTasks(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        if (teamRegistry.get(teamId) == null) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("团队不存在"), corsOrigin);
+            return;
+        }
         com.zl.ai.gladosclaw.multiagent.TaskBoard tb = multiAgentService.loadTaskBoard(teamId);
         ArrayNode arr = WebUtils.MAPPER.createArrayNode();
         for (com.zl.ai.gladosclaw.multiagent.TaskBoard.Task t : tb.tasks) {
@@ -468,11 +557,220 @@ public class TeamHandler {
             tn.put("createdBy", t.createdBy);
             tn.put("createdAt", t.createdAt);
             tn.put("lastActivityAt", t.lastActivityAt);
+            tn.put("planVersion", t.planVersion);
+            tn.set("dependsOn", WebUtils.MAPPER.valueToTree(t.dependsOn));
+            tn.set("expectedArtifacts", WebUtils.MAPPER.valueToTree(t.expectedArtifacts));
+            tn.set("acceptanceCriteria", WebUtils.MAPPER.valueToTree(t.acceptanceCriteria));
+            tn.set("evidence", WebUtils.MAPPER.valueToTree(t.evidence));
             arr.add(tn);
         }
         ObjectNode resp = WebUtils.MAPPER.createObjectNode();
         resp.set("tasks", arr);
+        EngineeringPlan plan = planStore.load(teamId);
+        // 没有创建计划时 Jackson 会返回 NullNode，不能强转成 ObjectNode。
+        resp.set("plan", plan == null
+                ? com.fasterxml.jackson.databind.node.NullNode.getInstance()
+                : WebUtils.MAPPER.valueToTree(plan));
+        if (subagentManager != null) {
+            ObjectNode projection = subagentManager.teamProjection(teamId);
+            resp.set("subagents", projection);
+            ObjectNode byTask = (ObjectNode) projection.get("byTeamTask");
+            for (JsonNode taskNode : arr) {
+                String taskId = taskNode.path("id").asText();
+                JsonNode related = byTask == null ? null : byTask.get(taskId);
+                ((ObjectNode) taskNode).set("subagents", related == null
+                        ? WebUtils.MAPPER.createArrayNode() : related);
+            }
+        }
         WebUtils.sendJson(exchange, 200, resp, corsOrigin);
+    }
+
+    private void handleTeamSubagent(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        if (subagentManager == null) {
+            WebUtils.sendJson(exchange, 503, WebUtils.errorJson("子代理调度器未配置"), corsOrigin);
+            return;
+        }
+        TeamDefinition team = teamRegistry.get(teamId);
+        if (team == null) {
+            WebUtils.sendJson(exchange, 404, WebUtils.errorJson("团队不存在"), corsOrigin);
+            return;
+        }
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
+        String task = body.path("task").asText(null);
+        String teamTaskId = body.path("teamTaskId").asText(null);
+        if (task == null || task.isBlank() || teamTaskId == null || !WebUtils.isValidIdentifier(teamTaskId)) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("task 和合法的 teamTaskId 均为必填项"), corsOrigin);
+            return;
+        }
+        EngineeringPlan plan = planStore.load(teamId);
+        if (plan == null || plan.task(teamTaskId) == null) {
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson("任务不属于当前工程计划"), corsOrigin);
+            return;
+        }
+        if (plan.stage != EngineeringPlan.Stage.EXECUTE
+                || (plan.status != EngineeringPlan.Status.APPROVED
+                && plan.status != EngineeringPlan.Status.RUNNING
+                && plan.status != EngineeringPlan.Status.VERIFYING)) {
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson("只有已批准且处于 Execute 阶段的计划允许派生子代理"), corsOrigin);
+            return;
+        }
+        var run = multiAgentService.getTeamRunState(teamId);
+        if (run != null && run.status != com.zl.ai.gladosclaw.multiagent.TeamRunCoordinator.Status.RUNNING) {
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson("团队当前未处于运行状态，不能派生子代理"), corsOrigin);
+            return;
+        }
+        String owner = security.currentUsername(exchange);
+        String raw = subagentManager.spawnForTeam(task, body.path("label").asText(null),
+                "web", teamId, owner, teamId, teamTaskId, plan.planId, plan.version,
+                run == null ? 1 : run.generation,
+                plan.task(teamTaskId).resources);
+        WebUtils.sendJson(exchange, 202, WebUtils.MAPPER.readTree(raw), corsOrigin);
+    }
+
+    private void handleGetPlan(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        if (teamRegistry.get(teamId) == null) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("团队不存在"), corsOrigin); return; }
+        EngineeringPlan plan = planStore.load(teamId);
+        if (plan == null) {
+            WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.createObjectNode().putNull("plan"), corsOrigin);
+            return;
+        }
+        WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.valueToTree(plan), corsOrigin);
+    }
+
+    private void handlePlanValidate(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        EngineeringPlan plan = readPlan(exchange);
+        List<String> errors = plan.validate();
+        ObjectNode response = WebUtils.MAPPER.createObjectNode();
+        response.put("valid", errors.isEmpty());
+        response.set("errors", WebUtils.MAPPER.valueToTree(errors));
+        WebUtils.sendJson(exchange, errors.isEmpty() ? 200 : 400, response, corsOrigin);
+    }
+
+    private void handleSavePlan(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        if (teamRegistry.get(teamId) == null) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("团队不存在"), corsOrigin); return; }
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
+        long expectedVersion = body.has("expectedVersion") ? body.path("expectedVersion").asLong(-1) : -1;
+        EngineeringPlan incoming = WebUtils.MAPPER.treeToValue(body, EngineeringPlan.class);
+        EngineeringPlan current = planStore.load(teamId);
+        if (current != null && expectedVersion < 0) {
+            sendPlanConflict(exchange, current, corsOrigin); return;
+        }
+        if (current != null && expectedVersion >= 0 && expectedVersion != current.version) {
+            sendPlanConflict(exchange, current, corsOrigin); return;
+        }
+        if (current != null && incoming.version <= current.version) incoming.version = current.version + 1;
+        if (incoming.planId == null || incoming.planId.isBlank()) incoming.planId = teamId + "-plan";
+        incoming.updatedAt = System.currentTimeMillis();
+        incoming.status = EngineeringPlan.Status.DRAFT;
+        List<String> errors = incoming.validate();
+        if (!errors.isEmpty()) { sendPlanValidationError(exchange, errors, corsOrigin); return; }
+        planStore.save(teamId, incoming);
+        syncPlanTasks(teamId, incoming);
+        WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.valueToTree(incoming), corsOrigin);
+    }
+
+    private void handlePlanApproval(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        EngineeringPlan plan = planStore.load(teamId);
+        if (plan == null) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("请先创建计划"), corsOrigin); return; }
+        List<String> errors = plan.validate();
+        if (!errors.isEmpty()) { sendPlanValidationError(exchange, errors, corsOrigin); return; }
+        plan.status = EngineeringPlan.Status.APPROVED;
+        plan.stage = EngineeringPlan.Stage.PLAN;
+        plan.updatedAt = System.currentTimeMillis();
+        plan.version++;
+        planStore.save(teamId, plan);
+        WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.valueToTree(plan), corsOrigin);
+    }
+
+    private void handlePlanStage(HttpExchange exchange, String teamId, String corsOrigin) throws IOException {
+        EngineeringPlan plan = planStore.load(teamId);
+        if (plan == null) { WebUtils.sendJson(exchange, 404, WebUtils.errorJson("请先创建计划"), corsOrigin); return; }
+        JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
+        long expected = body.path("expectedVersion").asLong(-1);
+        if (expected >= 0 && expected != plan.version) { sendPlanConflict(exchange, plan, corsOrigin); return; }
+        EngineeringPlan.Stage next;
+        try { next = EngineeringPlan.Stage.valueOf(body.path("stage").asText().trim().toUpperCase(java.util.Locale.ROOT)); }
+        catch (IllegalArgumentException e) { WebUtils.sendJson(exchange, 400, WebUtils.errorJson("非法阶段"), corsOrigin); return; }
+        if (next.ordinal() < plan.stage.ordinal() || next.ordinal() > plan.stage.ordinal() + 1) {
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson("阶段必须按 Explore → Plan → Execute → Verify → Deliver 顺序推进"), corsOrigin); return;
+        }
+        if ((next == EngineeringPlan.Stage.EXECUTE || next == EngineeringPlan.Stage.VERIFY || next == EngineeringPlan.Stage.DELIVER)
+                && plan.status != EngineeringPlan.Status.APPROVED && plan.status != EngineeringPlan.Status.RUNNING
+                && plan.status != EngineeringPlan.Status.VERIFYING) {
+            WebUtils.sendJson(exchange, 409, WebUtils.errorJson("计划尚未批准，不能进入执行阶段"), corsOrigin); return;
+        }
+        if (next == EngineeringPlan.Stage.DELIVER) {
+            List<String> blockers = new ArrayList<>();
+            com.zl.ai.gladosclaw.multiagent.TaskBoard board = multiAgentService.loadTaskBoard(teamId);
+            for (EngineeringPlan.PlanTask planTask : plan.tasks == null ? List.<EngineeringPlan.PlanTask>of() : plan.tasks) {
+                var task = (board.tasks == null ? List.<com.zl.ai.gladosclaw.multiagent.TaskBoard.Task>of() : board.tasks)
+                        .stream().filter(item -> planTask.taskId.equals(item.id)).findFirst().orElse(null);
+                if (task == null || task.status != com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.DONE) {
+                    blockers.add(planTask.taskId + " 未完成");
+                } else if (task.evidence == null || task.evidence.isEmpty()) {
+                    blockers.add(planTask.taskId + " 缺少验收证据");
+                }
+            }
+            if (subagentManager != null) {
+                JsonNode projection = subagentManager.teamProjection(teamId);
+                if (projection.path("activeCount").asInt() > 0) blockers.add("仍有子代理执行中");
+                if (projection.path("failedCount").asInt() > 0 || projection.path("blockedCount").asInt() > 0) {
+                    blockers.add("存在失败或需核查的子代理");
+                }
+                for (JsonNode child : projection.path("tasks")) {
+                    if (child.path("planVersion").asLong() != plan.version) {
+                        blockers.add("存在旧计划版本的子代理结果");
+                        break;
+                    }
+                }
+            }
+            if (!blockers.isEmpty()) {
+                WebUtils.sendJson(exchange, 409, WebUtils.errorJson("Verify 门禁未通过: " + String.join("；", blockers)), corsOrigin);
+                return;
+            }
+        }
+        plan.stage = next;
+        plan.status = next == EngineeringPlan.Stage.VERIFY ? EngineeringPlan.Status.VERIFYING
+                : next == EngineeringPlan.Stage.DELIVER ? EngineeringPlan.Status.DELIVERED : EngineeringPlan.Status.RUNNING;
+        plan.version++;
+        plan.updatedAt = System.currentTimeMillis();
+        planStore.save(teamId, plan);
+        WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.valueToTree(plan), corsOrigin);
+    }
+
+    private EngineeringPlan readPlan(HttpExchange exchange) throws IOException {
+        return WebUtils.MAPPER.treeToValue(WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange)), EngineeringPlan.class);
+    }
+
+    private void syncPlanTasks(String teamId, EngineeringPlan plan) {
+        multiAgentService.mutateTaskBoard(teamId, board -> {
+            for (EngineeringPlan.PlanTask source : plan.tasks) {
+                com.zl.ai.gladosclaw.multiagent.TaskBoard.Task target = board.tasks.stream()
+                        .filter(t -> source.taskId.equals(t.id)).findFirst().orElse(null);
+                if (target == null) {
+                    target = board.addTask(source.title, source.assignee, source.assignee, "plan");
+                    target.id = source.taskId;
+                }
+                target.title = source.title;
+                target.planVersion = plan.version;
+                target.dependsOn = source.dependsOn == null ? new ArrayList<>() : new ArrayList<>(source.dependsOn);
+                target.expectedArtifacts = source.expectedArtifacts == null ? new ArrayList<>() : new ArrayList<>(source.expectedArtifacts);
+                target.acceptanceCriteria = source.acceptanceCriteria == null ? new ArrayList<>() : new ArrayList<>(source.acceptanceCriteria);
+            }
+            return null;
+        });
+    }
+
+    private void sendPlanConflict(HttpExchange exchange, EngineeringPlan current, String corsOrigin) throws IOException {
+        ObjectNode response = WebUtils.MAPPER.createObjectNode().put("error", "计划已被其他用户更新，请重新读取后合并");
+        response.set("currentPlan", WebUtils.MAPPER.valueToTree(current));
+        WebUtils.sendJson(exchange, 409, response, corsOrigin);
+    }
+
+    private void sendPlanValidationError(HttpExchange exchange, List<String> errors, String corsOrigin) throws IOException {
+        ObjectNode response = WebUtils.MAPPER.createObjectNode().put("error", "计划校验失败");
+        response.set("errors", WebUtils.MAPPER.valueToTree(errors));
+        WebUtils.sendJson(exchange, 400, response, corsOrigin);
     }
 
     /**
@@ -497,7 +795,10 @@ public class TeamHandler {
         switch (action) {
             case "pause" -> state = multiAgentService.pauseTeam(teamId);
             case "resume" -> state = multiAgentService.resumeTeam(teamId);
-            case "cancel" -> state = multiAgentService.cancelTeam(teamId);
+            case "cancel" -> {
+                if (subagentManager != null) subagentManager.cancelTeam(teamId);
+                state = multiAgentService.cancelTeam(teamId);
+            }
             default -> {
                 WebUtils.sendJson(exchange, 400, WebUtils.errorJson("Unknown team run action"), corsOrigin);
                 return;
@@ -521,6 +822,9 @@ public class TeamHandler {
         }
         response.put("queueCount", multiAgentService.getTeamQueueCount(teamId));
         response.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(teamId)));
+        if (subagentManager != null) {
+            response.set("subagents", subagentManager.teamProjection(teamId));
+        }
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
     }
 
@@ -533,12 +837,35 @@ public class TeamHandler {
 
         switch (action) {
             case "cancel" -> {
+                if (subagentManager != null) subagentManager.cancelTeamTask(teamId, taskId);
                 ok = multiAgentService.mutateTaskBoard(teamId, board -> board.markCancelled(taskId));
                 msg = ok ? "任务已取消" : "取消失败";
             }
             case "done" -> {
-                ok = multiAgentService.mutateTaskBoard(teamId, board -> board.markDone(taskId));
-                msg = ok ? "任务已标记为完成" : "标记失败";
+                ok = multiAgentService.mutateTaskBoard(teamId, board -> {
+                    var task = board.tasks.stream().filter(item -> taskId.equals(item.id)).findFirst().orElse(null);
+                    if (task == null) return false;
+                    if (task.planVersion > 0 && !board.hasVerificationEvidence(task)) {
+                        task.status = com.zl.ai.gladosclaw.multiagent.TaskBoard.Status.VERIFYING;
+                        task.lastActivityAt = System.currentTimeMillis();
+                        board.addAudit(taskId, "TASK_VERIFYING", "operator requested verification evidence");
+                        return true;
+                    }
+                    return board.markDone(taskId);
+                });
+                msg = ok ? "任务已进入验证阶段" : "标记失败";
+            }
+            case "verify" -> {
+                Map<String, String> evidence = new java.util.LinkedHashMap<>();
+                JsonNode evidenceNode = body.path("evidence");
+                if (evidenceNode.isObject()) {
+                    evidenceNode.fields().forEachRemaining(entry -> {
+                        if (entry.getValue().isValueNode()) evidence.put(entry.getKey(), entry.getValue().asText());
+                    });
+                }
+                ok = multiAgentService.mutateTaskBoard(teamId,
+                        board -> board.recordVerification(taskId, evidence));
+                msg = ok ? "验证证据已记录，任务已完成" : "验证失败：请提供命令、退出码、环境、commit 和摘要";
             }
             case "block" -> {
                 ok = multiAgentService.mutateTaskBoard(teamId, board -> {
@@ -616,6 +943,29 @@ public class TeamHandler {
 
         JsonNode body = WebUtils.MAPPER.readTree(WebUtils.readRequestBodyLimited(exchange));
         String message = body.path("message").asText();
+        String clientRequestId = body.path("clientRequestId").asText(null);
+        if (clientRequestId != null && !clientRequestId.isBlank()
+                && !clientRequestId.matches("[A-Za-z0-9_-]{8,100}")) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson("clientRequestId格式非法"), corsOrigin);
+            return;
+        }
+        ReasoningSelection reasoningSelection;
+        try {
+            reasoningSelection = ReasoningSelection.fromJson(body);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        // 请求级安全选择：非法枚举/结构在派发前拒绝，避免静默回退环境默认。
+        SecuritySelection securitySelection;
+        try {
+            securitySelection = SecuritySelection.fromJson(body);
+        } catch (IllegalArgumentException e) {
+            WebUtils.sendJson(exchange, 400, WebUtils.errorJson(e.getMessage()), corsOrigin);
+            return;
+        }
+        // 权威发起人：认证身份，而非渠道标签 "web"。
+        String actorId = security.currentUsername(exchange);
         // 解析图片路径列表（相对路径，如 uploads/xxx.jpg）
         java.util.List<String> images = null;
         JsonNode imagesNode = body.path("images");
@@ -640,27 +990,43 @@ public class TeamHandler {
         // 立即记录用户消息，让发言第一时间出现在群聊窗口中。
         // 此前消息要等任务分类（hs.select）/图片识别（describeImages）等同步慢操作
         // 完成才被写入历史，造成"发送不跟手、消息要等几秒才出现"。
-        multiAgentService.recordUserMessage(teamId, message, images);
+        multiAgentService.recordUserMessage(teamId, message, images, clientRequestId);
 
         // 可选：任务入口自动选型路由（默认关闭）。命中则结果回写群聊，不再广播给团队。
-        if (tryAutoRouteHarness(teamId, message)) {
+        if (tryAutoRouteHarness(teamId, message, actorId, securitySelection)) {
             ObjectNode response = WebUtils.MAPPER.createObjectNode();
             response.put("success", true);
             response.put("message", "已由 Harness 路由处理");
+            // TS-09：回显实际生效选择，便于前端确认请求级安全策略已受理。
+            response.set("effectiveSelection", effectiveSelectionJson(securitySelection));
             WebUtils.sendJson(exchange, 200, response, corsOrigin);
             return;
         }
 
         // 用户消息已在上方预记录，广播时跳过重复记录
-        if (images != null && !images.isEmpty()) {
-            multiAgentService.broadcastToTeam("web", teamId, message, images, true);
-        } else {
-            multiAgentService.broadcastToTeam("web", teamId, message, true);
-        }
+        multiAgentService.broadcastToTeam("web", teamId, message, images, true, reasoningSelection,
+                actorId, securitySelection);
         ObjectNode response = WebUtils.MAPPER.createObjectNode();
         response.put("success", true);
         response.put("message", "广播已发送");
+        // TS-09：回显实际生效选择，便于前端确认请求级安全策略已受理。
+        response.set("effectiveSelection", effectiveSelectionJson(securitySelection));
         WebUtils.sendJson(exchange, 200, response, corsOrigin);
+    }
+
+    /** TS-09：解析请求级显式选择叠加环境基础策略后的实际生效审批模式/文件范围。 */
+    private ObjectNode effectiveSelectionJson(SecuritySelection selection) {
+        Map<String, String> base = multiAgentService.snapshotSecurityPolicy();
+        ObjectNode node = WebUtils.MAPPER.createObjectNode();
+        String mode = selection != null && selection.approvalMode() != null
+                ? selection.approvalMode().name()
+                : base.getOrDefault(SecurityApprovalService.META_APPROVAL_MODE, "AUTO");
+        String access = selection != null && selection.fileAccess() != null
+                ? selection.fileAccess().name()
+                : base.getOrDefault(SecurityApprovalService.META_FILE_ACCESS, "WORKSPACE_ONLY");
+        node.put("approvalMode", mode);
+        node.put("fileAccess", access);
+        return node;
     }
 
     /** 团队广播与普通聊天使用同一 uploads 附件边界，避免绕过聊天接口校验。 */
@@ -699,7 +1065,8 @@ public class TeamHandler {
      * <p>执行采用<b>异步提交</b>：broadcast HTTP 请求立即返回，harness 在后台线程执行，
      * 完成后由回调线程把结果写回群聊。这样用户输入框不会被长时间阻塞，体验保持流畅。
      */
-    private boolean tryAutoRouteHarness(String teamId, String message) {
+    private boolean tryAutoRouteHarness(String teamId, String message, String actorId,
+                                        SecuritySelection securitySelection) {
         var hs = this.harnessService;
         var settings = config.getAgent().getHarness();
         var teamConfig = teamRegistry.get(teamId);
@@ -729,6 +1096,21 @@ public class TeamHandler {
             ctx.getParameters().put("type", type.name());
             ctx.getParameters().put("teamId", teamId);
             ctx.getMetadata().put("teamId", teamId);
+            if (actorId != null && !actorId.isBlank()) {
+                ctx.getMetadata().put("actorId", actorId);
+            }
+            // 顶层受理：固化环境基础策略 + 执行根，再叠加请求级显式选择（TS-02，Harness 异步执行不回溯活配置）。
+            ctx.getMetadata().putAll(multiAgentService.snapshotSecurityPolicy());
+            ctx.getMetadata().putIfAbsent(SecurityApprovalService.META_ROOT_EXECUTION_ID,
+                    "turn-" + java.util.UUID.randomUUID());
+            if (securitySelection != null) {
+                if (securitySelection.approvalMode() != null) {
+                    ctx.getMetadata().put("securityApprovalMode", securitySelection.approvalMode().name());
+                }
+                if (securitySelection.fileAccess() != null) {
+                    ctx.getMetadata().put("securityFileAccess", securitySelection.fileAccess().name());
+                }
+            }
             applyMicrokernelTeamSettings(ctx, type, teamConfig);
 
             // lambda 捕获需要 effectively final
@@ -895,6 +1277,7 @@ public class TeamHandler {
         response.put("queueCount", multiAgentService.getTeamQueueCount(teamId));
         response.put("activeTaskCount", multiAgentService.loadTaskBoard(teamId).getPendingAndActive().size());
         response.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(teamId)));
+        response.set("scoreRound", WebUtils.MAPPER.valueToTree(multiAgentService.getScoreRoundInfo(teamId)));
 
         ArrayNode membersArr = WebUtils.MAPPER.createArrayNode();
         for (AgentDefinition member : members) {
@@ -903,6 +1286,7 @@ public class TeamHandler {
             mn.put("name", member.getName());
             mn.put("isLeader", team.isLeader(member.getId()));
             mn.put("status", member.getStatus() != null ? member.getStatus() : "idle");
+            mn.put("statusVersion", member.getStatusVersion());
             mn.put("model", member.getModel() != null ? member.getModel() : "");
             mn.put("provider", member.getProvider() != null ? member.getProvider() : "");
             mn.put("configValid", member.isConfigValid());
@@ -911,6 +1295,10 @@ public class TeamHandler {
             // 消息队列
             List<AgentMessageQueue.QueuedMessage> pending = multiAgentService.getPendingMessages(member.getId());
             mn.put("pendingCount", pending.size());
+            // UX-06：与团队详情 /api/teams/{id} 的成员字段对齐——侧栏徽标读 queueSize，
+            // 此处补发同值字段，避免两入口对同一队列深度字段名不一致导致徽标恒空。
+            mn.put("queueSize", pending.size());
+            mn.put("asOf", System.currentTimeMillis());
             ArrayNode msgs = WebUtils.MAPPER.createArrayNode();
             for (AgentMessageQueue.QueuedMessage msg : pending) {
                 ObjectNode msgNode = WebUtils.MAPPER.createObjectNode();
@@ -932,11 +1320,16 @@ public class TeamHandler {
         ArrayNode historyArr = WebUtils.MAPPER.createArrayNode();
         for (com.zl.ai.gladosclaw.multiagent.MultiAgentService.TeamMessage tm : history) {
             ObjectNode hm = WebUtils.MAPPER.createObjectNode();
+            hm.put("messageId", tm.messageId == null ? "" : tm.messageId);
+            hm.put("version", tm.version);
             hm.put("agentId", tm.agentId);
             hm.put("agentName", tm.agentName);
             hm.put("content", tm.content);
             hm.put("timestamp", tm.timestamp);
             hm.put("direction", tm.direction);
+            if (tm.clientRequestId != null && !tm.clientRequestId.isBlank()) {
+                hm.put("clientRequestId", tm.clientRequestId);
+            }
             if (tm.images != null && !tm.images.isEmpty()) {
                 hm.set("images", WebUtils.MAPPER.valueToTree(tm.images));
             }
@@ -961,6 +1354,18 @@ public class TeamHandler {
         node.put("memberCount", team.getMemberCount());
         node.put("createdAt", team.getCreatedAt());
         node.put("updatedAt", team.getUpdatedAt());
+        EngineeringPlan plan = planStore.load(team.getId());
+        if (plan != null) {
+            ObjectNode planSummary = WebUtils.MAPPER.createObjectNode();
+            planSummary.put("planId", plan.planId);
+            planSummary.put("version", plan.version);
+            planSummary.put("stage", plan.stage == null ? "EXPLORE" : plan.stage.name());
+            planSummary.put("status", plan.status == null ? "DRAFT" : plan.status.name());
+            planSummary.put("goal", plan.goal);
+            planSummary.put("approvalPreset", plan.approvalPreset);
+            planSummary.put("budgetTokens", plan.budgetTokens);
+            node.set("engineeringPlan", planSummary);
+        }
 
         ArrayNode membersArr = WebUtils.MAPPER.createArrayNode();
         if (team.getMemberIds() != null) {
@@ -976,6 +1381,8 @@ public class TeamHandler {
         }
         node.put("_pendingCount", totalPending);
         node.set("runtime", WebUtils.MAPPER.valueToTree(multiAgentService.getTeamRuntimeSnapshot(team.getId())));
+        // VT-05：评分回合状态随团队详情下发，供团队页「待结算/已结算」状态展示。
+        node.set("scoreRound", WebUtils.MAPPER.valueToTree(multiAgentService.getScoreRoundInfo(team.getId())));
 
         // 附加上下文信息：成员详情（含状态和队列深度）
         ArrayNode membersDetail = WebUtils.MAPPER.createArrayNode();
@@ -985,8 +1392,24 @@ public class TeamHandler {
             mn.put("name", member.getName());
             mn.put("isLeader", team.isLeader(member.getId()));
             mn.put("status", member.getStatus() != null ? member.getStatus() : "idle");
+            mn.put("statusVersion", member.getStatusVersion());
+            mn.put("model", member.getModel() != null ? member.getModel() : "");
+            mn.put("provider", member.getProvider() != null ? member.getProvider() : "");
             mn.put("queueSize", multiAgentService.getPendingMessageCount(member.getId()));
+            mn.put("asOf", System.currentTimeMillis());
             mn.put("teamScore", multiAgentService.loadAgentScores().getTeamScore(member.getId(), team.getId()));
+            var reasoningModel = findModelDefinition(member.getModel());
+            boolean supportsThinking = reasoningModel != null && !reasoningModel.getThinkingLevels().isEmpty();
+            mn.put("supportsThinking", supportsThinking);
+            mn.set("thinkingLevels", WebUtils.MAPPER.valueToTree(
+                    supportsThinking ? reasoningModel.getThinkingLevels() : List.of()));
+            mn.put("thinkingDefaultLevel", supportsThinking
+                    ? reasoningModel.resolveThinkingLevel(reasoningModel.getThinkingDefaultLevel()) : "");
+            mn.put("thinkingCanDisable", supportsThinking && reasoningModel.isThinkingDisableSupported());
+            // 与 /api/models 一致：回显配置事实，未配置时留空表示"按协议默认"。
+            mn.put("thinkingDisableValue",
+                    reasoningModel != null && reasoningModel.getThinkingDisableValue() != null
+                            ? reasoningModel.getThinkingDisableValue() : "");
             membersDetail.add(mn);
         }
         node.set("members", membersDetail);
@@ -1016,6 +1439,20 @@ public class TeamHandler {
         node.set("models", models);
 
         return node;
+    }
+
+    private com.zl.ai.gladosclaw.config.ModelsConfig.ModelDefinition findModelDefinition(String requestedModel) {
+        if (requestedModel == null || requestedModel.isBlank() || config.getModels() == null) return null;
+        var definitions = config.getModels().getDefinitions();
+        var definition = definitions.get(requestedModel);
+        if (definition == null) definition = definitions.get(requestedModel.replace('-', '_'));
+        if (definition == null) definition = definitions.get(requestedModel.replace('_', '-'));
+        if (definition == null) {
+            definition = definitions.values().stream()
+                    .filter(candidate -> requestedModel.equals(candidate.getModel()))
+                    .findFirst().orElse(null);
+        }
+        return definition;
     }
 
     private static String parseHarnessMode(String value) {
@@ -1064,13 +1501,9 @@ public class TeamHandler {
             com.zl.ai.gladosclaw.harness.HarnessContext context,
             com.zl.ai.gladosclaw.harness.ArchitectureType type,
             TeamDefinition team) {
-        if (type != com.zl.ai.gladosclaw.harness.ArchitectureType.MICROKERNEL || team == null) return;
-        if (team.getMicrokernelWorkerPoolSize() > 0) {
-            context.getParameters().put("workerPoolSize", team.getMicrokernelWorkerPoolSize());
-        }
-        if (team.getMicrokernelBudgetTokens() > 0) {
-            context.getParameters().put("budgetTokens", team.getMicrokernelBudgetTokens());
-        }
+        // Worker pool and budget are Harness settings now. The legacy team fields
+        // remain readable for config migration but must not override the global
+        // Harness policy for one team run.
     }
 
     // ---- 评分 / 选举 ----

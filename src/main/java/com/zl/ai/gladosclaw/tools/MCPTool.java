@@ -8,6 +8,14 @@ import com.zl.ai.gladosclaw.mcp.MCPMessage;
 import com.zl.ai.gladosclaw.mcp.MCPServerInfo;
 import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import com.zl.ai.gladosclaw.runtime.SideEffectOperation;
+import com.zl.ai.gladosclaw.runtime.SideEffectOperationRegistry;
+import com.zl.ai.gladosclaw.security.OperationApproval;
+import com.zl.ai.gladosclaw.security.OperationDescriptor;
+import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.security.SecurityGuard;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.HashMap;
 import java.util.List;
@@ -22,12 +30,14 @@ import java.util.Map;
  * 工具名格式：mcp_{serverName}_{toolName}
  * 例如：mcp_my-mcp-server_search_documents
  */
-public class MCPTool implements Tool, ExecutionContextAware {
+public class MCPTool implements Tool, ExecutionContextAware, SecurityApprovalAware {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("mcp");
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Getter
     private final String serverName;
+    @Getter
     private final String toolName;
     private final String registeredName;
     private final MCPServerInfo.ToolInfo toolInfo;
@@ -35,6 +45,11 @@ public class MCPTool implements Tool, ExecutionContextAware {
     private final MCPManager manager;
     private final ThreadLocal<CancellationToken> cancellationToken = new ThreadLocal<>();
     private final ThreadLocal<AgentExecutionContext> executionContext = new ThreadLocal<>();
+    private final SideEffectOperationRegistry operationRegistry = new SideEffectOperationRegistry();
+    private volatile SecurityApprovalService approvalService;
+    @Setter
+    private volatile SecurityGuard securityGuard;
+    private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
 
     public MCPTool(String serverName, MCPServerInfo.ToolInfo toolInfo,
                    MCPClient client, MCPManager manager) {
@@ -91,6 +106,20 @@ public class MCPTool implements Tool, ExecutionContextAware {
                 && manager.isNetworkServer(serverName)) {
             return "Error: MCP network access is disabled by the execution policy";
         }
+        String argumentFingerprint = SideEffectOperation.stableIdempotencyKey(
+                "mcp-arguments", context == null ? "" : context.executionId(),
+                context == null ? "" : context.rootExecutionId(), serverName, canonicalArguments(args));
+        OperationDescriptor approvalOperation = OperationDescriptor.builder(name(),
+                        OperationDescriptor.OperationKind.NETWORK_REQUEST)
+                .path(serverName).argv(List.of(toolName, "args#" + argumentFingerprint))
+                .networkTargets(List.of(serverName)).externalSideEffect(true)
+                .risk(OperationDescriptor.Risk.UNKNOWN).effectScope("external")
+                .withinWorkspace(true).sandboxAvailable(false)
+                .authority(context, approvalSessionKey.get()).build();
+        String approvalError = OperationApproval.check(securityGuard, approvalService,
+                approvalSessionKey.get(), context, approvalOperation,
+                "MCP 工具需要访问外部服务器：" + serverName, toolName, serverName);
+        if (approvalError != null) return "Error: " + approvalError;
         // 检查连接状态，如果断开则尝试自动重连
         if (!client.isConnected()) {
             try {
@@ -115,6 +144,19 @@ public class MCPTool implements Tool, ExecutionContextAware {
             mcpParams.put("arguments", args);
         }
 
+        AgentExecutionContext currentContext = executionContext.get();
+        String actor = currentContext == null ? "" : currentContext.executionId();
+        String rootExecutionId = currentContext == null ? "" : currentContext.rootExecutionId();
+        SideEffectOperation candidate = SideEffectOperation.create(
+                name(), actor, rootExecutionId, serverName, toolName + " args#" + argumentFingerprint, false);
+        SideEffectOperation operation = operationRegistry.registerOrReuse(candidate);
+        if (operation != candidate) {
+            return "MCP 操作未重复执行（操作 " + operation.operationId() + "，外部状态 "
+                    + operation.state().name() + "，幂等键 " + operation.idempotencyKey() + "）";
+        }
+        operation.start();
+        operation.beginCommit();
+
         try {
             logger.info("Calling MCP tool", Map.of(
                     "server", serverName,
@@ -122,6 +164,7 @@ public class MCPTool implements Tool, ExecutionContextAware {
             ));
 
             MCPMessage response = client.sendRequest("tools/call", mcpParams, cancellationToken.get());
+            operation.commit();
 
             if (response.getResult() != null) {
                 return formatResult(response.getResult());
@@ -130,10 +173,14 @@ public class MCPTool implements Tool, ExecutionContextAware {
             }
 
         } catch (MCPClient.MCPException e) {
+            operation.requestCancel();
+            operation.markCancellationUnconfirmed();
             logger.error("MCP tool call failed", Map.of(
                     "server", serverName, "tool", toolName, "error", e.getMessage()));
             return "Error: MCP tool call failed - " + e.getMessage();
         } catch (Exception e) {
+            operation.requestCancel();
+            operation.markCancellationUnconfirmed();
             logger.error("MCP tool call error", Map.of(
                     "server", serverName, "tool", toolName, "error", e.getMessage()));
             return "Error: " + e.getMessage();
@@ -147,18 +194,40 @@ public class MCPTool implements Tool, ExecutionContextAware {
         this.client = newClient;
     }
 
-    /**
-     * 获取所属的 MCP 服务器名称
-     */
-    public String getServerName() {
-        return serverName;
+    public SideEffectOperation getOperation(String operationId) {
+        return operationRegistry.get(operationId);
     }
 
-    /**
-     * 获取 MCP 工具名称
-     */
-    public String getToolName() {
-        return toolName;
+    @Override
+    public void setApprovalService(SecurityApprovalService service) {
+        this.approvalService = service;
+    }
+
+    @Override
+    public void setApprovalSessionKey(String sessionKey) {
+        if (sessionKey == null || sessionKey.isBlank()) approvalSessionKey.remove();
+        else approvalSessionKey.set(sessionKey);
+    }
+
+    @Override
+    public void setApprovalExecutionContext(AgentExecutionContext context) {
+        setExecutionContext(context);
+    }
+
+    @Override
+    public void clearApprovalContext() {
+        approvalSessionKey.remove();
+        executionContext.remove();
+        cancellationToken.remove();
+    }
+
+    private String canonicalArguments(Map<String, Object> args) {
+        if (args == null || args.isEmpty()) return "{}";
+        try {
+            return objectMapper.writeValueAsString(new java.util.TreeMap<>(args));
+        } catch (Exception ignored) {
+            return String.valueOf(args);
+        }
     }
 
     /**

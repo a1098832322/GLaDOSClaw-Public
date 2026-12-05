@@ -44,7 +44,7 @@ class MessageBusTest {
     void publishInbound_ValidMessage_CanBeConsumed() throws InterruptedException {
         InboundMessage msg = new InboundMessage("telegram", "user123", "chat456", "Hello");
         
-        bus.publishInbound(msg);
+        assertEquals(MessageBus.PublishResult.ACCEPTED, bus.tryPublishInbound(msg));
         
         assertTrue(bus.hasInbound(), "队列中应有消息");
         assertEquals(1, bus.getInboundSize(), "入站队列大小应为1");
@@ -79,6 +79,20 @@ class MessageBusTest {
         assertEquals("msg3", bus.consumeInbound(100, TimeUnit.MILLISECONDS).getContent());
     }
 
+    @Test
+    @DisplayName("tryPublish: 队列满时返回可确认结果")
+    void tryPublishQueueFullIsReported() {
+        MessageBus limited = new MessageBus(1, 1);
+        assertEquals(MessageBus.PublishResult.ACCEPTED,
+                limited.tryPublishInbound(new InboundMessage("ch", "u", "c", "first")));
+        assertEquals(MessageBus.PublishResult.QUEUE_FULL,
+                limited.tryPublishInbound(new InboundMessage("ch", "u", "c", "second")));
+        assertEquals(MessageBus.PublishResult.ACCEPTED,
+                limited.tryPublishOutbound(new OutboundMessage("ch", "c", "first")));
+        assertEquals(MessageBus.PublishResult.QUEUE_FULL,
+                limited.tryPublishOutbound(new OutboundMessage("ch", "c", "second")));
+    }
+
     // ==================== 出站消息测试 ====================
 
     @Test
@@ -87,7 +101,7 @@ class MessageBusTest {
     void publishOutbound_ValidMessage_CanBeSubscribed() throws InterruptedException {
         OutboundMessage msg = new OutboundMessage("discord", "chat789", "Response");
 
-        bus.publishOutbound(msg);
+        assertEquals(MessageBus.PublishResult.ACCEPTED, bus.tryPublishOutbound(msg));
 
         assertEquals(1, bus.getOutboundSize("discord"), "discord 出站队列大小应为1");
 

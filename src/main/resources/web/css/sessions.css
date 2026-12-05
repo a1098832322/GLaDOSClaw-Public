@@ -73,15 +73,54 @@ body.dark-theme .type-cron {
 
 /* Sessions Table */
 .sessions-table-container {
-    background: var(--card);
+    background: var(--card-reading, var(--card));
     border: 1px solid var(--border);
     border-radius: 12px;
-    overflow: hidden;
+    /* 表格在容器内横向滚动，而不是被 overflow:hidden 裁掉或撑破整页 */
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .sessions-table {
     width: 100%;
     border-collapse: collapse;
+    --table-surface: var(--bg);
+    background: var(--table-surface);
+    /* 窄屏时列不会被压到逐字竖排，而是整体在容器内横滚 */
+    min-width: 760px;
+}
+
+body.dark-theme .sessions-table {
+    --table-surface: #130c2a;
+}
+
+body.minimal-mode .sessions-table {
+    --table-surface: #ffffff;
+}
+
+body.dark-theme.minimal-mode .sessions-table {
+    --table-surface: #202630;
+}
+
+/* 模型管理等宽列更多的表格需要更宽的横向空间，避免表头逐字竖排；
+   min-width 与各列 min-width 总和一致，1440 视口无需滚动即可完整展示 */
+#page-model-management .sessions-table,
+#page-collaboration .sessions-table {
+    min-width: 1080px;
+}
+
+/* Model management has a fixed operation column and a wide body. Keep every
+   body cell on the same opaque surface in every appearance; the header is the
+   only intentionally different band. */
+#page-model-management .model-management-table {
+    --table-surface: var(--card-reading, var(--card));
+}
+
+#page-model-management .model-management-table tbody,
+#page-model-management .model-management-table tbody tr,
+#page-model-management .model-management-table tbody tr td,
+#page-model-management .model-management-table tbody tr:hover td {
+    background: var(--table-surface) !important;
 }
 
 .sessions-table thead {
@@ -95,6 +134,8 @@ body.dark-theme .type-cron {
     font-weight: 600;
     font-size: 14px;
     color: var(--text);
+    /* 表头不允许逐字竖排 */
+    white-space: nowrap;
 }
 
 /* 复选框列特殊处理 */
@@ -119,6 +160,13 @@ body.dark-theme .type-cron {
     border-bottom: none;
 }
 
+/* 让普通单元格与 sticky 操作列共享同一张表体底色。
+   表格是横向滚动层，必须使用统一的不透明表面遮住下方列内容，
+   否则右侧 sticky 操作列会与透出页面背景的普通单元格形成色带。 */
+.sessions-table tbody {
+    background: var(--table-surface);
+}
+
 .sessions-table tbody tr:hover {
     background: var(--bg);
 }
@@ -127,6 +175,11 @@ body.dark-theme .type-cron {
     padding: 14px 16px;
     font-size: 14px;
     color: var(--text);
+    background: var(--table-surface);
+}
+
+.sessions-table tbody tr:hover td {
+    background: var(--bg);
 }
 
 .sessions-table td.empty-state {
@@ -151,6 +204,11 @@ body.dark-theme .type-cron {
     font-family: 'Monaco', 'Menlo', monospace;
     font-size: 13px;
     color: var(--text-secondary);
+    /* 长会话键默认截断展示，完整值通过 title 可查、可复制 */
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .col-user-id {
@@ -158,20 +216,49 @@ body.dark-theme .type-cron {
 }
 
 th.col-user-id,
-th.col-message-count,
 th.col-action {
     text-align: center;
 }
 
 .col-message-count {
     width: 8%;
-    text-align: center;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 .col-action {
     width: 30%;
     min-width: 210px;
     white-space: nowrap;
+}
+
+/* 宽表横向滚动时操作列吸底右侧，保证操作始终可达、可点。
+   表头与数据行分别使用对应的表格材质，避免 sticky 列形成视觉断层。 */
+.sessions-table th.col-action,
+#page-model-management .sessions-table th:last-child,
+#page-collaboration .sessions-table th:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--bg);
+    /* 左缘实线 + 渐隐阴影：明示下方还有可横向滚出的列 */
+    box-shadow: -8px 0 12px -6px rgba(15, 23, 42, 0.14), -1px 0 0 var(--border);
+}
+
+.sessions-table td.col-action,
+#page-model-management .sessions-table td:last-child,
+#page-collaboration .sessions-table td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--table-surface);
+    box-shadow: -8px 0 12px -6px rgba(15, 23, 42, 0.14), -1px 0 0 var(--border);
+}
+
+.sessions-table tbody tr:hover td.col-action,
+#page-model-management .sessions-table tbody tr:hover td:last-child,
+#page-collaboration .sessions-table tbody tr:hover td:last-child {
+    background: var(--table-surface);
 }
 
 /* 💬 对话跳转按钮 — 区别于查看/删除 */

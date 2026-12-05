@@ -1,5 +1,6 @@
 package com.zl.ai.gladosclaw.config;
 
+import com.zl.ai.gladosclaw.evolution.EvolutionConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,6 +68,47 @@ class ConfigTest {
         
         assertNotNull(gateway.getHost());
         assertTrue(gateway.getPort() > 0);
+        assertEquals(GatewayConfig.DEFAULT_ALLOW_HOST, gateway.getHost());
+        assertEquals(GatewayConfig.DEFAULT_PORT, gateway.getPort());
+    }
+
+    @Test
+    @DisplayName("Agent/MCP/Evolution 默认值与回退值保持一致")
+    void defaultTimeoutsAndIntervals_AreCentralized() {
+        AgentConfig agent = new AgentConfig();
+        assertEquals(AgentConfig.DEFAULT_READ_TIMEOUT_SECONDS, agent.getReadTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_EXEC_TIMEOUT_SECONDS, agent.getExecTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_HOOK_TIMEOUT_SECONDS, agent.getHookTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_PLUGIN_BRIDGE_TIMEOUT_SECONDS,
+                agent.getPluginBridgeTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_MCP_TOOL_TIMEOUT_SECONDS, agent.getMcpToolTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_HEARTBEAT_INTERVAL_MINUTES, agent.getHeartbeatIntervalMinutes());
+        assertEquals(AgentConfig.DEFAULT_COMPRESS_RETAIN_COUNT, agent.getCompressRetainCount());
+        assertEquals(com.zl.ai.gladosclaw.agent.AgentConstants.DEFAULT_COMPRESSION_INTENSITY,
+                agent.getCompressIntensity());
+
+        agent.setExecTimeoutSeconds(0);
+        agent.setHookTimeoutSeconds(0);
+        agent.setPluginBridgeTimeoutSeconds(0);
+        agent.setMcpToolTimeoutSeconds(0);
+        agent.setCompressRetainCount(0);
+        assertEquals(AgentConfig.DEFAULT_EXEC_TIMEOUT_SECONDS, agent.getExecTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_HOOK_TIMEOUT_SECONDS, agent.getHookTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_PLUGIN_BRIDGE_TIMEOUT_SECONDS,
+                agent.getPluginBridgeTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_MCP_TOOL_TIMEOUT_SECONDS, agent.getMcpToolTimeoutSeconds());
+        assertEquals(AgentConfig.DEFAULT_COMPRESS_RETAIN_COUNT, agent.getCompressRetainCount());
+
+        agent.setCompressIntensity("detailed");
+        assertEquals("DETAILED", agent.getCompressIntensity());
+        agent.setCompressIntensity("unsupported");
+        assertEquals(com.zl.ai.gladosclaw.agent.AgentConstants.DEFAULT_COMPRESSION_INTENSITY,
+                agent.getCompressIntensity());
+
+        assertEquals(EvolutionConfig.DEFAULT_EVOLUTION_INTERVAL_HOURS,
+                new EvolutionConfig().getEvolutionIntervalHours());
+        assertEquals(MCPServersConfig.DEFAULT_TIMEOUT_MS,
+                new MCPServersConfig.MCPServerConfig().getTimeout());
     }
 
     @Test
@@ -94,7 +136,7 @@ class ConfigTest {
         defaults.setRestrictToWorkspace(false);
         defaults.setNodeExecutablePath("~/.nvm/versions/node/v24.19.0/bin/node");
         defaults.setPythonExecutablePath("~/.venv/bin/python3");
-        
+
         assertEquals("gpt-4", defaults.getModel());
         assertEquals(4096, defaults.getMaxTokens());
         assertEquals(0.5, defaults.getTemperature(), 0.001);
@@ -117,11 +159,28 @@ class ConfigTest {
     // ==================== ProvidersConfig 测试 ====================
 
     @Test
-    @DisplayName("ProvidersConfig: 所有提供商初始化")
-    void providersConfig_AllProvidersInitialized() {
+    @DisplayName("defaultConfig: 全新安装不预置任何 Provider 与模型样例")
+    void defaultConfig_HasNoPresetProvidersOrModels() {
+        Config config = Config.defaultConfig();
+
+        assertTrue(config.getProviders().getProviderNames().isEmpty(),
+                "初始化不应自动生成 example-provider/dashscope 等样例提供商");
+        assertTrue(config.getModels().getDefinitions().isEmpty(),
+                "初始化不应自动生成挂在样例提供商下的模型");
+        assertTrue(config.getAgent().getModel() == null || config.getAgent().getModel().isBlank(),
+                "未配置模型时不应留下指向样例模型的默认值");
+    }
+
+    @Test
+    @DisplayName("ProvidersConfig: 新建实例为空，不再有模板提供商")
+    void providersConfig_StartsEmpty() {
+        // 构造函数不预置 example-provider/dashscope：否则 Jackson 反序列化已有配置时
+        // 已删除的模板会从默认值复活（删除落盘后重启又出现）
         ProvidersConfig providers = new ProvidersConfig();
 
-        assertNotNull(providers.getDashscope());
+        assertNull(providers.getByName("example-provider"));
+        assertNull(providers.getByName("dashscope"));
+        assertTrue(providers.getProviderNames().isEmpty());
     }
 
     @Test
@@ -156,13 +215,29 @@ class ConfigTest {
     @DisplayName("ProvidersConfig: getFirstValidProvider 返回第一个有效提供商")
     void getFirstValidProvider_ReturnsFirstValid() {
         ProvidersConfig providers = new ProvidersConfig();
-        
-        // 默认都无效
+
+        // 无提供商时为空
         assertTrue(providers.getFirstValidProvider().isEmpty());
-        
-        // 设置 aliyun 有效
-        providers.getDashscope().setApiKey("valid-key");
+
+        // 添加并设置 dashscope 有效
+        providers.addProvider("dashscope", new ProvidersConfig.ProviderConfig(
+                ProvidersConfig.getDefaultApiBase("dashscope")));
+        providers.updateProvider("dashscope", provider -> provider.setApiKey("valid-key"));
         assertTrue(providers.getFirstValidProvider().isPresent());
+    }
+
+    @Test
+    @DisplayName("ProvidersConfig: 具名读取返回快照，不能绕过受控更新")
+    void providerReadReturnsDefensiveSnapshot() {
+        ProvidersConfig providers = new ProvidersConfig();
+        providers.addProvider("dashscope", new ProvidersConfig.ProviderConfig(
+                ProvidersConfig.getDefaultApiBase("dashscope")));
+        providers.updateProvider("dashscope", provider -> provider.setApiKey("stored-key"));
+
+        ProvidersConfig.ProviderConfig snapshot = providers.getByName("dashscope");
+        snapshot.setApiKey("changed-only-in-snapshot");
+
+        assertEquals("stored-key", providers.getByName("dashscope").getApiKey());
     }
 
     // ==================== ConfigLoader 测试 ====================
@@ -188,12 +263,41 @@ class ConfigTest {
     @DisplayName("ConfigLoader.load: 文件不存在返回默认配置")
     void configLoader_FileNotExists_ReturnsDefault() throws IOException {
         Path nonExistent = tempDir.resolve("non-existent.json");
-        
+
         Config config = ConfigLoader.load(nonExistent.toString());
-        
+
         assertNotNull(config);
         // 应该返回默认配置
         assertNotNull(config.getAgent());
+    }
+
+    @Test
+    @DisplayName("删除提供商落盘后重启不复活：反序列化不得从构造默认回填")
+    void configLoader_DeletedProviderStaysDeletedAfterReload() throws IOException {
+        Path configPath = tempDir.resolve("config.json");
+
+        // 用户自行添加两个提供商后落盘（全新安装本身不再预置任何提供商）
+        Config original = Config.defaultConfig();
+        original.getProviders().addProvider("openai", new ProvidersConfig.ProviderConfig(
+                ProvidersConfig.getDefaultApiBase("openai")));
+        original.getProviders().addProvider("deepseek", new ProvidersConfig.ProviderConfig(
+                ProvidersConfig.getDefaultApiBase("deepseek")));
+        ConfigLoader.save(configPath.toString(), original);
+
+        // 用户删除 openai，再次落盘（与 ProvidersHandler 删除路径一致）
+        Config afterDelete = ConfigLoader.load(configPath.toString());
+        afterDelete.getProviders().removeProvider("openai");
+        ConfigLoader.save(configPath.toString(), afterDelete);
+        assertNull(ConfigLoader.load(configPath.toString()).getProviders().getByName("openai"),
+                "落盘后文件里不应再有 openai");
+
+        // 关键回归：重启加载——修复前构造函数预置的模板会从默认值复活
+        Config reloaded = ConfigLoader.load(configPath.toString());
+        assertNull(reloaded.getProviders().getByName("openai"),
+                "已删除的提供商在重启加载后不得复活");
+
+        // 未删除的提供商与字段完整保留
+        assertNotNull(reloaded.getProviders().getByName("deepseek"));
     }
 
     @Test

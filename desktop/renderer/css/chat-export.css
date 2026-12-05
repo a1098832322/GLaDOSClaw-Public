@@ -1,0 +1,39 @@
+/* A self-contained, light document shared by PNG and PDF. */
+@page { size: A4; margin: 12mm 10mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: #20232b; }
+body { font-family: "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif; font-size: 16px; line-height: 1.65; }
+main { padding: 40px; }
+.export-heading { margin: 0 0 8px; font-size: 26px; line-height: 1.35; overflow-wrap: anywhere; }
+.export-meta { color: #6d7280; font-size: 13px; margin-bottom: 28px; }
+.export-message { margin: 0 0 22px; border: 1px solid #dddfe5; border-radius: 12px; padding: 18px 22px; overflow-wrap: anywhere; }
+.export-message.user { background: #fff5e9; border-color: #f0d7b8; margin-left: 80px; }
+.export-message.assistant { margin-right: 32px; }
+.export-message header { display: flex; gap: 12px; align-items: baseline; margin-bottom: 10px; color: #515766; font-size: 13px; break-after: avoid; }
+.export-message header strong { font-size: 14px; color: #292e39; }
+.export-content.user { white-space: pre-wrap; }
+.export-content > :first-child { margin-top: 0; }
+.export-content > :last-child { margin-bottom: 0; }
+p, ul, ol, blockquote { margin: 10px 0; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.4; break-after: avoid; }
+a { color: #93601b; text-decoration: underline; }
+pre, code { font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; }
+pre { background: #f3f4f6; border: 1px solid #e3e5e9; border-radius: 6px; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+code { white-space: pre-wrap; }
+blockquote { padding-left: 16px; border-left: 3px solid #cbd0d9; color: #5b6270; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 14px; }
+th, td { border: 1px solid #d5d9e0; padding: 8px; overflow-wrap: anywhere; }
+th { background: #f3f4f6; }
+thead { display: table-header-group; }
+tr, img { break-inside: avoid; }
+img { display: block; max-width: 100%; max-height: 900px; object-fit: contain; height: auto; margin: 12px 0; }
+.export-attachment { font-size: 13px; color: #686f7c; }
+@media print {
+    body { font-size: 11pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    main { padding: 0; }
+    .export-heading { font-size: 20pt; }
+    .export-message { padding: 12px 16px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .export-message.user { margin-left: 36px; }
+    .export-message.assistant { margin-right: 16px; }
+    img { max-height: 230mm; }
+}

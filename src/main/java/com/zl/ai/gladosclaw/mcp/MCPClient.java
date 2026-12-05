@@ -3,6 +3,7 @@ package com.zl.ai.gladosclaw.mcp;
 import java.io.IOException;
 import java.util.Map;
 import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import lombok.Getter;
 
 /**
  * MCP 客户端接口
@@ -51,6 +52,7 @@ public interface MCPClient {
      */
     boolean isConnected();
 
+    @Getter
     /**
      * MCP 协议异常
      */
@@ -62,8 +64,5 @@ public interface MCPClient {
             this.code = code;
         }
 
-        public int getCode() {
-            return code;
-        }
     }
 }

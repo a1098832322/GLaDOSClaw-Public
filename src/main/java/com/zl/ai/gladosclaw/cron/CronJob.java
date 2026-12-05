@@ -1,7 +1,11 @@
 package com.zl.ai.gladosclaw.cron;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Getter;
+import lombok.Setter;
 
+@Getter
+@Setter
 /**
  * 定时任务实体类，表示一个定时任务的完整信息。
  * 
@@ -27,7 +31,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CronJob {
-    
+
     private String id;              // 任务唯一标识符
     private String name;            // 任务名称
     private boolean enabled = true; // 任务启用状态（默认启用）
@@ -36,174 +40,50 @@ public class CronJob {
     private CronJobState state;     // 任务运行状态
     private long createdAtMs;       // 创建时间戳（毫秒）
     private long updatedAtMs;       // 更新时间戳（毫秒）
+    /** 独立于权限块的任务配置 revision；老 jobs.json 缺省为 0。 */
+    private int revision;
     private boolean deleteAfterRun; // 执行后是否自动删除
-    
+
+    // ---- R-C1/R-C2/R-C4 新增字段（全部 @JsonInclude(NON_NULL)，不污染老文件） ----
+    /** 执行超时（毫秒），默认 10 分钟，允许 1 分钟 ~ 2 小时（R-C1）。 */
+    private Long timeoutMs;
+    /** 失败重试次数，默认 2（R-C2）。 */
+    private Integer maxRetries;
+    /** 重试初始退避（毫秒），默认 60s，指数退避上限 30 分钟（R-C2）。 */
+    private Long retryBackoffMs;
+    /** 任务级权限块；null = 继承全局（R-C4）。 */
+    private CronPermission permission;
+    /** 优先级：high / medium / low（R-C6 看板列内排序，默认 high）。 */
+    private String priority = "high";
+    /** Stable column order; lower values render first. */
+    private int sortOrder;
+
     /**
      * 构造函数，初始化任务状态。
      */
     public CronJob() {
         this.state = new CronJobState();
     }
-    
-    /**
-     * 获取任务 ID。
-     * 
-     * @return 任务唯一标识符
-     */
-    public String getId() { 
-        return id; 
+
+    public long effectiveTimeoutMs() {
+        if (timeoutMs == null) return DEFAULT_TIMEOUT_MS;
+        return Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, timeoutMs));
     }
-    
-    /**
-     * 设置任务 ID。
-     * 
-     * @param id 任务唯一标识符
-     */
-    public void setId(String id) { 
-        this.id = id; 
+
+    public int effectiveMaxRetries() {
+        return maxRetries == null ? DEFAULT_MAX_RETRIES : Math.max(0, Math.min(10, maxRetries));
     }
-    
-    /**
-     * 获取任务名称。
-     * 
-     * @return 任务名称
-     */
-    public String getName() { 
-        return name; 
+
+    public long effectiveRetryBackoffMs() {
+        return retryBackoffMs == null || retryBackoffMs <= 0
+                ? DEFAULT_RETRY_BACKOFF_MS : Math.min(MAX_RETRY_BACKOFF_MS, retryBackoffMs);
     }
-    
-    /**
-     * 设置任务名称。
-     * 
-     * @param name 任务名称
-     */
-    public void setName(String name) { 
-        this.name = name; 
-    }
-    
-    /**
-     * 检查任务是否启用。
-     * 
-     * @return 启用返回 true，禁用返回 false
-     */
-    public boolean isEnabled() { 
-        return enabled; 
-    }
-    
-    /**
-     * 设置任务启用状态。
-     * 
-     * @param enabled 启用状态
-     */
-    public void setEnabled(boolean enabled) { 
-        this.enabled = enabled; 
-    }
-    
-    /**
-     * 获取调度配置。
-     * 
-     * @return 调度配置对象
-     */
-    public CronSchedule getSchedule() { 
-        return schedule; 
-    }
-    
-    /**
-     * 设置调度配置。
-     * 
-     * @param schedule 调度配置对象
-     */
-    public void setSchedule(CronSchedule schedule) { 
-        this.schedule = schedule; 
-    }
-    
-    /**
-     * 获取任务负载。
-     * 
-     * @return 任务负载对象
-     */
-    public CronPayload getPayload() { 
-        return payload; 
-    }
-    
-    /**
-     * 设置任务负载。
-     * 
-     * @param payload 任务负载对象
-     */
-    public void setPayload(CronPayload payload) { 
-        this.payload = payload; 
-    }
-    
-    /**
-     * 获取任务运行状态。
-     * 
-     * @return 任务运行状态对象
-     */
-    public CronJobState getState() { 
-        return state; 
-    }
-    
-    /**
-     * 设置任务运行状态。
-     * 
-     * @param state 任务运行状态对象
-     */
-    public void setState(CronJobState state) { 
-        this.state = state; 
-    }
-    
-    /**
-     * 获取创建时间戳。
-     * 
-     * @return 创建时间戳（毫秒）
-     */
-    public long getCreatedAtMs() { 
-        return createdAtMs; 
-    }
-    
-    /**
-     * 设置创建时间戳。
-     * 
-     * @param createdAtMs 创建时间戳（毫秒）
-     */
-    public void setCreatedAtMs(long createdAtMs) { 
-        this.createdAtMs = createdAtMs; 
-    }
-    
-    /**
-     * 获取更新时间戳。
-     * 
-     * @return 更新时间戳（毫秒）
-     */
-    public long getUpdatedAtMs() { 
-        return updatedAtMs; 
-    }
-    
-    /**
-     * 设置更新时间戳。
-     * 
-     * @param updatedAtMs 更新时间戳（毫秒）
-     */
-    public void setUpdatedAtMs(long updatedAtMs) { 
-        this.updatedAtMs = updatedAtMs; 
-    }
-    
-    /**
-     * 检查任务是否在执行后删除。
-     * 
-     * @return 执行后删除返回 true，否则返回 false
-     */
-    public boolean isDeleteAfterRun() { 
-        return deleteAfterRun; 
-    }
-    
-    /**
-     * 设置任务是否在执行后删除。
-     * 
-     * @param deleteAfterRun 执行后是否删除
-     */
-    public void setDeleteAfterRun(boolean deleteAfterRun) { 
-        this.deleteAfterRun = deleteAfterRun; 
-    }
+
+    public static final long DEFAULT_TIMEOUT_MS = 10 * 60 * 1000L;
+    public static final long MIN_TIMEOUT_MS = 60 * 1000L;
+    public static final long MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000L;
+    public static final int DEFAULT_MAX_RETRIES = 2;
+    public static final long DEFAULT_RETRY_BACKOFF_MS = 60 * 1000L;
+    public static final long MAX_RETRY_BACKOFF_MS = 30 * 60 * 1000L;
+
 }

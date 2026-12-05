@@ -21,14 +21,20 @@
 
 .card-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 16px;
 }
 
+/* 标题槽：长标题换行不把徽章/摘要/展开入口挤到不同基线 */
 .card-title {
+    flex: 1;
+    min-width: 0;
     font-size: 18px;
     font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
 }
 
 .card-body {
@@ -46,10 +52,87 @@
     margin-bottom: 8px;
 }
 
+/* 卡片长描述默认 4 行，完整原文由“展开完整描述”或详情页提供 */
+.card-description {
+    margin: 0;
+    white-space: pre-line;
+}
+
+.card-description[data-clamped="true"] {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.card-description-toggle {
+    margin-top: 4px;
+    padding: 2px 0;
+    font-size: 13px;
+}
+
+/* .btn 自带 display，会盖掉 [hidden] 的浏览器默认规则，
+   导致未被截断的描述也显示“展开完整描述”。这里显式让 hidden 生效。 */
+.card-description-toggle[hidden] {
+    display: none;
+}
+
 .card-footer {
     margin-top: 16px;
     padding-top: 16px;
     border-top: 1px solid var(--border);
+}
+
+/* 操作区贴底：卡片等高时按钮行不会高低不齐 */
+.card-grid > .card {
+    display: flex;
+    flex-direction: column;
+}
+
+.card-grid > .card > .card-body {
+    flex: 1;
+}
+
+.card-grid > .card > .card-footer {
+    margin-top: auto;
+}
+
+/* 详情弹窗中的长内容：可复制、可滚动，不截断 */
+.skill-detail-section + .skill-detail-section {
+    margin-top: 20px;
+}
+
+.skill-detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.skill-detail-header h4 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.skill-detail-description {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+}
+
+.skill-detail-content {
+    margin: 0;
+    padding: 16px;
+    max-height: 400px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--bg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 13px;
 }
 
 /* Badges */

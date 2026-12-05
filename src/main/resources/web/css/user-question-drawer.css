@@ -1,0 +1,153 @@
+/* ask_user 决策抽屉（AQD-01）：输入框上方的可收起问询面板。
+   它不是脱离布局的浮层，而是 .chat-input-container flex 列中的一个成员。
+   收起（.is-collapsed）只隐藏正文与操作，绝不表示取消；灯泡提示保持可发现。 */
+
+.user-question-drawer {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--primary, #2563eb) 34%, var(--border, rgba(128, 128, 128, .25)));
+    border-radius: 12px;
+    background: var(--card-functional, var(--card, #fff));
+    color: var(--text, #0f172a);
+    overflow: hidden;
+}
+
+.user-question-drawer[hidden] {
+    display: none;
+}
+
+/* ============ 展开态 ============ */
+
+/* 超时态：倒计时位置改写为「已过期」，颜色转向警示，与普通倒计时区分。 */
+.user-question-progress [data-role="user-question-countdown"].is-expired {
+    color: var(--warning, #b45309);
+    font-weight: 600;
+}
+
+.user-question-drawer-expanded {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-height: min(44vh, 520px);
+}
+
+.user-question-drawer-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border, rgba(128, 128, 128, .25));
+    background: color-mix(in srgb, var(--primary, #2563eb) 6%, transparent);
+}
+
+.user-question-drawer-icon {
+    flex: 0 0 auto;
+}
+
+.user-question-drawer-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text, #0f172a);
+    overflow-wrap: anywhere;
+}
+
+.user-question-drawer-progress {
+    font-size: 12px;
+    color: var(--text-secondary, #64748b);
+    white-space: nowrap;
+}
+
+.user-question-drawer-countdown {
+    font-size: 12px;
+    color: var(--text-secondary, #64748b);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.user-question-drawer-spacer {
+    flex: 1 1 0;
+    min-width: 8px;
+}
+
+.user-question-drawer-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 14px;
+}
+
+.user-question-drawer-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border, rgba(128, 128, 128, .25));
+}
+
+/* 触屏目标：抽屉内所有操作按钮 ≥44px */
+.user-question-drawer .btn {
+    min-height: 44px;
+}
+
+.user-question-drawer-cancel {
+    color: var(--error, #dc2626) !important;
+    border-color: color-mix(in srgb, var(--error, #dc2626) 40%, var(--border, rgba(128, 128, 128, .25)));
+}
+
+/* ============ 收起态（灯泡提示） ============ */
+
+.user-question-drawer-collapsed {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--text, #0f172a);
+}
+
+.user-question-drawer.is-collapsed .user-question-drawer-expanded {
+    display: none;
+}
+
+.user-question-drawer:not(.is-collapsed) .user-question-drawer-collapsed {
+    display: none;
+}
+
+/* ============ 响应式高度预算（AQD-06 / AQD-08） ============ */
+
+@media (max-width: 1280px) {
+    .user-question-drawer-expanded {
+        max-height: 48vh;
+    }
+}
+
+@media (max-width: 768px) {
+    .user-question-drawer-expanded {
+        max-height: 68vh;
+    }
+}
+
+@media (max-width: 375px) {
+    .user-question-drawer-expanded {
+        max-height: 72vh;
+    }
+}
+
+/* 焦点可见（AQD-09）：不用颜色作为唯一状态区分 */
+.user-question-drawer :focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary, #2563eb));
+    outline-offset: 2px;
+}
+
+/* prefers-reduced-motion：无必须依赖动画的状态切换 */
+@media (prefers-reduced-motion: reduce) {
+    .user-question-drawer,
+    .user-question-drawer-expanded,
+    .user-question-drawer-collapsed {
+        transition: none;
+        animation: none;
+    }
+}

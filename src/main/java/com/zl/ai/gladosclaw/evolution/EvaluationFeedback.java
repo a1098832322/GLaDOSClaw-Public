@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.evolution;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -50,47 +53,63 @@ public class EvaluationFeedback {
     /**
      * 唯一标识
      */
+    @Getter
+    @Setter
     private String id;
 
     /**
      * 主要评分 (0.0 ~ 1.0)，综合反映回复质量
      */
+    @Getter
     private double primaryScore;
 
     /**
      * 评估模式
      */
+    @Getter
+    @Setter
     private EvalMode evalMode;
 
     /**
      * 样本数量（汇总了多少条反馈）
      */
+    @Getter
+    @Setter
     private int sampleCount;
 
     /**
      * 文本梯度：LLM 生成的优化建议
      * 例如："Be more concise", "Add more examples", "Improve tool selection"
      */
+    @Getter
+    @Setter
     private String textualGradient;
 
     /**
      * 多维度指标
      */
+    @Getter
     private Map<String, Double> metrics;
 
     /**
      * 评估时间
      */
+    @Getter
+    @Setter
     private Instant timestamp;
 
     /**
      * 关联的会话键
      */
+    @Getter
+    @Setter
     private String sessionKey;
 
     /**
      * 原始反馈类型
      */
+    @Getter
+    @Setter
     private FeedbackType feedbackType;
 
     // ==================== 构造与构建 ====================
@@ -228,76 +247,12 @@ public class EvaluationFeedback {
 
     // ==================== Getters & Setters ====================
 
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public double getPrimaryScore() {
-        return primaryScore;
-    }
-
     public void setPrimaryScore(double primaryScore) {
         this.primaryScore = Math.max(0.0, Math.min(1.0, primaryScore));
     }
 
-    public EvalMode getEvalMode() {
-        return evalMode;
-    }
-
-    public void setEvalMode(EvalMode evalMode) {
-        this.evalMode = evalMode;
-    }
-
-    public int getSampleCount() {
-        return sampleCount;
-    }
-
-    public void setSampleCount(int sampleCount) {
-        this.sampleCount = sampleCount;
-    }
-
-    public String getTextualGradient() {
-        return textualGradient;
-    }
-
-    public void setTextualGradient(String textualGradient) {
-        this.textualGradient = textualGradient;
-    }
-
-    public Map<String, Double> getMetrics() {
-        return metrics;
-    }
-
     public void setMetrics(Map<String, Double> metrics) {
         this.metrics = metrics != null ? metrics : new HashMap<>();
-    }
-
-    public Instant getTimestamp() {
-        return timestamp;
-    }
-
-    public void setTimestamp(Instant timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public String getSessionKey() {
-        return sessionKey;
-    }
-
-    public void setSessionKey(String sessionKey) {
-        this.sessionKey = sessionKey;
-    }
-
-    public FeedbackType getFeedbackType() {
-        return feedbackType;
-    }
-
-    public void setFeedbackType(FeedbackType feedbackType) {
-        this.feedbackType = feedbackType;
     }
 
     @Override

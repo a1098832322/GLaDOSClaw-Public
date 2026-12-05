@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>火焰</title>
+  <desc>三层橙金火苗与燃烧底座。</desc>
+
+  <defs>
+    <linearGradient id="fire-outer-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--art-fire-orange, #FF8A2B)"/>
+      <stop offset="1" stop-color="#B84B27"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="140" rx="130" ry="120" fill="var(--art-fire-orange, #FF8A2B)" opacity="0.16"/>
+  <path data-part="flame-outer" d="M 176 178 C 178 150, 190 132, 214 126 C 206 108, 224 86, 256 84 C 288 82, 302 100, 300 122 C 322 112, 344 128, 344 152 C 366 158, 372 188, 362 208 C 352 230, 330 244, 300 246 C 302 300, 296 348, 256 392 C 216 348, 210 300, 212 246 C 182 244, 160 230, 150 208 C 140 196, 152 188, 176 178 Z" fill="url(#fire-outer-grad)"/>
+  <path data-part="flame-mid" d="M 176 178 C 178 150, 190 132, 214 126 C 206 108, 224 86, 256 84 C 288 82, 302 100, 300 122 C 322 112, 344 128, 344 152 C 366 158, 372 188, 362 208 C 352 230, 330 244, 300 246 C 302 300, 296 348, 256 392 C 216 348, 210 300, 212 246 C 182 244, 160 230, 150 208 C 140 196, 152 188, 176 178 Z" fill="var(--art-amber, #FFC75E)" transform="translate(256 230) scale(0.66) translate(-256 -230)"/>
+  <path data-part="flame-core" d="M 176 178 C 178 150, 190 132, 214 126 C 206 108, 224 86, 256 84 C 288 82, 302 100, 300 122 C 322 112, 344 128, 344 152 C 366 158, 372 188, 362 208 C 352 230, 330 244, 300 246 C 302 300, 296 348, 256 392 C 216 348, 210 300, 212 246 C 182 244, 160 230, 150 208 C 140 196, 152 188, 176 178 Z" fill="var(--art-fire-light, #FFE39A)" transform="translate(256 268) scale(0.4) translate(-256 -268)"/>
+  <g data-part="base">
+    <path d="M 128 404 L 384 416" stroke="#392C29" stroke-width="16" stroke-linecap="round"/>
+    <path d="M 150 427 L 368 411" stroke="var(--art-mechanic-mid, #465A68)" stroke-width="11" stroke-linecap="round"/>
+    <circle cx="146" cy="404" r="4" fill="var(--art-fire-orange, #FF8A2B)"/>
+    <circle cx="352" cy="414" r="4" fill="var(--art-fire-orange, #FF8A2B)"/>
+    <circle cx="238" cy="421" r="3" fill="var(--art-amber, #FFC75E)"/>
+  </g>
+</svg>
+

@@ -10,6 +10,7 @@ import com.zl.ai.gladosclaw.update.UpdateInfo;
 import com.zl.ai.gladosclaw.update.UpdateService;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -18,6 +19,7 @@ import java.util.Map;
 /**
  * 处理在线更新 API（/api/update）。
  */
+@RequiredArgsConstructor
 public class UpdateHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
@@ -25,12 +27,6 @@ public class UpdateHandler {
     private final Config config;
     private final SecurityMiddleware security;
     private final UpdateService updateService;
-
-    public UpdateHandler(Config config, SecurityMiddleware security, UpdateService updateService) {
-        this.config = config;
-        this.security = security;
-        this.updateService = updateService;
-    }
 
     public void handle(HttpExchange exchange) throws IOException {
         if (!security.preCheck(exchange)) return;
@@ -82,12 +78,19 @@ public class UpdateHandler {
                 updateNode.put("changelog", info.getChangelog() != null ? info.getChangelog() : "");
                 updateNode.put("fileSize", info.getFileSize());
                 updateNode.put("downloadUrl", info.getDownloadUrl() != null ? info.getDownloadUrl() : "");
+                updateNode.put("packageType",
+                        info.getPackageType() != null ? info.getPackageType() : "full");
             } else {
                 result.put("hasUpdate", false);
             }
         } catch (IOException e) {
+            // 透传真实原因（未配置 URL / 网络不可达 / 签名策略拒绝等），
+            // 前端会原样展示在提示里，避免只看到笼统的“检查更新失败”。
+            logger.warn("Update check failed", Map.of("error",
+                    e.getMessage() == null ? "unknown" : e.getMessage()));
             result.put("hasUpdate", false);
-            result.put("error", "检查更新失败");
+            result.put("error", (e.getMessage() != null && !e.getMessage().isBlank())
+                    ? e.getMessage() : "检查更新失败");
         }
         WebUtils.sendJson(exchange, 200, result, corsOrigin);
     }

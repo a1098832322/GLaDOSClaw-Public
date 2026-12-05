@@ -31,6 +31,17 @@ final class ActiveExecutionRegistry {
         return false;
     }
 
+    String rootExecutionId(String sessionKey) {
+        ReActExecutor executor = active.get(normalize(sessionKey));
+        return executor == null ? null : executor.getExecutionId();
+    }
+
+    String rootExecutionIdOnlyActiveExecution() {
+        if (active.size() != 1) return null;
+        for (ReActExecutor executor : active.values()) return executor.getExecutionId();
+        return null;
+    }
+
     boolean isRunning(String sessionKey) {
         ReActExecutor executor = active.get(normalize(sessionKey));
         return executor != null && executor.isRunning();

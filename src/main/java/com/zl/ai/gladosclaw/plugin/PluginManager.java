@@ -4,6 +4,8 @@ import com.zl.ai.gladosclaw.hooks.HookDispatcher;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.tools.ToolRegistry;
 import com.zl.ai.gladosclaw.extension.ExtensionHealth;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,17 +23,23 @@ public class PluginManager {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("plugin");
 
+    @Getter
     private final PluginLoader loader;
+    @Getter
+    private final com.zl.ai.gladosclaw.providers.media.MediaAdapterPlugins mediaAdapters = new com.zl.ai.gladosclaw.providers.media.MediaAdapterPlugins();
     private final ToolRegistry toolRegistry;
     private final HookDispatcher hookDispatcher;
     private final PluginStateStore stateStore;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private final Map<String, PluginEntry> plugins = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<PluginLifecycleListener> lifecycleListeners = new CopyOnWriteArrayList<>();
+    @Getter
     private volatile boolean initialized;
     private volatile String nodeExecutablePath = "node";
 
     /** Node.js 桥接超时（毫秒） */
+    @Getter
+    @Setter
     private volatile long bridgeTimeoutMs = 30_000;
 
     public PluginManager(String workspace, ToolRegistry toolRegistry, HookDispatcher hookDispatcher) {
@@ -121,11 +129,13 @@ public class PluginManager {
             // P1-PLUGIN-01：按 owner（pluginId）注册，便于禁用/卸载时批量反注册
             capability.registerTools(toolRegistry, id);
             capability.registerHooks(hookDispatcher);
+            capability.registerMediaAdapters(mediaAdapters, id);
             entry.setState(PluginEntry.State.ENABLED);
             entry.setHealth(ExtensionHealth.healthy("enabled"));
             logger.info("Plugin enabled", Map.of("id", id));
             return true;
         } catch (Exception e) {
+            mediaAdapters.unregisterOwner(id);
             entry.setState(PluginEntry.State.ERROR);
             entry.setError(e.getMessage());
             entry.setHealth(ExtensionHealth.failed(e.getMessage()));
@@ -157,6 +167,7 @@ public class PluginManager {
             // P1-PLUGIN-01：禁用时可靠反注册该插件注册的所有工具，
             // 避免"界面已禁用、能力仍可被模型调用"的不一致状态
             toolRegistry.unregisterAllByOwner(id);
+            mediaAdapters.unregisterOwner(id);
             entry.setState(PluginEntry.State.DISABLED);
             entry.setHealth(ExtensionHealth.stopped());
             logger.info("Plugin disabled", Map.of("id", id));
@@ -169,15 +180,27 @@ public class PluginManager {
         }
     }
 
-    /** 热重载插件 */
+    /**
+     * 热重载插件。
+     *
+     * <p>整段 disable → load → enable 必须持有同一把写锁：三步各自加解锁会留下
+     * 中间窗口，并发的 enable/delete 可以插进来，最终状态取决于调度顺序而不是
+     * 用户的最后一次操作。因此这里直接调用不加锁的内部实现，由本方法统一持锁。</p>
+     */
     public boolean reload(String id) {
-        disable(id);
-        PluginEntry entry = get(id);
-        if (entry != null) {
+        lock.writeLock().lock();
+        try {
+            boolean wasEnabled = disableInternal(id);
+            PluginEntry entry = get(id);
+            if (entry == null) return false;
             entry.setCapability(null);
             loader.load(entry);
+            if (wasEnabled) return enableInternal(id);
+            // 原本就未启用：重载只重新加载定义，不擅自改变启用状态。
+            return entry.getState() != PluginEntry.State.ERROR;
+        } finally {
+            lock.writeLock().unlock();
         }
-        return enable(id);
     }
 
     /** 卸载插件 */
@@ -251,19 +274,7 @@ public class PluginManager {
         return plugins.size();
     }
 
-    public boolean isInitialized() {
-        return initialized;
-    }
-
     // ---- 配置 ----
-
-    public void setBridgeTimeoutMs(long ms) {
-        this.bridgeTimeoutMs = ms;
-    }
-
-    public long getBridgeTimeoutMs() {
-        return bridgeTimeoutMs;
-    }
 
     /** Sets the Node.js executable or a bin directory containing node. */
     public void setNodeExecutablePath(String path) {
@@ -272,10 +283,6 @@ public class PluginManager {
 
     public String getNodeExecutablePath() {
         return resolveNodeExecutable();
-    }
-
-    public PluginLoader getLoader() {
-        return loader;
     }
 
     public void addLifecycleListener(PluginLifecycleListener listener) {

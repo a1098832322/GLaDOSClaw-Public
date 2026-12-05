@@ -1,8 +1,10 @@
 package com.zl.ai.gladosclaw.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.zl.ai.gladosclaw.knowledge.KnowledgeBaseConfig;
+import lombok.Getter;
+import lombok.Setter;
 
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -54,17 +56,40 @@ import java.util.Optional;
  */
 public class Config {
 
+    @Getter
+    @Setter
     private ModelsConfig models;                // 模型配置
+    @Getter
+    @Setter
     private AgentConfig agent;                  // Agent 配置
+    @Getter
+    @Setter
     private ChannelsConfig channels;            // 通道配置
+    @Getter
+    @Setter
     private ProvidersConfig providers;          // Provider 配置
+    @Getter
+    @Setter
     private GatewayConfig gateway;              // 网关配置
+    @Getter
+    @Setter
     private ToolsConfig tools;                  // 工具配置
+    @Setter
     private SocialNetworkConfig socialNetwork;  // 社交网络配置
+    @Setter
     private MCPServersConfig mcpServers;        // MCP 服务器配置
+    @Getter
+    @Setter
     private UpdateConfig update;                 // 在线更新配置
+    @Setter
     private MarketplaceConfig marketplace;      // SKILL 市场配置
+    @Setter
     private ExternalServicesConfig externalServices; // 外部服务配置
+    @Getter
+    private TeamConfig team;                // 可选的人类团队身份与角色配置
+    private DreamingConfig dreaming;        // 梦境（记忆整理）调度与安全参数
+    private KnowledgeBaseConfig knowledgeBase; // 本地知识库与向量库对接
+    private CapabilityPacksConfig capabilityPacks; // 全局能力包默认与不再推荐设置
 
     /**
      * 构造默认配置。
@@ -78,68 +103,55 @@ public class Config {
         this.providers = new ProvidersConfig();
         this.gateway = new GatewayConfig();
         this.tools = new ToolsConfig();
-//        this.socialNetwork = new SocialNetworkConfig();
+        this.socialNetwork = new SocialNetworkConfig();
         this.mcpServers = new MCPServersConfig();
         this.update = new UpdateConfig();
         this.marketplace = new MarketplaceConfig();
         this.externalServices = new ExternalServicesConfig();
+        this.team = new TeamConfig();
+        this.dreaming = new DreamingConfig();
+        this.knowledgeBase = new KnowledgeBaseConfig();
+        this.capabilityPacks = new CapabilityPacksConfig();
     }
 
     // Getters and Setters
-    public ModelsConfig getModels() {
-        return models;
+
+    public CapabilityPacksConfig getCapabilityPacks() {
+        if (capabilityPacks == null) capabilityPacks = new CapabilityPacksConfig();
+        return capabilityPacks;
     }
 
-    public void setModels(ModelsConfig models) {
-        this.models = models;
+    public void setCapabilityPacks(CapabilityPacksConfig value) {
+        capabilityPacks = value == null ? new CapabilityPacksConfig() : value;
     }
 
-    public AgentConfig getAgent() {
-        return agent;
+    public void setTeam(TeamConfig team) { this.team = team == null ? new TeamConfig() : team; }
+
+    public DreamingConfig getDreaming() {
+        if (dreaming == null) dreaming = new DreamingConfig();
+        return dreaming;
+    }
+    public void setDreaming(DreamingConfig dreaming) {
+        this.dreaming = dreaming == null ? new DreamingConfig() : dreaming;
     }
 
-    public void setAgent(AgentConfig agent) {
-        this.agent = agent;
+    public KnowledgeBaseConfig getKnowledgeBase() {
+        if (knowledgeBase == null) knowledgeBase = new KnowledgeBaseConfig();
+        return knowledgeBase;
+    }
+    public void setKnowledgeBase(KnowledgeBaseConfig knowledgeBase) {
+        this.knowledgeBase = knowledgeBase == null ? new KnowledgeBaseConfig() : knowledgeBase;
     }
 
-    public ChannelsConfig getChannels() {
-        return channels;
-    }
-
-    public void setChannels(ChannelsConfig channels) {
-        this.channels = channels;
-    }
-
-    public ProvidersConfig getProviders() {
-        return providers;
-    }
-
-    public void setProviders(ProvidersConfig providers) {
-        this.providers = providers;
-    }
-
-    public GatewayConfig getGateway() {
-        return gateway;
-    }
-
-    public void setGateway(GatewayConfig gateway) {
-        this.gateway = gateway;
-    }
-
-    public ToolsConfig getTools() {
-        return tools;
-    }
-
-    public void setTools(ToolsConfig tools) {
-        this.tools = tools;
+    @JsonIgnore
+    public boolean isAuthEnabled() {
+        return (team != null && team.isEnabled() && team.getUsers() != null && !team.getUsers().isEmpty())
+                || (gateway != null && gateway.isAuthEnabled());
     }
 
     public SocialNetworkConfig getSocialNetwork() {
+        if (socialNetwork == null) socialNetwork = new SocialNetworkConfig();
         return socialNetwork;
-    }
-
-    public void setSocialNetwork(SocialNetworkConfig socialNetwork) {
-        this.socialNetwork = socialNetwork;
     }
 
     public MCPServersConfig getMcpServers() {
@@ -149,18 +161,6 @@ public class Config {
         return mcpServers;
     }
 
-    public void setMcpServers(MCPServersConfig mcpServers) {
-        this.mcpServers = mcpServers;
-    }
-
-    public UpdateConfig getUpdate() {
-        return update;
-    }
-
-    public void setUpdate(UpdateConfig update) {
-        this.update = update;
-    }
-
     public MarketplaceConfig getMarketplace() {
         if (marketplace == null) {
             marketplace = new MarketplaceConfig();
@@ -168,19 +168,11 @@ public class Config {
         return marketplace;
     }
 
-    public void setMarketplace(MarketplaceConfig marketplace) {
-        this.marketplace = marketplace;
-    }
-
     public ExternalServicesConfig getExternalServices() {
         if (externalServices == null) {
             externalServices = new ExternalServicesConfig();
         }
         return externalServices;
-    }
-
-    public void setExternalServices(ExternalServicesConfig externalServices) {
-        this.externalServices = externalServices;
     }
 
     /**
@@ -202,6 +194,7 @@ public class Config {
      */
     @JsonIgnore
     public String getApiKey() {
+        if (providers == null) return "";
         return providers.getFirstValidProvider()
                 .map(ProvidersConfig.ProviderConfig::getApiKey)
                 .orElse("");
@@ -216,9 +209,35 @@ public class Config {
      */
     @JsonIgnore
     public String getApiBase() {
+        if (providers == null) return "";
         return providers.getFirstValidProvider()
                 .map(ProvidersConfig.ProviderConfig::getApiBase)
                 .orElse("");
+    }
+
+    /**
+     * 只校验「用户隔离」相关的安全不变量，供启动路径 fail closed 使用。
+     *
+     * <p>与 {@link #validate()} 分开的原因：{@code validate()} 还要求已配置 Provider /
+     * API Key / 工作空间，那是「能不能干活」的检查；首次启动、纯 CLI 子命令读配置时
+     * 这些条件本就不满足，不该因此拒绝加载。而身份碰撞是「数据会不会串号」的检查，
+     * 一旦成立就必须在写任何日记之前拒绝启动。</p>
+     *
+     * <p>背景：{@code Config.validate()} 里的碰撞检查此前<b>没有任何生产调用方</b>——
+     * 只有 javadoc 示例和测试引用它，所以「启动时拒绝碰撞配置」实际并未生效，
+     * 手改 config.json 或走 CLI 建用户都能把 {@code Alice}/{@code alice} 写进去，
+     * 两者折叠到同一个日记目录。本方法由 {@code ConfigLoader.load} 调用补上这个缺口。</p>
+     *
+     * @return 违反隔离不变量时返回错误说明，否则返回空
+     */
+    @JsonIgnore
+    public Optional<String> isolationViolation() {
+        // 仅团队模式启用隔离；未启用团队时没有跨账号共享面，不拦。
+        if (team == null || !team.isEnabled() || team.getUsers() == null) {
+            return Optional.empty();
+        }
+        String collision = team.userIdentityCollision();
+        return collision == null ? Optional.empty() : Optional.of(collision);
     }
 
     /**
@@ -228,6 +247,49 @@ public class Config {
      */
     @JsonIgnore
     public Optional<String> validate() {
+        if (gateway == null || gateway.getHost() == null || gateway.getHost().isBlank()) {
+            return Optional.of("Gateway host 未配置");
+        }
+        if (gateway.getPort() < 1 || gateway.getPort() > 65535) {
+            return Optional.of("Gateway port 必须在 1-65535 范围内");
+        }
+        if (agent == null || agent.getMaxTokens() <= 0 || agent.getMaxToolIterations() <= 0) {
+            return Optional.of("Agent maxTokens/maxToolIterations 必须大于 0");
+        }
+        // 模型分流门禁（需求 FR-02）：仅生图模型不得作为对话模型——它们不接受
+        // /chat/completions 对话语义，选成主模型只会在每轮请求时报错。
+        if (models != null && models.getDefinitions() != null) {
+            for (var entry : models.getDefinitions().entrySet()) {
+                var definition = entry.getValue();
+                if (definition != null && definition.isResponsesStateful()
+                        && definition.getChatProtocol() != com.zl.ai.gladosclaw.providers.LLMProtocol.RESPONSES) {
+                    return Optional.of("responses_stateful 仅适用于 Responses 模型：" + entry.getKey());
+                }
+                if (definition != null && definition.getChatProtocol() == com.zl.ai.gladosclaw.providers.LLMProtocol.RESPONSES) {
+                    if (!definition.isChatCapable()) return Optional.of("Responses 不能用于仅图片/视频模型：" + entry.getKey());
+                    var provider = providers == null ? null : providers.getByName(definition.getProvider());
+                    if (provider == null || provider.getApiBaseOrDefault(ProvidersConfig.getDefaultApiBase(definition.getProvider())) == null
+                            || provider.getApiBaseOrDefault(ProvidersConfig.getDefaultApiBase(definition.getProvider())).isBlank()) {
+                        return Optional.of("Responses 模型缺少 API Base：" + entry.getKey());
+                    }
+                }
+            }
+            for (var chatModelRef : new String[][]{
+                    {"agent.model", agent.getModel()},
+                    {"agent.subagentModel", agent.getSubagentModel()}}) {
+                String label = chatModelRef[0];
+                String referenced = chatModelRef[1];
+                if (referenced == null || referenced.isBlank()) continue;
+                ModelsConfig.ModelDefinition definition = models.getDefinitions().get(referenced.trim());
+                if (definition != null && !definition.isChatCapable()) {
+                    return Optional.of(label + " 引用了仅生图模型 '" + referenced
+                            + "'（type=image）：生图模型不能作为对话模型，请选择 text/multimodal 模型");
+                }
+            }
+        }
+        if (providers == null || providers.getProviderNames().isEmpty()) {
+            return Optional.of("未配置任何 LLM Provider");
+        }
         // 检查是否至少配置了一个 Provider
         if (getApiKey().isEmpty()) {
             return Optional.of("未配置任何 LLM Provider 的 API Key");
@@ -236,6 +298,49 @@ public class Config {
         // 检查工作空间路径
         if (!isValidWorkspace()) {
             return Optional.of("工作空间路径未配置");
+        }
+
+        // 梦境配置校验（FR-DR-R09）：非法 cron 或安全参数直接拒绝启动
+        if (getDreaming() == null) return Optional.of("Dreaming 配置未初始化");
+        String dreamingError = getDreaming().validate();
+        if (dreamingError != null) {
+            return Optional.of(dreamingError);
+        }
+
+        // 流式恢复配置校验（需求 §9.4）：未知 mode/transport 或越界数值直接拒绝启动，
+        // 而不是运行时静默降级成另一种模式。
+        if (providers != null) {
+            for (String providerName : providers.getProviderNames()) {
+                var providerConfig = providers.getByName(providerName);
+                if (providerConfig == null) continue;
+                Optional<String> streamError = providerConfig.streamRecoveryViolation();
+                if (streamError.isPresent()) {
+                    return Optional.of("Provider '" + providerName + "' 的流式恢复配置非法："
+                            + streamError.get());
+                }
+            }
+        }
+
+        // 用户隔离身份校验（需求 §13.6 / 验收 §1 P0）：用户名在存储层面必须唯一。
+        // 两个仅大小写不同的用户名曾经会被折叠成同一个日记目录，造成跨账号读写共享；
+        // 现在保留大小写，因此必须在启动时拒绝这类配置，而不是静默合并历史私有数据。
+        if (team != null && team.isEnabled() && team.getUsers() != null) {
+            String collision = team.userIdentityCollision();
+            if (collision != null) {
+                return Optional.of(collision);
+            }
+        }
+
+        // 知识库向量库/embedding 校验：零配置可启动，仅当用户已尝试填写 url 时才校验格式。
+        String storeUrl = getKnowledgeBase().getStore().getUrl();
+        if (storeUrl != null && !storeUrl.isBlank()
+                && !storeUrl.startsWith("http://") && !storeUrl.startsWith("https://")) {
+            return Optional.of("知识库向量库 URL 必须以 http:// 或 https:// 开头");
+        }
+        String embeddingBaseUrl = getKnowledgeBase().getEmbedding().getBaseUrl();
+        if (embeddingBaseUrl != null && !embeddingBaseUrl.isBlank()
+                && !embeddingBaseUrl.startsWith("http://") && !embeddingBaseUrl.startsWith("https://")) {
+            return Optional.of("知识库 embedding Base URL 必须以 http:// 或 https:// 开头");
         }
 
         return Optional.empty();
@@ -269,9 +374,9 @@ public class Config {
         // 设置 Tools 默认值
         setToolsDefaults(config);
 
-        // 设置 Models 默认值
-        setModelsDefaults(config);
-
+        // 全新安装不预置任何 Provider 与模型定义：样例（example-provider/dashscope 及其模型）
+        // 会让用户误以为已经配好，也会在删除后从默认值复活。Provider/model 一律由
+        // 用户在 Web 控制台或桌面引导中显式创建。
         return config;
     }
 
@@ -282,7 +387,9 @@ public class Config {
      */
     private static void setAgentDefaults(Config config) {
         config.getAgent().setWorkspace("~/.glados/workspace");
-        config.getAgent().setModel("qwen3.5_35b_a3b");
+        // 主模型留空：首次启动尚未配置任何 Provider，填一个样例模型名只会在
+        // 首次对话时变成"模型未登记"。由模型管理/引导在用户选定后写入。
+        config.getAgent().setModel("");
         config.getAgent().setMaxTokens(16384);
         config.getAgent().setTemperature(0.7);
         config.getAgent().setMaxToolIterations(20);
@@ -305,18 +412,6 @@ public class Config {
      */
     private static void setToolsDefaults(Config config) {
         config.getTools().getWeb().getSearch().setMaxResults(5);
-    }
-
-    /**
-     * 设置 Models 默认配置。
-     * 为每种模型同时注册下划线和连字符版本，确保两种命名风格都能查找到。
-     *
-     * @param config 配置对象
-     */
-    private static void setModelsDefaults(Config config) {
-        ModelsConfig models = config.getModels();
-        Map<String, ModelsConfig.ModelDefinition> defs = models.getDefinitions();
-
     }
 
     /**

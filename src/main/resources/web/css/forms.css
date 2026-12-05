@@ -21,8 +21,10 @@
 
 .form-control {
     width: 100%;
+    /* 中性层统一控件高度：与同一操作行的按钮/下拉对齐，主题不单独改尺寸 */
+    min-height: 42px;
     padding: 10px 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-input, var(--border));
     border-radius: 8px;
     font-size: 14px;
     transition: border-color 0.2s;
@@ -50,8 +52,8 @@ select.form-control {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 16px;
-    /* 底部对齐：避免因标签长短不同导致同一行内的输入/选择框纵向错位 */
-    align-items: end;
+    /* 帮助/错误文案只撑高自己的字段，不把同排控件底部错开。 */
+    align-items: start;
 }
 
 /* 通用 Input 和 Select 样式 */

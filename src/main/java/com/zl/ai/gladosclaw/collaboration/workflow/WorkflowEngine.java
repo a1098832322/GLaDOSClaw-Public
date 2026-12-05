@@ -4,6 +4,7 @@ import com.zl.ai.gladosclaw.collaboration.*;
 import com.zl.ai.gladosclaw.collaboration.workflow.executor.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.runtime.CancellationToken;
+import com.zl.ai.gladosclaw.runtime.ApprovalBudget;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -256,7 +257,9 @@ public class WorkflowEngine {
                         : "节点 " + node.getId() + " 请求执行审批";
                 ApprovalCallback.ApprovalContext approvalCtx = new ApprovalCallback.ApprovalContext(
                         node.getId(), approvalDesc, buildNodeInput(node, context), context.getSharedContext());
-                ApprovalCallback.ApprovalResult approvalResult = approvalCallback.requestApproval(approvalCtx);
+                ApprovalCallback.ApprovalResult approvalResult = ApprovalBudget.request(
+                        approvalCallback, approvalCtx, executionContext.getStageBudget(),
+                        executionContext.getCancellationToken());
                 if (!approvalResult.isApproved()) {
                     NodeResult rejected = new NodeResult(node.getId());
                     rejected.markSkipped("人类审批拒绝: " + approvalResult.getFeedback());

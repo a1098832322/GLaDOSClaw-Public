@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "testing",
+  "version": "1.0.0",
+  "name": "自动化测试",
+  "description": "先失败后修复的测试方法论：隔离环境、区分回归与偶发、不削弱断言",
+  "icon": "flask",
+  "domains": [
+    "testing",
+    "quality"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "写测试",
+        "补测试",
+        "写用例",
+        "加用例",
+        "跑测试",
+        "跑用例",
+        "测试挂了",
+        "测试失败",
+        "用例失败",
+        "用例不稳定",
+        "偶发失败",
+        "单测",
+        "单元测试",
+        "集成测试",
+        "端到端测试",
+        "E2E",
+        "测试覆盖率",
+        "覆盖率",
+        "回归测试",
+        "测试报告"
+      ],
+      "en": [
+        "unit test",
+        "pytest",
+        "playwright",
+        "test case",
+        "test suite",
+        "flaky test",
+        "coverage",
+        "regression"
+      ]
+    },
+    "patterns": [
+      "(?:test|spec|tests)[/\\w-]*\\.(java|py|ts|tsx|js|jsx|go|rs)\\b",
+      "\\b(mvn|gradle|npm|pnpm|yarn|pytest)\\s+(test|verify)\\b",
+      "(?:单测|单元测试|集成测试|端到端测试|测试|用例|覆盖率|回归|pytest|playwright|flaky|e2e|JUnit|TestNG|Jest|Vitest|Mocha|Cypress)"
+    ],
+    "negative": [
+      "体检报告",
+      "驾考",
+      "心理测试",
+      "试卷",
+      "考试",
+      "考驾照",
+      "测一下网速",
+      "软件测试培训班",
+      "打印机测试页",
+      "测试版",
+      "测试报告",
+      "测试团队",
+      "报名网站",
+      "测个字"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [],
+    "tools": [
+      "read_file",
+      "edit_file",
+      "write_file",
+      "search_code",
+      "exec",
+      "spawn"
+    ],
+    "skills": []
+  },
+  "suggests": {
+    "packs": [
+      "coding",
+      "browser"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "high"
+    }
+  },
+  "checklist": [
+    "新增/修改的用例已运行且结果如实报告",
+    "测试环境隔离，未读写真实用户配置或 user.home",
+    "已说明不稳定用例是新回归还是既有偶发"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:5d5663159a371746d3cd4327e6c147defed2fbf7a4c5bcbadb60741c7861b8c0",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

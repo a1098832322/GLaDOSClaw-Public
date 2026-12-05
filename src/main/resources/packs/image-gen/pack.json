@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "id": "image-gen",
+  "version": "1.0.0",
+  "name": "生图",
+  "description": "结构化提示词、参考图一致性与逐图视觉自检，生成可控且可验收的图片",
+  "icon": "image",
+  "domains": [
+    "image",
+    "generation",
+    "design"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "生成图片",
+        "生成一张图",
+        "生成图像",
+        "画一张",
+        "帮我生图",
+        "海报设计",
+        "产品图",
+        "画插画",
+        "概念图",
+        "角色立绘",
+        "图片编辑",
+        "修改这张图片",
+        "图像生成"
+      ],
+      "en": [
+        "generate an image",
+        "image generation",
+        "create an illustration",
+        "product image",
+        "concept art",
+        "edit this image"
+      ]
+    },
+    "patterns": [
+      "(?:生成|绘制|画|设计|创作|重绘|修改|编辑|制作).{0,16}(?:图片|图像|海报|插画|主视觉|立绘|封面|概念图|产品图|头像|壁纸)",
+      "(?:角色立绘|产品图|概念图|海报设计|图片编辑|图像生成|帮我生图)|\\b(?:concept art|image generation|product image)\\b",
+      "\\b(?:generate|create|draw|paint|edit)\\b.{0,35}\\b(?:image|picture|illustration|artwork|poster|portrait)\\b"
+    ],
+    "negative": [
+      "生成视频",
+      "视频剪辑",
+      "三维模型",
+      "3D 建模",
+      "图片查看器",
+      "图片打不开",
+      "提取图片文字",
+      "OCR",
+      "纯文字",
+      "不生成图片",
+      "封面 Word",
+      "图生视频",
+      "文生视频",
+      "打印机"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [],
+    "tools": [
+      "generate_image",
+      "view_image",
+      "read_file",
+      "ask_user"
+    ],
+    "skills": [],
+    "models": [
+      "image"
+    ]
+  },
+  "suggests": {
+    "packs": [
+      "video-gen",
+      "modeling-3d"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "medium"
+    }
+  },
+  "checklist": [
+    "最终图片已用 view_image 查看并按需求逐项验收",
+    "交付实际提示词、画幅比例、参考图和结果路径",
+    "遵守媒体生成确认流程并说明未满足项"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:e65849b732dfa93271167a0b7efca39674134a4fff2aa0698e0914ff1c1c47fa",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

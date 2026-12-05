@@ -3,8 +3,8 @@
 
     <div class="section">
         <h2 class="section-title">提交反馈</h2>
-        <div class="config-card">
-            <div class="config-form">
+        <div class="config-card feedback-form-card">
+            <div class="config-form feedback-form">
                 <div class="form-group">
                     <label>问题标题 <span style="color:var(--error);">*</span></label>
                     <input type="text" class="form-control" id="fbTitle" placeholder="简要描述问题" maxlength="100">
@@ -12,26 +12,28 @@
                 <div class="form-group">
                     <label>问题内容 <span style="color:var(--error);">*</span></label>
                     <textarea class="form-control" id="fbContent" rows="6" placeholder="详细描述问题现象、复现步骤等"></textarea>
+                    <span class="form-hint">请只填写定位问题所需的信息。反馈不会自动附带日志或配置文件；如需提供日志，请先删除 API 密钥、访问令牌、账号与个人数据。</span>
                 </div>
-                <div class="form-row" style="grid-template-columns:1fr 1fr 1fr;">
+                <div class="form-row feedback-meta-row">
                     <div class="form-group">
                         <label>程序版本号</label>
                         <input type="text" class="form-control" id="fbVersion" readonly>
+                        <span class="form-hint">自动填写，便于定位问题；不包含任何密钥。</span>
                     </div>
                     <div class="form-group">
                         <label>反馈人 <span style="color:var(--error);">*</span></label>
                         <input type="text" class="form-control" id="fbReporter" placeholder="您的名字或昵称">
                     </div>
-                    <div class="form-group">
-                        <label style="display:flex;align-items:center;justify-content:space-between;">
-                            <span>公开此反馈</span>
-                            <label class="toggle-label">
-                                <input type="checkbox" id="fbPublic" checked>
-                                <span class="toggle-slider"></span>
-                            </label>
+                </div>
+                <div class="form-group feedback-public-row">
+                    <div class="feedback-public-label">
+                        <span>公开此反馈</span>
+                        <label class="toggle-label">
+                            <input type="checkbox" id="fbPublic" checked>
+                            <span class="toggle-slider"></span>
                         </label>
-                        <span class="form-hint">关闭后仅管理员可见</span>
                     </div>
+                    <span class="form-hint">开启后，本实例的其他使用者都能看到这条反馈；关闭后仅管理员可见。请勿在公开反馈中填写密钥、令牌或私人内容。</span>
                 </div>
                 <div class="form-actions">
                     <button class="btn btn-primary" id="fbSubmitBtn">提交反馈</button>

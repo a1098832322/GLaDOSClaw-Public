@@ -27,6 +27,12 @@ GLaDOSConsole.prototype.loadTokenUsage = async function () {
         const refreshBtn = document.getElementById('tokenRefreshBtn');
         refreshBtn.onclick = () => this.fetchTokenStats();
 
+        // 日期边界与统计时区可能不一致，明确说明，不用静默的推测时区。
+        const hint = document.getElementById('tokenTimezoneHint');
+        if (hint) {
+            hint.textContent = `日期范围按本机时区选择（${this.getLocalTimezoneLabel()}）；统计按服务器时区归档，两者不同时日期边界可能相差一天。`;
+        }
+
         await this.fetchTokenStats();
 };
 
@@ -175,18 +181,35 @@ GLaDOSConsole.prototype.fetchTokenStats = async function () {
 
         if (!startDate || !endDate) return;
 
+        const byModelBody = document.getElementById('tokenByModelBody');
+        const byDateBody = document.getElementById('tokenByDateBody');
+        const cacheBody = document.getElementById('tokenCacheBody');
+        if (!byModelBody?.dataset.dataLoaded) this.renderTableState(byModelBody, 'loading', 8);
+        if (!byDateBody?.dataset.dataLoaded) this.renderTableState(byDateBody, 'loading', 4);
+        if (cacheBody && !cacheBody.dataset.dataLoaded) this.renderTableState(cacheBody, 'loading', 6);
+
         try {
-            const response = await this.authFetch(
+            // ARC-02：按日期区间查询，快速连改日期时旧区间结果不会覆盖新区间。
+            const response = await this.guardedRequest('token-usage:stats',
                 `/api/token-stats?startDate=${startDate}&endDate=${endDate}`
             );
+            if (!response) return;
             if (!response.ok) {
                 GLaDOSLogger.error('Failed to fetch token stats:', response.status);
+                const detail = await this.getResponseErrorMessage(response, 'Token 用量加载失败');
+                const state = this.getHttpState(response);
+                this.handleListLoadFailure(byModelBody, state, { colspan: 8, detail, onRetry: () => this.fetchTokenStats() });
+                this.handleListLoadFailure(byDateBody, state, { colspan: 4, detail, onRetry: () => this.fetchTokenStats() });
+                if (cacheBody) this.handleListLoadFailure(cacheBody, state, { colspan: 6, detail, onRetry: () => this.fetchTokenStats() });
                 return;
             }
             const data = await response.json();
             this.renderTokenStats(data);
         } catch (error) {
             GLaDOSLogger.error('Token stats fetch error:', error);
+            this.handleListLoadFailure(byModelBody, 'error', { colspan: 8, detail: error.message, onRetry: () => this.fetchTokenStats() });
+            this.handleListLoadFailure(byDateBody, 'error', { colspan: 4, detail: error.message, onRetry: () => this.fetchTokenStats() });
+            if (cacheBody) this.handleListLoadFailure(cacheBody, 'error', { colspan: 6, detail: error.message, onRetry: () => this.fetchTokenStats() });
         }
 };
 
@@ -196,44 +219,94 @@ GLaDOSConsole.prototype.fetchTokenStats = async function () {
      * @param {Object} data - 后端返回的统计数据
      */
 GLaDOSConsole.prototype.renderTokenStats = function (data) {
-        // 渲染总量汇总
+        const payload = data || {};
+        // 渲染总量汇总：缺字段用“—”，不把未知写成 0
         document.getElementById('tokenTotalPrompt').textContent =
-            this.formatTokenCount(data.totalPromptTokens || 0);
+            this.formatTokenValue(payload.totalPromptTokens);
         document.getElementById('tokenTotalCompletion').textContent =
-            this.formatTokenCount(data.totalCompletionTokens || 0);
+            this.formatTokenValue(payload.totalCompletionTokens);
 
         // 渲染按模型分组表格
         const byModelBody = document.getElementById('tokenByModelBody');
-        const byModel = data.byModel || [];
-        if (byModel.length === 0) {
-            byModelBody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无数据</td></tr>';
+        const byModel = payload.byModel || [];
+        const media = payload.media || [];
+        const tip = message => `<span class="help-tip" title="${this.escapeHtml(message)}">i</span>`;
+        const cacheTip = '部分请求未返回缓存用量，当前数值仅包含已知部分。';
+        const costCacheTip = '部分请求的缓存用量未知，费用按普通输入单价估算。';
+        const costUsageTip = '部分请求的用量未知，当前费用仅根据已知用量估算。';
+        if (byModel.length === 0 && media.length === 0) {
+            this.markListDataLoaded(byModelBody);
+            this.renderTableState(byModelBody, 'empty', 8, { emptyTitle: '暂无模型用量', emptyDetail: '选定时间范围内没有可显示的调用记录。' });
         } else {
             byModelBody.innerHTML = byModel.map(row => `
                 <tr>
-                    <td><strong>${this.escapeHtml(row.provider)}</strong></td>
-                    <td>${this.escapeHtml(row.model)}</td>
-                    <td>${this.formatTokenCount(row.promptTokens)}</td>
-                    <td>${this.formatTokenCount(row.completionTokens)}</td>
-                    <td>${row.callCount}</td>
+                    <td>文本</td>
+                    <td><strong>${this.escapeHtml(row.provider || '-')}</strong></td>
+                    <td>${this.escapeHtml(row.model || '-')}</td>
+                    <td>${this.formatTokenValue(row.promptTokens)}</td>
+                    <td>${row.cachedTokens == null ? '—' : this.formatTokenValue(row.cachedTokens) + (row.unknownCacheCalls || row.unknownUsageCalls ? tip(cacheTip) : '')}</td>
+                    <td>${this.formatTokenValue(row.completionTokens)}</td>
+                    <td>${this.formatTokenValue(row.callCount, true)}</td>
+                    <td>${row.estimatedCost == null || !Number.isFinite(Number(row.estimatedCost)) ? (row.costStatus === 'ambiguous' ? '价格冲突' : '无法估算') : (Number(row.estimatedCost) > 0 && Number(row.estimatedCost) < 0.000001 ? '&lt; ¥0.000001' : '¥' + Number(row.estimatedCost).toFixed(6).replace(/\.?0+$/, '')) + (row.costStatus === 'cache_incomplete' ? tip(costCacheTip) : row.costStatus === 'usage_incomplete' ? tip(costUsageTip) : '')}</td>
                 </tr>
-            `).join('');
+            `).join('') + media.map(row => {
+                const amount = Number(row.estimatedCost);
+                const unknown = Number(row.unknownCostCalls) || 0;
+                const cost = row.estimatedCost == null || !Number.isFinite(amount) || unknown >= Number(row.callCount)
+                    ? '无法估算'
+                    : (amount > 0 && amount < 0.000001 ? '&lt; ¥0.000001' : '¥' + amount.toFixed(6).replace(/\.?0+$/, '')) + (unknown ? tip('部分生成记录未配置单价，当前费用仅包含可估算的部分。') : '');
+                return `<tr><td>${row.type === 'video' ? '视频' : '图片'}</td>
+                    <td><strong>${this.escapeHtml(row.provider || '-')}</strong></td><td>${this.escapeHtml(row.model || '-')}</td>
+                    <td>—</td><td>—</td><td>—</td><td>${this.formatTokenValue(row.callCount, true)}</td><td>${cost}</td></tr>`;
+            }).join('');
+            this.markListDataLoaded(byModelBody);
+        }
+
+        const cacheBody = document.getElementById('tokenCacheBody');
+        if (cacheBody) {
+            const rows = payload.cacheByRoute || [];
+            if (!rows.length) {
+                this.markListDataLoaded(cacheBody);
+                this.renderTableState(cacheBody, 'empty', 6, { emptyTitle: '暂无缓存用量', emptyDetail: '选定时间范围内没有可显示的调用记录。' });
+            } else {
+                cacheBody.innerHTML = rows.map(row => `<tr>
+                    <td>${this.escapeHtml(row.provider || '-')}</td><td>${this.escapeHtml(row.model || '-')}</td>
+                    <td>${row.cacheHitRate == null || !Number.isFinite(Number(row.cacheHitRate)) ? '—' : (Number(row.cacheHitRate) * 100).toFixed(2) + '%'}</td>
+                    <td>${this.formatTokenValue(row.cachedInputTokens)}</td><td>${this.formatTokenValue(row.cacheCreationInputTokens)}</td>
+                    <td>${this.formatTokenValue(row.unknownCalls, true)}</td></tr>`).join('');
+                this.markListDataLoaded(cacheBody);
+            }
         }
 
         // 渲染按日期分组表格
         const byDateBody = document.getElementById('tokenByDateBody');
-        const byDate = data.byDate || [];
+        const byDate = payload.byDate || [];
         if (byDate.length === 0) {
-            byDateBody.innerHTML = '<tr><td colspan="4" class="empty-state">暂无数据</td></tr>';
+            this.markListDataLoaded(byDateBody);
+            this.renderTableState(byDateBody, 'empty', 4, { emptyTitle: '暂无日期用量', emptyDetail: '选定时间范围内没有可显示的调用记录。' });
         } else {
             byDateBody.innerHTML = byDate.map(row => `
                 <tr>
-                    <td><strong>${this.escapeHtml(row.date)}</strong></td>
-                    <td>${this.formatTokenCount(row.promptTokens)}</td>
-                    <td>${this.formatTokenCount(row.completionTokens)}</td>
-                    <td>${row.callCount}</td>
+                    <td><strong>${this.escapeHtml(row.date || '-')}</strong></td>
+                    <td>${this.formatTokenValue(row.promptTokens)}</td>
+                    <td>${this.formatTokenValue(row.completionTokens)}</td>
+                    <td>${this.formatTokenValue(row.callCount, true)}</td>
                 </tr>
             `).join('');
+            this.markListDataLoaded(byDateBody);
         }
+};
+
+/**
+ * 汇总值格式化：缺失/非法值明确显示“—”，与真实的 0 区分。
+ * @param {*} value 服务端返回值
+ * @param {boolean} plainNumber 调用次数等非 Token 量，不加 K/M 缩写
+ */
+GLaDOSConsole.prototype.formatTokenValue = function (value, plainNumber) {
+        if (value === null || value === undefined || value === '') return '—';
+        const count = Number(value);
+        if (!Number.isFinite(count)) return '—';
+        return plainNumber ? String(count) : this.formatTokenCount(count);
 };
 
     /**
@@ -243,6 +316,9 @@ GLaDOSConsole.prototype.renderTokenStats = function (data) {
      * @returns {string} 格式化后的字符串
      */
 GLaDOSConsole.prototype.formatTokenCount = function (count) {
+        if (count === null || count === undefined || count === '') return '—';
+        if (!Number.isFinite(Number(count))) return '—';
+        count = Number(count);
         if (count >= 1_000_000) {
             return (count / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
         }

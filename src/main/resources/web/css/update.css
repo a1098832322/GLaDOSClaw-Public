@@ -15,7 +15,7 @@
 
 .update-version-label {
     font-size: 12px;
-    color: #888;
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
@@ -23,8 +23,28 @@
 .update-version-value {
     font-size: 18px;
     font-weight: 700;
-    color: #1e293b;
+    color: var(--text-primary);
     font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+}
+
+/* 版本说明：三主题下都保持可读，不用硬编码深色文字 */
+.update-notes {
+    display: grid;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.update-notes p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+}
+
+.update-notes strong {
+    color: var(--text-primary);
 }
 
 .update-status-badge {
@@ -136,9 +156,7 @@
 }
 
 /* ==================== Dark Theme ==================== */
-body.dark-theme .update-version-value {
-    color: var(--primary-light);
-}
+/* 版本号改用 --text-primary，此处不再单独覆盖，避免半透明强调色导致文字发暗 */
 
 body.dark-theme .progress-bar-bg {
     background: #374151;

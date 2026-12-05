@@ -102,7 +102,9 @@ class UpdateServiceIntegrityTest {
         assertTrue(content.contains("Creating backup"));
         assertTrue(content.contains("goto :rollback"));
         assertTrue(content.contains("robocopy \"%BAK%\" \"%DST%\""));
-        assertTrue(content.contains("if not exist \"%DST%\\gladosclaw.jar\" goto :rollback"));
+        assertTrue(content.contains("if not exist \"%DST%\\glados-claw-*.jar\" goto :rollback"));
+        assertTrue(content.contains("for %%f in (\"%DST%\\glados-claw-*.jar\") do ("));
+        assertTrue(content.contains("if not exist \"%SRC%\\%%~nxf\" del /q \"%%~f\""));
     }
 
     private void startServer(byte[] archive) throws IOException {

@@ -1,7 +1,7 @@
 <div id="page-evolution-review" class="page evolution-review-page">
     <div class="evolution-review-intro">
         <div class="evolution-review-title">
-            <span class="evolution-review-kicker">AI WORKFLOW / REVIEW QUEUE</span>
+            <span class="evolution-review-kicker">AI 工作流 / 审核队列</span>
             <h2>审核工作台</h2>
             <p>集中审核工具修复和 Prompt 优化方案，确认后再应用到运行环境。</p>
         </div>
@@ -85,9 +85,14 @@
                     <h3>Prompt 优化方案</h3>
                     <p>对比候选方案后决定是否应用。</p>
                 </div>
-                <button class="btn btn-secondary btn-sm" type="button" data-app-action="load-prompt-variants">
-                    <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
-                </button>
+                <div class="evolution-section-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-app-action="rollbackPromptOptimization">
+                        回滚最近采用版本
+                    </button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-app-action="load-prompt-variants">
+                        <span class="evolution-refresh-icon" aria-hidden="true">↻</span> 刷新
+                    </button>
+                </div>
             </div>
             <div class="evolution-prompt-summary" id="promptStatsCard">
                 正在读取 Prompt 方案
@@ -112,6 +117,10 @@
                 <button class="modal-close" type="button" aria-label="关闭" data-app-action="close-modal" data-app-target="promptDetailModal">&times;</button>
             </div>
             <div class="modal-body">
+                <div class="evolution-detail-header">
+                    <h4>完整 Prompt 原文</h4>
+                    <button class="btn btn-text" type="button" id="promptDetailCopyBtn" data-copy-label="Prompt 原文">复制原文</button>
+                </div>
                 <pre id="promptDetailContent"></pre>
             </div>
         </div>

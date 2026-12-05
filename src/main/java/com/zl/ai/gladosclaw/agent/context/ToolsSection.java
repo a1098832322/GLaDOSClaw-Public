@@ -31,6 +31,14 @@ public class ToolsSection implements ContextSection {
         sb.append("你可以访问以下工具:\n\n");
         
         for (String summary : tools.getSummaries()) {
+            if (summary.contains("mcp_")) {
+                final String toolSummary = summary;
+                boolean denied = com.zl.ai.gladosclaw.capability.CapabilityPackScope.current().packs().stream()
+                        .flatMap(entry -> com.zl.ai.gladosclaw.capability.PackMcpDeclaration.read(entry.pack()).stream()
+                                .filter(server -> !Boolean.TRUE.equals(entry.mcpConsents().get(server.getName()))))
+                        .anyMatch(server -> toolSummary.contains("mcp_" + server.getName() + "_"));
+                if (denied) continue;
+            }
             sb.append(summary).append("\n");
         }
 

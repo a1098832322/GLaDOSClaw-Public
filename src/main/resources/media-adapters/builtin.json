@@ -1,0 +1,703 @@
+[
+  {
+    "id": "builtin-openai_images",
+    "version": "1.0.0",
+    "name": "OpenAI Images 兼容",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "openai_images",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "count": {
+            "title": "数量",
+            "type": "integer",
+            "min": 1,
+            "max": 6,
+            "defaultValue": 1
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 4
+          },
+          "mask": {
+            "max": 1,
+            "mimeTypes": ["image/png", "image/jpeg", "image/webp"]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-volc_seedream",
+    "version": "1.0.0",
+    "name": "火山方舟 Seedream",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "volc_seedream",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "count": {
+            "title": "数量",
+            "type": "integer",
+            "min": 1,
+            "max": 6,
+            "defaultValue": 1
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-dashscope",
+    "version": "1.0.0",
+    "name": "百炼旧版生图",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "dashscope",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "count": {
+            "title": "数量",
+            "type": "integer",
+            "min": 1,
+            "max": 6,
+            "defaultValue": 1
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          },
+          "negativePrompt": {
+            "title": "负面提示",
+            "type": "string",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-dashscope_mm",
+    "version": "1.0.0",
+    "name": "百炼多模态生图",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "dashscope_mm",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "count": {
+            "title": "数量",
+            "type": "integer",
+            "min": 1,
+            "max": 4,
+            "defaultValue": 1
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "promptExtend": {
+            "title": "扩写提示词",
+            "type": "boolean",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-google_generate_content",
+    "version": "1.0.0",
+    "name": "Google generateContent 生图",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "google_generate_content",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-sd_webui",
+    "version": "1.0.0",
+    "name": "Stable Diffusion WebUI",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "sd_webui",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          },
+          "negativePrompt": {
+            "title": "负面提示",
+            "type": "string",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-comfyui",
+    "version": "1.0.0",
+    "name": "ComfyUI 基础生图",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成图片",
+        "mediaType": "image",
+        "tasks": [
+          "t2i",
+          "i2i"
+        ],
+        "protocol": "comfyui",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "count": {
+            "title": "数量",
+            "type": "integer",
+            "min": 1,
+            "max": 6,
+            "defaultValue": 1
+          },
+          "size": {
+            "title": "尺寸",
+            "type": "string"
+          },
+          "negativePrompt": {
+            "title": "负面提示",
+            "type": "string",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "max": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-video-wan3",
+    "version": "1.0.0",
+    "name": "百炼 · 万相 3.0",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "t2v",
+          "i2v",
+          "r2v"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "WAN3",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "duration": {
+            "title": "时长（秒）",
+            "type": "integer",
+            "min": 2,
+            "max": 30,
+            "defaultValue": 5
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "720P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "audio": {
+            "title": "生成音频",
+            "type": "boolean",
+            "advanced": true
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "firstFrame": {
+            "min": 0,
+            "max": 1
+          },
+          "lastFrame": {
+            "min": 0,
+            "max": 1
+          },
+          "referenceImages": {
+            "min": 0,
+            "max": 10
+          },
+          "referenceVideo": {
+            "min": 0,
+            "max": 5
+          },
+          "referenceAudio": {
+            "min": 0,
+            "max": 5
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-video-happyhorse-t2v",
+    "version": "1.0.0",
+    "name": "百炼 · HappyHorse 文生视频",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "t2v"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "HAPPYHORSE_T2V",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "duration": {
+            "title": "时长（秒）",
+            "type": "integer",
+            "min": 3,
+            "max": 15,
+            "defaultValue": 5
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "720P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {}
+      }
+    }
+  },
+  {
+    "id": "builtin-video-happyhorse-i2v",
+    "version": "1.0.0",
+    "name": "百炼 · HappyHorse 首帧生视频",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "i2v"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "HAPPYHORSE_I2V",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "duration": {
+            "title": "时长（秒）",
+            "type": "integer",
+            "min": 3,
+            "max": 15,
+            "defaultValue": 5
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "720P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "firstFrame": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-video-happyhorse-r2v",
+    "version": "1.0.0",
+    "name": "百炼 · HappyHorse 参考图生视频",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "r2v"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "HAPPYHORSE_R2V",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "duration": {
+            "title": "时长（秒）",
+            "type": "integer",
+            "min": 3,
+            "max": 15,
+            "defaultValue": 5
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "720P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "referenceImages": {
+            "min": 1,
+            "max": 9
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-video-happyhorse-video-edit",
+    "version": "1.0.0",
+    "name": "百炼 · HappyHorse 视频编辑",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "video_edit"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "HAPPYHORSE_VIDEO_EDIT",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "720P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "video": {
+            "min": 1,
+            "max": 1
+          },
+          "referenceImages": {
+            "min": 0,
+            "max": 5
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-video-minimax",
+    "version": "1.0.0",
+    "name": "百炼 · MiniMax 多模态视频",
+    "kind": "builtin",
+    "operations": {
+      "generate": {
+        "name": "生成视频",
+        "mediaType": "video",
+        "tasks": [
+          "t2v",
+          "i2v",
+          "r2v"
+        ],
+        "protocol": "dashscope_video",
+        "videoModelKind": "MINIMAX",
+        "parameters": {
+          "prompt": {
+            "title": "提示词",
+            "type": "string",
+            "required": true
+          },
+          "duration": {
+            "title": "时长（秒）",
+            "type": "integer",
+            "min": 4,
+            "max": 15,
+            "defaultValue": 5
+          },
+          "resolution": {
+            "title": "分辨率",
+            "type": "string",
+            "defaultValue": "768P"
+          },
+          "ratio": {
+            "title": "画面比例",
+            "type": "enum",
+            "values": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "defaultValue": "16:9"
+          },
+          "watermark": {
+            "title": "水印",
+            "type": "boolean",
+            "advanced": true
+          },
+          "seed": {
+            "title": "种子",
+            "type": "integer",
+            "advanced": true
+          }
+        },
+        "inputs": {
+          "firstFrame": {
+            "min": 0,
+            "max": 1
+          },
+          "lastFrame": {
+            "min": 0,
+            "max": 1
+          },
+          "referenceImages": {
+            "min": 0,
+            "max": 9
+          },
+          "referenceVideo": {
+            "min": 0,
+            "max": 3
+          },
+          "referenceAudio": {
+            "min": 0,
+            "max": 3
+          }
+        }
+      }
+    }
+  }
+]

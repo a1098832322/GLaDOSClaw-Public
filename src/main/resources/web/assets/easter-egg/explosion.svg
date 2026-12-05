@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="false">
+  <title>爆炸</title>
+  <desc>放射状尖角冲击轮廓的机械解体爆炸。</desc>
+
+  <polygon data-part="blast-outer" points="256,76 285,173 361,101 342,202 436,183 370,250 445,306 351,306 379,410 289,353 256,438 219,354 120,408 151,307 73,295 147,246 87,176 187,193 172,101 231,171" fill="#BC542C"/>
+  <polygon data-part="blast-mid" points="256,76 285,173 361,101 342,202 436,183 370,250 445,306 351,306 379,410 289,353 256,438 219,354 120,408 151,307 73,295 147,246 87,176 187,193 172,101 231,171" fill="var(--art-fire-orange, #FF8A2B)" transform="translate(256 256) scale(0.78) translate(-256 -256)"/>
+  <polygon data-part="blast-core" points="256,76 285,173 361,101 342,202 436,183 370,250 445,306 351,306 379,410 289,353 256,438 219,354 120,408 151,307 73,295 147,246 87,176 187,193 172,101 231,171" fill="var(--art-fire-light, #FFE39A)" transform="translate(256 256) scale(0.42) translate(-256 -256)"/>
+  <rect data-part="fragment" x="300" y="120" width="18" height="5" rx="2" fill="#C9D7E0" transform="rotate(-30 300 120)"/>
+  <rect data-part="fragment" x="200" y="150" width="14" height="5" rx="2" fill="#C9D7E0" transform="rotate(55 200 150)"/>
+  <rect data-part="fragment" x="330" y="300" width="16" height="5" rx="2" fill="#C9D7E0" transform="rotate(80 330 300)"/>
+  <rect data-part="fragment" x="150" y="260" width="12" height="5" rx="2" fill="#C9D7E0" transform="rotate(-60 150 260)"/>
+</svg>
+

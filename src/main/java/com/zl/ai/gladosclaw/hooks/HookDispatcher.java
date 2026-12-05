@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.hooks;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -35,7 +36,9 @@ public final class HookDispatcher {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("hooks");
 
+    @Getter
     private final HookRegistry registry;
+    @Getter
     private volatile long defaultTimeoutMs = 30_000L;
 
     public HookDispatcher(HookRegistry registry) {
@@ -46,17 +49,13 @@ public final class HookDispatcher {
         this.defaultTimeoutMs = ms > 0 ? ms : 30_000L;
     }
 
-    public long getDefaultTimeoutMs() {
-        return defaultTimeoutMs;
-    }
-
     /** 返回一个什么也不做的 dispatcher（等价于无配置场景），便于注入/测试。 */
     public static HookDispatcher noop() {
         return new HookDispatcher(HookRegistry.EMPTY);
     }
 
-    public HookRegistry getRegistry() {
-        return registry;
+    public void unregisterOwner(String owner) {
+        registry.unregisterOwner(owner);
     }
 
     public void unregisterOwner(String owner) {

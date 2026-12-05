@@ -1,8 +1,17 @@
 // GLaDOS Web Console - Skills Module
 
 GLaDOSConsole.prototype.loadSkills = async function (keepPage) {
+        const grid = document.getElementById('skillsGrid');
+        this.renderListLoading(grid);
         try {
-            const response = await this.authFetch('/api/skills');
+            // ARC-02：列表请求按页面 key 串行化，重复进入/刷新时旧响应作废。
+            const response = await this.guardedRequest('skills:list', '/api/skills');
+            if (!response) return;
+            if (!response.ok) {
+                const state = this.getHttpState(response);
+                this.handleListLoadFailure(grid, state, { detail: await this.getResponseErrorMessage(response, '技能列表加载失败'), onRetry: () => this.loadSkills() });
+                return;
+            }
             const skills = await response.json();
 
             GLaDOSLogger.debug('Loaded skills:', skills.length, 'skills');
@@ -21,14 +30,45 @@ GLaDOSConsole.prototype.loadSkills = async function (keepPage) {
             }
 
             this.renderSkills();
+            this.markListDataLoaded(grid);
         } catch (error) {
             GLaDOSLogger.error('Failed to load skills:', error);
+            this.handleListLoadFailure(grid, 'error', { detail: error.message, onRetry: () => this.loadSkills() });
         }
 };
 
 GLaDOSConsole.prototype.filterSkills = function () {
     this.skillsPageState.currentPage = 1;
     this.renderSkills();
+};
+
+/** 清除技能搜索关键词，只还原搜索框。 */
+GLaDOSConsole.prototype.clearSkillSearch = function () {
+    const input = document.getElementById('skillsSearchInput');
+    if (input) input.value = '';
+    this.filterSkills();
+};
+
+/**
+ * 描述超过 4 行时才显示“展开完整描述”，展开后按钮变为“收起描述”。
+ * 用现场测量代替按字符数猜测，避免误判中英文混排长度。
+ */
+GLaDOSConsole.prototype.bindSkillDescriptionToggles = function (grid) {
+    if (!grid) return;
+    grid.querySelectorAll('.card-description').forEach(description => {
+        if (description.dataset.toggleBound === 'true') return;
+        const toggle = description.parentElement?.querySelector('.card-description-toggle');
+        if (!toggle) return;
+        description.dataset.toggleBound = 'true';
+        const truncated = description.scrollHeight > description.clientHeight + 2;
+        toggle.hidden = !truncated;
+        toggle.onclick = () => {
+            const expanded = description.dataset.clamped !== 'true';
+            description.dataset.clamped = String(expanded);
+            toggle.textContent = expanded ? '展开完整描述' : '收起描述';
+            toggle.setAttribute('aria-expanded', String(!expanded));
+        };
+    });
 };
 
 GLaDOSConsole.prototype.renderSkills = function () {
@@ -59,7 +99,11 @@ GLaDOSConsole.prototype.renderSkills = function () {
 
         var grid = document.getElementById('skillsGrid');
         if (pageSkills.length === 0) {
-            grid.innerHTML = '<p class="empty-state">' + (searchTerm ? '未找到匹配的技能' : '未安装技能') + '</p>';
+            this.renderDataState(grid, searchTerm ? 'filtered' : 'empty', {
+                emptyTitle: '还没有安装技能',
+                emptyDetail: '安装技能后，它们会显示在这里。',
+                onClearFilter: () => this.clearSkillSearch()
+            });
             this.updateSkillsPaginationUI();
             return;
         }
@@ -74,10 +118,11 @@ GLaDOSConsole.prototype.renderSkills = function () {
                         <span class="badge badge-outline">${self.escapeHtml(s.source || '')}</span>
                     </div>
                     <div class="card-body">
-                        <p style="white-space: pre-line;">${self.escapeHtml(s.description || '暂无描述')}</p>
+                        <p class="card-description" data-clamped="true">${self.escapeHtml(s.description || '暂无描述')}</p>
+                        <button class="btn btn-text card-description-toggle" type="button" hidden aria-expanded="false">展开完整描述</button>
                     </div>
                     <div class="card-footer">
-                        <button class="btn btn-text" ${self.actionAttributes('viewSkill', [skillName])}>查看</button>
+                        <button class="btn btn-text" ${self.actionAttributes('viewSkill', [skillName])}>查看详情</button>
                         ${s.source === 'workspace' ? `
                         <button class="btn btn-text" ${self.actionAttributes('editSkill', [skillName])}>编辑</button>
                         <button class="btn btn-text btn-danger" ${self.actionAttributes('deleteSkill', [skillName])}>删除</button>
@@ -87,6 +132,9 @@ GLaDOSConsole.prototype.renderSkills = function () {
             `;
             }).join('');
             
+            // 描述默认 4 行；只有被截断的描述才提供展开入口
+            this.bindSkillDescriptionToggles(grid);
+
             // 更新分页 UI
             this.updateSkillsPaginationUI();
             
@@ -148,15 +196,36 @@ GLaDOSConsole.prototype.nextSkillsPage = function () {
 
 GLaDOSConsole.prototype.viewSkill = async function (skillName) {
         try {
-            const response = await this.authFetch(`/api/skills/${encodeURIComponent(skillName)}`);
+            // ARC-02：详情请求独立 key，快速连点不同技能时旧响应不会覆盖新详情。
+            const response = await this.guardedRequest('skills:detail',
+                `/api/skills/${encodeURIComponent(skillName)}`);
+            if (!response) return;
             const skill = await response.json();
-            
+
+            // 详情里同时给出完整描述与原文：列表摘要被折叠时，完整信息仍可查。
+            const description = String(skill.description || '').trim();
+            const descriptionBlock = description
+                ? `<section class="skill-detail-section">
+                        <div class="skill-detail-header"><h4>用途描述</h4>
+                            <button class="btn btn-text" type="button" data-copy-label="技能描述" data-copy-value="${this.escapeHtml(description)}">复制描述</button>
+                        </div>
+                        <p class="skill-detail-description">${this.escapeHtml(description)}</p>
+                    </section>`
+                : '';
             this.showModal(`技能：${skillName}`, `
-                <pre style="white-space: pre-wrap; font-size: 13px; background: var(--bg); padding: 16px; border-radius: 8px; max-height: 400px; overflow: auto;">${this.escapeHtml(skill.content)}</pre>
+                ${descriptionBlock}
+                <section class="skill-detail-section">
+                    <div class="skill-detail-header"><h4>SKILL.md 原文</h4>
+                        <button class="btn btn-text" type="button" data-copy-label="技能原文" data-copy-value="${this.escapeHtml(String(skill.content || ''))}">复制原文</button>
+                    </div>
+                    <pre class="skill-detail-content">${this.escapeHtml(String(skill.content || ''))}</pre>
+                </section>
             `, null);
             document.getElementById('modalConfirm').style.display = 'none';
+            this.bindCopyButtons(document.getElementById('modalBody'));
         } catch (error) {
             GLaDOSLogger.error('Failed to load skill:', error);
+            this.showToast('技能详情加载失败：' + (error.message || '请稍后重试'), 'error');
         }
 };
 

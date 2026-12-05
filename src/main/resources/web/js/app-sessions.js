@@ -1,8 +1,16 @@
 // GLaDOS Web Console - Sessions Module
 
 GLaDOSConsole.prototype.loadSessions = async function () {
+        const tbody = document.getElementById('sessionsTableBody');
+        if (!tbody?.dataset.dataLoaded) this.renderTableState(tbody, 'loading', 6);
         try {
-            const response = await this.authFetch('/api/sessions');
+            const response = await this.guardedRequest('sessions:list', '/api/sessions');
+            if (!response) return;
+            if (!response.ok) {
+                const state = this.getHttpState(response);
+                this.handleListLoadFailure(tbody, state, { colspan: 6, detail: await this.getResponseErrorMessage(response, '会话列表加载失败'), onRetry: () => this.loadSessions() });
+                return;
+            }
             const sessions = await response.json();
             
             this.allSessions = sessions.map((s, index) => ({
@@ -12,7 +20,9 @@ GLaDOSConsole.prototype.loadSessions = async function () {
                 userId: this.extractUserId(s.key),
                 channel: this.extractChannel(s.key),
                 messageCount: s.messageCount,
-                protected: s.protected === true
+                protected: s.protected === true,
+                starred: s.starred === true,
+                pinned: s.pinned === true
             }));
             
             // 初始化分页状态
@@ -27,17 +37,30 @@ GLaDOSConsole.prototype.loadSessions = async function () {
             
             // 渲染表格
             this.renderSessionsTable();
-            
+            this.markListDataLoaded(tbody);
+
             // 绑定事件
             this.bindSessionEvents();
         } catch (error) {
+            if (GLaDOSConsole.isCancellation(error)) return;
             GLaDOSLogger.error('Failed to load sessions:', error);
+            this.handleListLoadFailure(tbody, 'error', { colspan: 6, detail: error.message, onRetry: () => this.loadSessions() });
         }
 };
 
 GLaDOSConsole.prototype.generateSessionId = function (key) {
         // 从 key 中提取前 8 位作为简短 ID
         return key.replace(/[^a-zA-Z0-9]/g, '').substring(0, 24);
+};
+
+/**
+ * 长会话键默认截断展示，避免重复 ID 占满列宽把关键列挤到屏幕外；
+ * 完整值仍保留在 title 中可查，详情/删除仍使用原始 key。
+ */
+GLaDOSConsole.prototype.truncateSessionId = function (key, maxLength = 48) {
+        const text = String(key || '');
+        if (text.length <= maxLength) return text;
+        return text.slice(0, maxLength - 3) + '…';
 };
 
 GLaDOSConsole.prototype.extractSessionName = function (key) {
@@ -74,8 +97,9 @@ GLaDOSConsole.prototype.initSessionFilters = function () {
             return s.sessionId.split(':')[0];
         }))].sort();
         const channelSelect = document.getElementById('filterChannel');
+        // 通道名由会话 key 推导，但 key 可能来自外部渠道；属性值与文本都要转义。
         channelSelect.innerHTML = '<option value="">按通道筛选</option>' +
-            channels.map(c => `<option value="${c}">${this.capitalize(c)}</option>`).join('');
+            channels.map(c => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(this.capitalize(c))}</option>`).join('');
 };
 
 GLaDOSConsole.prototype.bindSessionPaginationEvents = function () {
@@ -153,7 +177,10 @@ GLaDOSConsole.prototype.renderSessionsTable = function () {
         document.getElementById('nextPage').disabled = currentPage >= totalPages;
         
         if (pageSessions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="empty-state">未找到会话</td></tr>';
+            this.renderTableState(tbody, 'filtered', 6, {
+                filteredDetail: '没有符合当前筛选条件的会话记录，已有数据未更改。',
+                onClearFilter: () => this.clearSessionFilters()
+            });
             return;
         }
         
@@ -169,7 +196,7 @@ GLaDOSConsole.prototype.renderSessionsTable = function () {
             });
             
             if (s.sessionId.startsWith('heartbeat:')) {
-                typeLabel = '系统心跳';
+                typeLabel = '系统主动检查';
                 typeClass = 'type-heartbeat';
             } else if (s.sessionId.startsWith('cron-')) {
                 typeLabel = '定时任务';
@@ -181,7 +208,7 @@ GLaDOSConsole.prototype.renderSessionsTable = function () {
 
             const channelLabels = { web: 'Web', qq: 'QQ', wechat: '微信', dingtalk: '钉钉', cron: '定时任务', heartbeat: '系统' };
             const channelLabel = channelLabels[s.channel] || s.channel;
-            
+
             return `
             <tr data-session-key="${this.escapeHtml(s.sessionId)}">
                 <td class="col-checkbox">
@@ -189,7 +216,7 @@ GLaDOSConsole.prototype.renderSessionsTable = function () {
                 </td>
                 <td class="col-id">${this.escapeHtml(s.id)}</td>
                 <td class="col-name">${this.escapeHtml(s.name)}</td>
-                <td class="col-session-id">${this.escapeHtml(s.sessionId)}</td>
+                <td class="col-session-id" title="${this.escapeHtml(s.sessionId)}">${this.escapeHtml(this.truncateSessionId(s.sessionId))}</td>
                     <td class="col-user-id"><span class="badge ${typeClass}">${typeLabel}</span><br><small>${this.escapeHtml(channelLabel)}</small></td>
                 <td class="col-message-count">${s.messageCount}</td>
                 <td class="col-action">
@@ -201,6 +228,16 @@ GLaDOSConsole.prototype.renderSessionsTable = function () {
             </tr>
         `;
         }).join('');
+};
+
+/** 清除会话筛选：只还原筛选控件，不影响分页选择与已选中的批量操作范围。 */
+GLaDOSConsole.prototype.clearSessionFilters = function () {
+        const userFilter = document.getElementById('filterUserId');
+        const channelFilter = document.getElementById('filterChannel');
+        if (userFilter) userFilter.value = '';
+        if (channelFilter) channelFilter.value = '';
+        this.currentSessionPage = 1;
+        this.renderSessionsTable();
 };
 
 GLaDOSConsole.prototype.bindSessionEvents = function () {
@@ -278,7 +315,11 @@ GLaDOSConsole.prototype.deleteSelectedSessions = async function () {
             for (const checkbox of checkedCheckboxes) {
                 const sessionId = checkbox.getAttribute('data-session-id');
                 try {
-                    await this.authFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+                    const response = await this.authFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const body = await response.json().catch(() => ({}));
+                        throw new Error(body.error || `HTTP ${response.status}`);
+                    }
                     deletedCount++;
                 } catch (error) {
                     GLaDOSLogger.error(`Failed to delete session ${sessionId}:`, error);
@@ -328,7 +369,7 @@ GLaDOSConsole.prototype.viewSessionDetail = async function (key) {
             
             // 添加滚动到底部按钮
             content += `
-                <button id="${scrollBtnId}" class="scroll-to-bottom-btn-session" onclick="document.getElementById('${containerId}').scrollTop = document.getElementById('${containerId}').scrollHeight" title="跳转到最下方">
+                <button id="${scrollBtnId}" class="scroll-to-bottom-btn-session" data-app-action="scroll-session-bottom" data-app-target="${containerId}" title="跳转到最下方">
                     <span class="btn-icon">↓</span>
                     <span>滑到底部</span>
                 </button>
@@ -363,21 +404,28 @@ GLaDOSConsole.prototype.viewSessionDetail = async function (key) {
 
 GLaDOSConsole.prototype.jumpToChat = function (key) {
         localStorage.setItem('glados_chat_session', key);
-        this.navigateTo('chat', true);
-        // 确保聊天页面切换会话
-        setTimeout(function () { app.switchChatSession(key); }, 300);
+        // 等待对话页导航完成后再切会话，避免与页面加载竞态
+        return Promise.resolve(this.navigateTo('chat', true)).then(() => {
+            this.switchChatSession(key);
+        });
 };
 
 GLaDOSConsole.prototype.deleteSession = async function (key) {
-        if (localStorage.getItem('glados_star_' + key) === 'true') {
+        const session = this.allSessions.find(item => item.sessionId === key);
+        if (session?.starred) {
             this.showToast('⭐ 已收藏的对话不能删除，请先在对话页取消收藏', 'warning');
             return;
         }
         if (!await this.customConfirm('确定要删除此会话吗？', '删除会话', '删除', '取消')) return;
         try {
-            await this.authFetch('/api/sessions/' + encodeURIComponent(key), { method: 'DELETE' });
+            const response = await this.authFetch('/api/sessions/' + encodeURIComponent(key), { method: 'DELETE' });
+            if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                throw new Error(body.error || `HTTP ${response.status}`);
+            }
             this.loadSessions();
         } catch (error) {
             GLaDOSLogger.error('Failed to delete session:', error);
+            this.showToast('删除会话失败：' + error.message, 'error');
         }
 };

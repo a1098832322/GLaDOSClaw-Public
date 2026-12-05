@@ -5,8 +5,12 @@ import com.cronutils.model.CronType;
 import com.cronutils.model.definition.CronDefinitionBuilder;
 import com.cronutils.model.time.ExecutionTime;
 import com.cronutils.parser.CronParser;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zl.ai.gladosclaw.config.AgentSecurityConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,33 +65,40 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * 4. 复杂业务逻辑的定时触发
  */
 public class CronService {
-    
+
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("cron");
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();  // 复用实例，避免重复创建
-    
+
     private static final long CHECK_INTERVAL_MS = 1000L;  // 任务检查间隔（毫秒）
-    private static final long EXECUTION_LEASE_MS = 5 * 60 * 1000L;
+    /** 执行租约缓冲（R-C1）：租约必须大于任务超时，这里加 2 分钟缓冲。 */
+    private static final long LEASE_BUFFER_MS = 2 * 60 * 1000L;
     private static final int ID_BYTE_LENGTH = 8;          // ID 字节长度
     private static final String HEX_FORMAT = "%02x";      // 十六进制格式
-    
+
     private static final String STATUS_OK = "ok";         // 执行成功状态
     private static final String STATUS_ERROR = "error";   // 执行失败状态
-    
+    private static final String STATUS_TIMEOUT = "timeout"; // 执行超时状态（R-C1）
+    private static final String STATUS_SKIPPED = "skipped"; // 跳过状态（R-C3）
+
     private static final String THREAD_NAME = "cron-service";  // 调度线程名称
     private static final int JOB_WORKER_COUNT = 2;
     private static final int JOB_QUEUE_CAPACITY = 64;
-    
+
     private final String storePath;                       // 存储文件路径
     private CronStore store;                              // 任务存储对象
+    @Setter
     private JobHandler onJob;                             // 任务处理器
     private final ReentrantReadWriteLock lock;            // 读写锁
+    @Getter
     private volatile boolean running;                     // 服务运行状态
+    @Getter
+    private volatile String lastPersistenceError;
     private Thread runnerThread;                          // 调度线程
     private ThreadPoolExecutor jobExecutor;               // 任务执行线程池
-    
+
     private final CronParser cronParser;                  // Cron 表达式解析器
-    
+
     /**
      * 任务处理器接口，定义任务执行逻辑。
      */
@@ -102,7 +113,7 @@ public class CronService {
          */
         String handle(CronJob job) throws Exception;
     }
-    
+
     /**
      * 构造定时服务。
      * 
@@ -119,7 +130,7 @@ public class CronService {
         );
         loadStore();
     }
-    
+
     /**
      * 构造定时服务（不指定任务处理器）。
      * 
@@ -128,7 +139,7 @@ public class CronService {
     public CronService(String storePath) {
         this(storePath, null);
     }
-    
+
     /**
      * 启动定时服务。
      * 
@@ -140,7 +151,7 @@ public class CronService {
             if (running) {
                 return;
             }
-            
+
             loadStore();
             recoverInterruptedRuns();
             recomputeNextRuns();
@@ -151,13 +162,13 @@ public class CronService {
             runnerThread = new Thread(this::runLoop, THREAD_NAME);
             runnerThread.setDaemon(true);
             runnerThread.start();
-            
+
             logger.info("Cron service started");
         } finally {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 停止定时服务。
      * 
@@ -170,14 +181,14 @@ public class CronService {
             if (!running) {
                 return;
             }
-            
+
             running = false;
             if (runnerThread != null) {
                 runnerThread.interrupt();
             }
             executorToStop = jobExecutor;
             jobExecutor = null;
-            
+
             logger.info("Cron service stopped");
         } finally {
             lock.writeLock().unlock();
@@ -186,7 +197,7 @@ public class CronService {
             executorToStop.shutdown();
         }
     }
-    
+
     /**
      * 调度循环，定期检查到期任务。
      * 
@@ -205,7 +216,7 @@ public class CronService {
             }
         }
     }
-    
+
     /**
      * 检查并收集到期任务。
      * 
@@ -214,7 +225,7 @@ public class CronService {
      */
     private void checkJobs() {
         List<CronJob> dueJobs = collectDueJobs();
-        
+
         for (CronJob job : dueJobs) {
             submitJob(job);
         }
@@ -248,17 +259,17 @@ public class CronService {
         String runId = job.getState().getRunId();
         long startTime = System.currentTimeMillis();
         if (executor == null) {
-            updateJobState(job, startTime, "Cron service is stopping", runId);
+            updateJobState(job, startTime, STATUS_ERROR, "Cron service is stopping", runId);
             return;
         }
         try {
             executor.execute(() -> executeJob(job, startTime, runId));
         } catch (RejectedExecutionException e) {
             logger.warn("Cron execution queue is full", Map.of("job_id", job.getId()));
-            updateJobState(job, startTime, "Cron execution queue is full", runId);
+            updateJobState(job, startTime, STATUS_ERROR, "Cron execution queue is full", runId);
         }
     }
-    
+
     /**
      * 收集到期的任务。
      * 
@@ -270,10 +281,10 @@ public class CronService {
             if (!running) {
                 return List.of();
             }
-            
+
             long now = System.currentTimeMillis();
             List<CronJob> dueJobs = new ArrayList<>();
-            
+
             for (CronJob job : store.getJobs()) {
                 if (isJobDue(job, now)) {
                     dueJobs.add(job);
@@ -282,20 +293,21 @@ public class CronService {
                     state.setLastStatus("RUNNING");
                     state.setLastError(null);
                     state.setRunId(UUID.randomUUID().toString());
-                    state.setLeaseExpiresAtMs(now + EXECUTION_LEASE_MS);
+                    // R-C1：租约 = 任务超时 + 缓冲，保证超时中断后租约仍有效覆盖执行窗口。
+                    state.setLeaseExpiresAtMs(now + job.effectiveTimeoutMs() + LEASE_BUFFER_MS);
                 }
             }
-            
+
             if (!dueJobs.isEmpty()) {
                 saveStoreUnsafe();
             }
-            
+
             return dueJobs;
         } finally {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 检查任务是否到期。
      * 
@@ -304,54 +316,145 @@ public class CronService {
      * @return 到期返回 true，否则返回 false
      */
     private boolean isJobDue(CronJob job, long now) {
-        return job.isEnabled() && 
+        return job != null && job.getState() != null &&
+               job.isEnabled() &&
                job.getState().getNextRunAtMs() != null && 
                job.getState().getNextRunAtMs() <= now;
     }
-    
+
     /**
      * 执行单个任务。
-     * 
-     * 调用任务处理器执行任务，更新任务状态和下次执行时间。
-     * 
+     *
+     * <p>R-C1/R-C2：执行带超时（可中断），失败按指数退避重试，重试耗尽才落
+     * error。每次执行（含重试）都重新占用 lease 的 runId CAS，避免与下一周期
+     * 撞车。每次尝试的结果都记入运行历史环（R-C3）。</p>
+     *
      * @param job 要执行的任务
      */
     private void executeJob(CronJob job, long startTime, String runId) {
-        String error = invokeJobHandler(job);
-
-        updateJobState(job, startTime, error, runId);
-    }
-    
-    /**
-     * 调用任务处理器。
-     * 
-     * @param job 要执行的任务
-     * @return 错误信息，成功返回 null
-     */
-    private String invokeJobHandler(CronJob job) {
-        try {
-            if (onJob != null) {
-                onJob.handle(job);
+        int maxRetries = job.effectiveMaxRetries();
+        long backoffMs = job.effectiveRetryBackoffMs();
+        String error = null;
+        String status = STATUS_OK;
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            long attemptStart = System.currentTimeMillis();
+            if (attempt > 0) {
+                long wait = Math.min(CronJob.MAX_RETRY_BACKOFF_MS, backoffMs * (1L << (attempt - 1)));
+                logger.info("Cron job retry scheduled", Map.of(
+                        "job_id", job.getId(), "attempt", attempt, "backoffMs", wait));
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    error = "重试等待被中断";
+                    status = STATUS_ERROR;
+                    break;
+                }
+                // 重试必须重新占用 lease（R-C2）：换一个新的 runId 做 CAS。
+                if (!reacquireLease(job, attemptStart)) {
+                    logger.warn("Cron job retry lease reacquire failed (job changed); aborting retry",
+                            Map.of("job_id", job.getId()));
+                    return;
+                }
+                runId = job.getState().getRunId();
             }
-            return null;
-        } catch (Exception e) {
-            String error = e.getMessage();
-            logger.error("Job execution failed", Map.of(
-                    "job_id", job.getId(),
-                    "error", error
-            ));
-            return error;
+            error = invokeWithTimeout(job);
+            if (error == null) {
+                status = STATUS_OK;
+                break;
+            }
+            status = isTimeout(error) ? STATUS_TIMEOUT : STATUS_ERROR;
+        }
+        String finalError = error;
+        String finalStatus = status;
+        String finalRunId = runId;
+        try {
+            updateJobState(job, startTime, finalStatus, finalError, finalRunId);
+        } catch (Error fatal) {
+            // Do not swallow fatal VM errors, but release the durable lease first.
+            updateJobState(job, startTime, STATUS_ERROR, "任务执行线程异常终止", finalRunId);
+            throw fatal;
         }
     }
-    
+
+    /** R-C2：重试前重新占用 lease——校验任务仍 RUNNING 且未被他方接管，然后换新 runId。 */
+    private boolean reacquireLease(CronJob job, long now) {
+        lock.writeLock().lock();
+        try {
+            CronJob storeJob = findJobById(job.getId());
+            if (storeJob == null || !"RUNNING".equals(storeJob.getState().getLastStatus())) {
+                return false;
+            }
+            storeJob.getState().setRunId(UUID.randomUUID().toString());
+            storeJob.getState().setLeaseExpiresAtMs(now + storeJob.effectiveTimeoutMs() + LEASE_BUFFER_MS);
+            saveStoreUnsafe();
+            return true;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    /** R-C1：把处理器调用包装为可中断的带超时执行。 */
+    private String invokeWithTimeout(CronJob job) {
+        if (onJob == null) return null;
+        java.util.concurrent.ExecutorService single =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "cron-timeout-" + job.getId());
+                    t.setDaemon(true);
+                    return t;
+                });
+        try {
+            java.util.concurrent.Future<?> future = single.submit(() -> {
+                try {
+                    return onJob.handle(job);
+                } catch (Exception e) {
+                    throw new java.util.concurrent.CompletionException(e);
+                }
+            });
+            try {
+                Object result = future.get(job.effectiveTimeoutMs(), TimeUnit.MILLISECONDS);
+                return result instanceof String ? (String) result : null;
+            } catch (java.util.concurrent.TimeoutException timeout) {
+                future.cancel(true);
+                String msg = "任务执行超时（" + job.effectiveTimeoutMs() + "ms），已中止";
+                logger.warn("Cron job timed out", Map.of(
+                        "job_id", job.getId(),
+                        "timeoutMs", job.effectiveTimeoutMs(),
+                        "runId", job.getState().getRunId()));
+                return msg;
+            } catch (java.util.concurrent.ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof java.util.concurrent.CompletionException cc) cause = cc.getCause();
+                if (cause instanceof InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return "任务执行被中断";
+                }
+                return cause != null && cause.getMessage() != null
+                        ? cause.getMessage() : "任务执行失败";
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                future.cancel(true);
+                return "任务执行被中断";
+            }
+        } finally {
+            single.shutdownNow();
+        }
+    }
+
+    private boolean isTimeout(String error) {
+        return error != null && error.contains("超时");
+    }
+
     /**
-     * 更新任务状态。
-     * 
+     * 更新任务状态（含运行历史环，R-C3）。
+     *
      * @param job 任务对象
      * @param startTime 开始执行时间
+     * @param status 终态：ok / error / timeout
      * @param error 错误信息，成功为 null
+     * @param runId 本次执行 runId
      */
-    private void updateJobState(CronJob job, long startTime, String error, String runId) {
+    private void updateJobState(CronJob job, long startTime, String status, String error, String runId) {
         lock.writeLock().lock();
         try {
             CronJob storeJob = findJobById(job.getId());
@@ -365,27 +468,30 @@ public class CronService {
                 logger.warn("Ignoring late cron result", Map.of("job_id", job.getId(), "run_id", String.valueOf(runId)));
                 return;
             }
-            
+
+            long endedAt = System.currentTimeMillis();
             storeJob.getState().setLastRunAtMs(startTime);
-            storeJob.setUpdatedAtMs(System.currentTimeMillis());
-            
-            if (error != null) {
-                storeJob.getState().setLastStatus(STATUS_ERROR);
-                storeJob.getState().setLastError(error);
-            } else {
-                storeJob.getState().setLastStatus(STATUS_OK);
-                storeJob.getState().setLastError(null);
-            }
+            storeJob.setUpdatedAtMs(endedAt);
+
+            storeJob.getState().setLastStatus(status);
+            storeJob.getState().setLastError(error);
             storeJob.getState().setRunId(null);
             storeJob.getState().setLeaseExpiresAtMs(null);
-            
+
+            // R-C3：记录运行历史环。
+            storeJob.getState().addRun(new RunRecord(runId, startTime, endedAt, status, error,
+                    error == null ? "" : error,
+                    effectiveApprovalModeName(storeJob),
+                    effectiveSandboxEnforcementName(storeJob),
+                    permissionSourceOf(storeJob)));
+
             handlePostExecution(storeJob);
             saveStoreUnsafe();
         } finally {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 根据 ID 查找任务。
      * 
@@ -400,7 +506,145 @@ public class CronService {
         }
         return null;
     }
-    
+
+    /**
+     * 任务生效的审批档位（R-C4）。
+     *
+     * <p>规则（§6.4）：</p>
+     * <ol>
+     *   <li>任务无 permission 配置 → 全局（零变化）；</li>
+     *   <li>permission 已过期 → 视为无配置，回落全局（R-C9）；</li>
+     *   <li>effective = lowerAutomation(global, task.mode)，只能收紧；</li>
+     *   <li>不得超过 {@code permissionCeiling}。</li>
+     * </ol>
+     *
+     * @param job 任务
+     * @return 生效档位 + 权限来源（global / task / task-temporary）
+     */
+    public EffectivePermission effectivePermission(CronJob job) {
+        AgentSecurityConfig.ApprovalMode global = globalApprovalMode();
+        CronPermission perm = job == null ? null : job.getPermission();
+        if (perm == null || perm.getMode() == null) {
+            return new EffectivePermission(global, "global", null);
+        }
+        long now = System.currentTimeMillis();
+        if (perm.isExpired(now)) {
+            // R-C9：到期回收，写审计。
+            logger.info("Cron permission expired; reverting to global", Map.of(
+                    "job_id", job.getId(),
+                    "expiredMode", perm.getMode().name(),
+                    "revertedTo", global.name()));
+            return new EffectivePermission(global, "global", null);
+        }
+        AgentSecurityConfig.ApprovalMode task = perm.getMode();
+        AgentSecurityConfig.ApprovalMode effective = lowerAutomation(global, task);
+        // 提权上限：任务生效档位不得超过 permissionCeiling（默认 FULL_AUTO 不额外限制）。
+        AgentSecurityConfig.ApprovalMode ceiling = effectivePermissionCeiling();
+        effective = lowerAutomation(effective, ceiling);
+        if (effective != task) {
+            logger.warn("Cron permission limited", Map.of(
+                    "job_id", job.getId(),
+                    "requestedMode", task.name(),
+                    "effectiveMode", effective.name(),
+                    "limitedBy", "global-or-ceiling"));
+        } else {
+            logger.info("Cron permission effective", Map.of(
+                    "job_id", job.getId(),
+                    "requestedMode", task.name(),
+                    "effectiveMode", effective.name(),
+                    "source", perm.getGrantedSource() == null ? "task" : perm.getGrantedSource()));
+        }
+        boolean temporary = "natural_language".equals(perm.getGrantedSource())
+                || "api".equals(perm.getGrantedSource());
+        return new EffectivePermission(effective, temporary ? "task-temporary" : "task", task);
+    }
+
+    /**
+     * 预览任务权限调整后的实际生效档位，不修改任务。供自然语言提权确认卡展示真值。
+     * requestedMode 为 null 表示恢复继承全局。
+     */
+    public EffectivePermission previewPermission(CronJob job, AgentSecurityConfig.ApprovalMode requestedMode) {
+        AgentSecurityConfig.ApprovalMode global = globalApprovalMode();
+        if (requestedMode == null) return new EffectivePermission(global, "global", null);
+        AgentSecurityConfig.ApprovalMode effective = lowerAutomation(global, requestedMode);
+        effective = lowerAutomation(effective, effectivePermissionCeiling());
+        return new EffectivePermission(effective, "task", requestedMode);
+    }
+
+    /** 生效档位 + 权限来源 + 申请档位。 */
+    public record EffectivePermission(
+            AgentSecurityConfig.ApprovalMode effectiveMode,
+            String source,
+            AgentSecurityConfig.ApprovalMode requestedMode) {}
+
+    /** 全局审批档位；无外部来源时回落 AUTO。 */
+    private AgentSecurityConfig.ApprovalMode globalApprovalMode() {
+        if (approvalModeSupplier != null) {
+            AgentSecurityConfig.ApprovalMode supplied = approvalModeSupplier.get();
+            if (supplied != null) return supplied;
+        }
+        return AgentSecurityConfig.ApprovalMode.AUTO;
+    }
+
+    /** 提权上限（默认 FULL_AUTO 不额外限制，可由管理员收紧）。 */
+    private AgentSecurityConfig.ApprovalMode effectivePermissionCeiling() {
+        if (permissionCeilingSupplier != null) {
+            AgentSecurityConfig.ApprovalMode ceiling = permissionCeilingSupplier.get();
+            if (ceiling != null) return ceiling;
+        }
+        return AgentSecurityConfig.ApprovalMode.FULL_AUTO;
+    }
+
+    /** 只取更严格（自动化更低）的一方；任务只能收紧，不能放宽全局。 */
+    private static AgentSecurityConfig.ApprovalMode lowerAutomation(
+            AgentSecurityConfig.ApprovalMode a, AgentSecurityConfig.ApprovalMode b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return rank(a) <= rank(b) ? a : b;
+    }
+
+    private static int rank(AgentSecurityConfig.ApprovalMode mode) {
+        return switch (mode == null ? AgentSecurityConfig.ApprovalMode.AUTO : mode) {
+            case MANUAL -> 0;
+            case AUTO -> 1;
+            case FULL_AUTO -> 2;
+        };
+    }
+
+    // ---- 权限与全局模式来源（由宿主在启动时注入，缺省回退 AUTO） ----
+
+    private java.util.function.Supplier<AgentSecurityConfig.ApprovalMode> approvalModeSupplier;
+    private java.util.function.Supplier<AgentSecurityConfig.ApprovalMode> permissionCeilingSupplier;
+
+    /** 注入全局审批档位来源（R-C4）；null 则回退 AUTO。 */
+    public void setApprovalModeSupplier(java.util.function.Supplier<AgentSecurityConfig.ApprovalMode> supplier) {
+        this.approvalModeSupplier = supplier;
+    }
+
+    /** 注入提权上限来源（默认 FULL_AUTO）。 */
+    public void setPermissionCeilingSupplier(java.util.function.Supplier<AgentSecurityConfig.ApprovalMode> supplier) {
+        this.permissionCeilingSupplier = supplier;
+    }
+
+    private String effectiveApprovalModeName(CronJob job) {
+        return effectivePermission(job).effectiveMode().name();
+    }
+
+    private String effectiveSandboxEnforcementName(CronJob job) {
+        return sandboxEnforcementSupplier != null ? sandboxEnforcementSupplier.get() : "UNKNOWN";
+    }
+
+    private String permissionSourceOf(CronJob job) {
+        return effectivePermission(job).source();
+    }
+
+    /** 注入沙箱强制等级来源（R-C3 run record 需要如实记录）。 */
+    private java.util.function.Supplier<String> sandboxEnforcementSupplier;
+
+    public void setSandboxEnforcementSupplier(java.util.function.Supplier<String> supplier) {
+        this.sandboxEnforcementSupplier = supplier;
+    }
+
     /**
      * 处理任务执行后的逻辑。
      * 
@@ -419,7 +663,7 @@ public class CronService {
             job.getState().setNextRunAtMs(nextRun);
         }
     }
-    
+
     /**
      * 计算任务的下次执行时间。
      * 
@@ -434,7 +678,7 @@ public class CronService {
             case CRON -> computeCronNextRun(schedule, nowMs);
         };
     }
-    
+
     /**
      * 计算 AT 类型任务的下次执行时间。
      * 
@@ -448,7 +692,7 @@ public class CronService {
         }
         return null;
     }
-    
+
     /**
      * 计算 EVERY 类型任务的下次执行时间。
      * 
@@ -462,7 +706,7 @@ public class CronService {
         }
         return nowMs + schedule.getEveryMs();
     }
-    
+
     /**
      * 计算 CRON 表达式任务的下次执行时间。
      * 
@@ -474,16 +718,15 @@ public class CronService {
         if (schedule.getExpr() == null || schedule.getExpr().isEmpty()) {
             return null;
         }
-        
+
         try {
             Cron cron = cronParser.parse(schedule.getExpr());
             ExecutionTime executionTime = ExecutionTime.forCron(cron);
-            ZonedDateTime now = ZonedDateTime.ofInstant(
-                Instant.ofEpochMilli(nowMs), 
-                ZoneId.systemDefault()
-            );
+            ZoneId zone = schedule.getTz() == null || schedule.getTz().isBlank()
+                    ? ZoneId.systemDefault() : ZoneId.of(schedule.getTz());
+            ZonedDateTime now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone);
             Optional<ZonedDateTime> next = executionTime.nextExecution(now);
-            
+
             return next.map(zonedDateTime -> zonedDateTime.toInstant().toEpochMilli())
                        .orElse(null);
         } catch (Exception e) {
@@ -494,7 +737,7 @@ public class CronService {
             return null;
         }
     }
-    
+
     /**
      * 重新计算所有启用任务的下次执行时间。
      */
@@ -542,13 +785,13 @@ public class CronService {
             logger.warn("Recovered interrupted cron job", Map.of("job_id", job.getId()));
         }
     }
-    
+
     /**
      * 从磁盘加载任务存储。
      */
     private void loadStore() {
         store = new CronStore();
-        
+
         try {
             Path path = Paths.get(storePath);
             // P1-PERSIST-02：主文件损坏时回退 .bak 备份
@@ -559,29 +802,77 @@ public class CronService {
                 if (store.getJobs() == null) {
                     store.setJobs(new ArrayList<>());
                 }
+                int before = store.getJobs().size();
+                store.getJobs().removeIf(job -> job == null || job.getId() == null || job.getId().isBlank()
+                        || job.getSchedule() == null);
+                for (CronJob job : store.getJobs()) {
+                    if (job.getState() == null) job.setState(new CronJobState());
+                }
+                if (before != store.getJobs().size()) {
+                    logger.warn("Dropped invalid cron records", Map.of(
+                            "dropped", before - store.getJobs().size()));
+                }
+                markLegacySmartPermissions(path);
             }
         } catch (Exception e) {
             logger.warn("Failed to load cron store, using empty", Map.of("error", e.getMessage()));
             store = new CronStore();
         }
     }
-    
+
+    /**
+     * E1 迁移标记（完成定义第 30 项）：旧 {@code jobs.json} 里的
+     * {@code permission.mode == "SMART"} 已由 {@code ApprovalMode.fromWire} 映射为
+     * {@code AUTO}。这里回读原始 JSON 打上标记，看板才能显示「自动（曾智能）」而不是
+     * 与新建任务相同的「自动」——迁移是放宽方向，用户需要知道行为已改变。
+     */
+    private void markLegacySmartPermissions(Path path) {
+        try {
+            if (!Files.isRegularFile(path)) return;
+            JsonNode root = objectMapper.readTree(Files.readString(path));
+            Set<String> legacySmart = new HashSet<>();
+            for (JsonNode job : root.path("jobs")) {
+                if (AgentSecurityConfig.ApprovalMode.isLegacySmart(
+                        job.path("permission").path("mode").asText(""))) {
+                    String id = job.path("id").asText("");
+                    if (!id.isBlank()) legacySmart.add(id);
+                }
+            }
+            if (legacySmart.isEmpty()) return;
+            for (CronJob job : store.getJobs()) {
+                if (!legacySmart.contains(job.getId())) continue;
+                if (job.getPermission() == null) job.setPermission(new CronPermission());
+                job.getPermission().setMigratedFromSmart(true);
+            }
+            logger.warn("Legacy SMART cron permissions migrated to AUTO", Map.of(
+                    "count", legacySmart.size(),
+                    "hint", "cards will show 自动（曾智能） until the user re-selects a mode"));
+        } catch (Exception e) {
+            logger.warn("Failed to inspect legacy SMART cron permission", Map.of(
+                    "error", String.valueOf(e.getMessage())));
+        }
+    }
+
     /**
      * 保存任务存储到磁盘（不加锁）。
      * 
      * 调用此方法前必须已持有写锁。
      */
-    private void saveStoreUnsafe() {
+    private boolean saveStoreUnsafe() {
         try {
             Path path = Paths.get(storePath);
             String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(store);
             // P1-PERSIST-02：原子写入（临时文件 + fsync + 原子替换 + .bak 备份）
             com.zl.ai.gladosclaw.util.AtomicJsonStore.write(path, json);
+            lastPersistenceError = null;
+            return true;
         } catch (Exception e) {
-            logger.error("Failed to save cron store", Map.of("error", e.getMessage()));
+            lastPersistenceError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            logger.error("Failed to save cron store", Map.of("error", String.valueOf(e.getMessage())));
+            return false;
         }
     }
-    
+
     /**
      * 添加新任务。
      * 
@@ -596,26 +887,27 @@ public class CronService {
                           String channel, String to) {
         lock.writeLock().lock();
         try {
+            validateSchedule(schedule, System.currentTimeMillis());
             long now = System.currentTimeMillis();
             boolean deleteAfterRun = CronSchedule.ScheduleKind.AT == schedule.getKind();
-            
+
             CronJob job = createJob(name, schedule, message, channel, to, now, deleteAfterRun);
-            
+
             store.getJobs().add(job);
             saveStoreUnsafe();
-            
+
             logger.info("Added cron job", Map.of(
                     "job_id", job.getId(),
                     "name", name,
                     "kind", schedule.getKind()
             ));
-            
+
             return job;
         } finally {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 创建任务对象。
      * 
@@ -643,7 +935,7 @@ public class CronService {
         job.getState().setNextRunAtMs(computeNextRun(schedule, now));
         return job;
     }
-    
+
     /**
      * 删除任务。
      * 
@@ -658,7 +950,7 @@ public class CronService {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 删除任务（不加锁）。
      * 
@@ -672,7 +964,7 @@ public class CronService {
         }
         return removed;
     }
-    
+
     /**
      * 启用或禁用任务。
      * 
@@ -687,23 +979,24 @@ public class CronService {
             if (job == null) {
                 return null;
             }
-            
+
             job.setEnabled(enabled);
+            job.setRevision(job.getRevision() + 1);
             job.setUpdatedAtMs(System.currentTimeMillis());
-            
+
             if (enabled) {
                 job.getState().setNextRunAtMs(computeNextRun(job.getSchedule(), System.currentTimeMillis()));
             } else {
                 job.getState().setNextRunAtMs(null);
             }
-            
+
             saveStoreUnsafe();
             return job;
         } finally {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 列出所有任务。
      * 
@@ -716,7 +1009,7 @@ public class CronService {
             if (includeDisabled) {
                 return new ArrayList<>(store.getJobs());
             }
-            
+
             return store.getJobs().stream()
                     .filter(CronJob::isEnabled)
                     .toList();
@@ -724,7 +1017,7 @@ public class CronService {
             lock.readLock().unlock();
         }
     }
-    
+
     /**
      * 获取服务状态。
      * 
@@ -736,7 +1029,7 @@ public class CronService {
             long enabledCount = store.getJobs().stream()
                     .filter(CronJob::isEnabled)
                     .count();
-            
+
             Map<String, Object> status = new HashMap<>();
             status.put("enabled", running);
             status.put("jobs", store.getJobs().size());
@@ -746,16 +1039,7 @@ public class CronService {
             lock.readLock().unlock();
         }
     }
-    
-    /**
-     * 设置任务处理器。
-     * 
-     * @param handler 任务处理器
-     */
-    public void setOnJob(JobHandler handler) {
-        this.onJob = handler;
-    }
-    
+
     /**
      * 从磁盘重新加载存储。
      */
@@ -767,7 +1051,7 @@ public class CronService {
             lock.writeLock().unlock();
         }
     }
-    
+
     /**
      * 生成唯一任务 ID。
      * 
@@ -778,20 +1062,165 @@ public class CronService {
     private String generateId() {
         byte[] bytes = new byte[ID_BYTE_LENGTH];
         SECURE_RANDOM.nextBytes(bytes);
-        
+
         StringBuilder sb = new StringBuilder();
         for (byte b : bytes) {
-            sb.append(String.format(HEX_FORMAT, b));
+            sb.append(String.format(HEX_FORMAT, b & 0xFF));
         }
         return sb.toString();
     }
-    
-    /**
-     * 检查服务是否正在运行。
-     * 
-     * @return 运行中返回 true，否则返回 false
-     */
-    public boolean isRunning() { 
-        return running; 
+
+    private void validateSchedule(CronSchedule schedule, long nowMs) {
+        if (schedule == null || schedule.getKind() == null) {
+            throw new IllegalArgumentException("调度类型不能为空");
+        }
+        switch (schedule.getKind()) {
+            case AT -> {
+                if (schedule.getAtMs() == null || schedule.getAtMs() <= nowMs) {
+                    throw new IllegalArgumentException("AT 时间必须晚于当前时间");
+                }
+            }
+            case EVERY -> {
+                if (schedule.getEveryMs() == null || schedule.getEveryMs() <= 0) {
+                    throw new IllegalArgumentException("EVERY 间隔必须大于 0");
+                }
+            }
+            case CRON -> {
+                if (schedule.getExpr() == null || schedule.getExpr().isBlank()) {
+                    throw new IllegalArgumentException("CRON 表达式不能为空");
+                }
+                cronParser.parse(schedule.getExpr());
+                if (schedule.getTz() != null && !schedule.getTz().isBlank()) ZoneId.of(schedule.getTz());
+            }
+        }
     }
+
+    // =====================================================================
+    // R-C6 / R-C7 看板与 API 支持
+    // =====================================================================
+
+    /** 按 ID 读取任务（不加锁拷贝给只读消费方）。 */
+    public CronJob getJob(String jobId) {
+        lock.readLock().lock();
+        try {
+            return findJobById(jobId);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * 手动触发一次（R-C7）。复用 submitJob 路径（含 lease 与 runId CAS），
+     * 不绕过状态机直接调 handler。任务正持有有效 lease 时返回"运行中"，不重复派发。
+     *
+     * @return null 表示已提交；否则返回冲突说明（如"正在运行中"）。
+     */
+    public String runNow(String jobId) {
+        lock.writeLock().lock();
+        try {
+            CronJob job = findJobById(jobId);
+            if (job == null) {
+                return "Job not found";
+            }
+            if ("RUNNING".equals(job.getState().getLastStatus())
+                    && job.getState().getLeaseExpiresAtMs() != null
+                    && job.getState().getLeaseExpiresAtMs() > System.currentTimeMillis()) {
+                return "任务正在运行中";
+            }
+            long now = System.currentTimeMillis();
+            job.getState().setLastStatus("RUNNING");
+            job.getState().setLastError(null);
+            job.getState().setRunId(UUID.randomUUID().toString());
+            job.getState().setLeaseExpiresAtMs(now + job.effectiveTimeoutMs() + LEASE_BUFFER_MS);
+            job.getState().setNextRunAtMs(null);
+            job.setUpdatedAtMs(now);
+            saveStoreUnsafe();
+            String runId = job.getState().getRunId();
+            long startTime = now;
+            // 在锁外提交，避免慢任务阻塞调度。
+            ThreadPoolExecutor executor = this.jobExecutor;
+            if (executor == null) {
+                updateJobState(job, startTime, STATUS_ERROR, "Cron service is not running", runId);
+                return "Cron service is not running";
+            }
+            try {
+                executor.execute(() -> executeJob(job, startTime, runId));
+            } catch (RejectedExecutionException e) {
+                updateJobState(job, startTime, STATUS_ERROR, "Cron execution queue is full", runId);
+                return "Cron execution queue is full";
+            }
+            return null;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * 修改任务（R-C6），带 revision 乐观并发控制：不匹配返回 409 语义（抛
+     * {@link RevisionConflictException}）。
+     */
+    public CronJob updateJob(String jobId, java.util.function.Consumer<CronJob> mutator) {
+        lock.writeLock().lock();
+        try {
+            CronJob job = findJobById(jobId);
+            if (job == null) return null;
+            mutator.accept(job);
+            job.setRevision(job.getRevision() + 1);
+            job.setUpdatedAtMs(System.currentTimeMillis());
+            if (job.isEnabled() && job.getState().getNextRunAtMs() == null) {
+                job.getState().setNextRunAtMs(computeNextRun(job.getSchedule(), System.currentTimeMillis()));
+            }
+            saveStoreUnsafe();
+            return job;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    /** 任务级权限读写（R-C6），带 revision 校验。 */
+    public CronJob setJobPermission(String jobId, CronPermission permission, int expectedRevision) {
+        lock.writeLock().lock();
+        try {
+            CronJob job = findJobById(jobId);
+            if (job == null) return null;
+            int currentRevision = job.getRevision();
+            if (currentRevision != expectedRevision) {
+                throw new RevisionConflictException("revision mismatch: expected "
+                        + expectedRevision + " but was " + currentRevision);
+            }
+            if (permission != null) {
+                CronPermission existing = job.getPermission();
+                int permissionRevision = existing == null ? 0 : existing.getRevision();
+                permission.setRevision(permissionRevision + 1);
+            }
+            job.setPermission(permission);
+            job.setRevision(job.getRevision() + 1);
+            job.setUpdatedAtMs(System.currentTimeMillis());
+            saveStoreUnsafe();
+            return job;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    /** 调整优先级（R-C6 看板拖拽/三选一）。 */
+    public CronJob updatePriority(String jobId, String priority) {
+        String normalized = switch (priority == null ? "" : priority.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "high", "高" -> "high";
+            case "low", "低" -> "low";
+            default -> "medium";
+        };
+        return updateJob(jobId, job -> job.setPriority(normalized));
+    }
+
+    /** Persist a position within a board column. */
+    public CronJob updateOrder(String jobId, int order) {
+        return updateJob(jobId, job -> job.setSortOrder(Math.max(0, order)));
+    }
+
+    /** revision 冲突（映射为 HTTP 409）。 */
+    public static class RevisionConflictException extends RuntimeException {
+        public RevisionConflictException(String message) { super(message); }
+    }
+
 }

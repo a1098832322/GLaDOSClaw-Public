@@ -85,6 +85,15 @@ final class TeamPersistenceCoordinator {
             List<MultiAgentService.TeamMessage> loaded = AtomicJsonStore.readJsonOrNull(
                     file, MAPPER, new TypeReference<List<MultiAgentService.TeamMessage>>() {});
             if (loaded != null && !loaded.isEmpty()) {
+                for (MultiAgentService.TeamMessage m : loaded) {
+                    // 旧历史迁移：无 messageId 的记录按 (direction,agent,timestamp,content) 确定性补发，
+                    // 跨重启稳定、不受 200 条裁剪移位影响（UX-05）。
+                    if (m.messageId == null || m.messageId.isBlank()) {
+                        m.messageId = "hist-" + Integer.toHexString(java.util.Objects.hash(
+                                m.direction, m.agentId, m.timestamp, m.content));
+                    }
+                    if (m.version <= 0) m.version = 1;
+                }
                 histories.put(teamId, Collections.synchronizedList(new ArrayList<>(loaded)));
             }
         } catch (Exception e) {

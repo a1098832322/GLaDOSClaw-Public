@@ -1,5 +1,11 @@
 package com.zl.ai.gladosclaw.bus;
 
+import com.zl.ai.gladosclaw.agent.ModelSelection;
+import com.zl.ai.gladosclaw.agent.ReasoningSelection;
+import com.zl.ai.gladosclaw.agent.SecuritySelection;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -12,17 +18,66 @@ public class InboundMessage {
     /** 指令常量：开启新会话 */
     public static final String COMMAND_NEW_SESSION = "new_session";
 
+    @Getter
+    @Setter
     private String channel;
+    @Getter
+    @Setter
     private String senderId;
+    @Getter
+    @Setter
     private String chatId;
+    @Getter
+    @Setter
     private String content;
+    @Getter
+    @Setter
     private List<String> media;
+    @Getter
+    @Setter
     private String command;
+    @Getter
     private Map<String, String> metadata;
+
+    /** Server-owned principal. Never populate this from model/tool arguments. */
+    @Getter
+    @Setter
+    private String authenticatedActor;
+
+    /**
+     * DR-11：系统维护任务标记（服务端设置，如 "heartbeat"）。
+     *
+     * <p>由服务端维护入口（{@code AgentRuntime.processMaintenance}）设置，用于把该轮
+     * 执行绑定到预定义的维护能力范围。请求体/外部通道构造的消息不会设置此字段，
+     * 因此无法伪造系统维护身份。</p>
+     */
+    @Getter
+    @Setter
+    private String maintenanceTask;
+
+    /** Optional server-validated reasoning preference for this single request. */
+    @Getter
+    @Setter
+    private ReasoningSelection reasoningSelection;
+
+    /** Optional server-validated security preference for this single request. */
+    @Getter
+    @Setter
+    private SecuritySelection securitySelection;
+
+    /**
+     * 本轮对话模型覆盖（可选）。
+     *
+     * <p>只作用于当前这一轮顶层执行，不写回 config.json；为空时沿用环境默认模型。</p>
+     */
+    @Getter
+    @Setter
+    private ModelSelection modelSelection;
 
     /**
      * 消息到达总线的时间戳，用于链路追踪和超时判断
      */
+    @Getter
     private final Instant receivedAt = Instant.now();
 
     public InboundMessage() {
@@ -36,46 +91,6 @@ public class InboundMessage {
     }
 
     // Getter 和 Setter 方法
-
-    public String getChannel() {
-        return channel;
-    }
-
-    public void setChannel(String channel) {
-        this.channel = channel;
-    }
-
-    public String getSenderId() {
-        return senderId;
-    }
-
-    public void setSenderId(String senderId) {
-        this.senderId = senderId;
-    }
-
-    public String getChatId() {
-        return chatId;
-    }
-
-    public void setChatId(String chatId) {
-        this.chatId = chatId;
-    }
-
-    public String getContent() {
-        return content;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public List<String> getMedia() {
-        return media;
-    }
-
-    public void setMedia(List<String> media) {
-        this.media = media;
-    }
 
     /**
      * 获取会话键，由 channel 和 chatId 动态计算得出，保证始终与当前字段一致。
@@ -107,28 +122,12 @@ public class InboundMessage {
 
     private String sessionKeyOverride;
 
-    public String getCommand() {
-        return command;
-    }
-
-    public void setCommand(String command) {
-        this.command = command;
-    }
-
     public boolean isCommand() {
         return command != null && !command.isEmpty();
     }
 
-    public Map<String, String> getMetadata() {
-        return metadata;
-    }
-
     public void setMetadata(Map<String, String> metadata) {
         this.metadata = metadata;
-    }
-
-    public Instant getReceivedAt() {
-        return receivedAt;
     }
 
     @Override

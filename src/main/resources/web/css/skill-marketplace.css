@@ -42,7 +42,8 @@
     padding: 32px;
     border: 1px solid rgba(99, 102, 241, 0.18);
     border-radius: 12px;
-    background: rgba(248, 249, 252, 0.78);
+    /* 用主题玻璃变量承载加载态，奢华亮色下与周围玻璃同族，不再是接近纯白的平板 */
+    background: var(--card-functional, var(--card));
     box-shadow: 0 12px 36px rgba(30, 41, 59, 0.12);
     backdrop-filter: blur(7px);
     -webkit-backdrop-filter: blur(7px);
@@ -93,6 +94,7 @@ body.dark-theme .marketplace-loading-status .marketplace-spinner {
     to { transform: rotate(360deg); }
 }
 
+/* 搜索图标按钮：点击后聚焦搜索框。搜索框本身常驻可见，不再需要展开动画。 */
 .btn-search-toggle {
     width: 36px;
     height: 36px;
@@ -111,28 +113,15 @@ body.dark-theme .marketplace-loading-status .marketplace-spinner {
     flex-shrink: 0;
 }
 
-.btn-search-toggle:hover {
+.btn-search-toggle:hover,
+.btn-search-toggle:focus-visible {
     background: var(--bg);
     border-color: var(--primary);
     transform: scale(1.05);
 }
 
-.btn-search-toggle.active {
-    background: var(--primary-light);
-    border-color: var(--primary);
-}
-
 .search-box-expandable {
     position: relative;
-    width: 0;
-    opacity: 0;
-    overflow: hidden;
-    transition: all 0.3s ease;
-    pointer-events: none;
-}
-
-.search-container:hover .search-box-expandable,
-.search-box-expandable.active {
     width: 300px;
     opacity: 1;
     pointer-events: auto;
@@ -207,6 +196,17 @@ body.dark-theme .search-box-expandable .btn-search-clear {
     .marketplace-loading-status {
         min-height: 220px;
         font-size: 15px;
+    }
+
+    /* 窄屏下搜索框按可用宽度伸缩，避免把操作区撑出屏幕 */
+    .search-box-expandable {
+        width: auto;
+        min-width: 0;
+        flex: 1 1 100%;
+    }
+
+    .search-container {
+        flex-wrap: wrap;
     }
 }
 

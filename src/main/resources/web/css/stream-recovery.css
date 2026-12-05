@@ -1,0 +1,258 @@
+/* GLaDOS Web Console - 流式断连重连与恢复（需求 §11.1/§11.3/§11.4） */
+
+/* ---------- PreTurn 同步压缩状态条 ---------- */
+.compaction-note {
+    margin: 8px 0;
+    padding: 8px 12px;
+    background: var(--warning-surface);
+    border-left: 3px solid var(--warning);
+    border-radius: 6px;
+    color: var(--warning-text);
+    font-size: 13px;
+    line-height: 1.5;
+}
+.compaction-note[data-phase="COMPLETED"] {
+    background: var(--success-surface);
+    border-left-color: var(--success);
+    color: var(--success-text);
+}
+.compaction-note[data-phase="FAILED"] {
+    background: rgba(220, 38, 38, .08);
+    border-left-color: var(--danger-color, #dc2626);
+    color: var(--danger-color, #dc2626);
+}
+
+/* ---------- 连接波动：轻量重试状态条 ---------- */
+
+/* 主流程只占一行；重试明细收进 <details>，避免重试把回答区刷屏。 */
+.stream-retry-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 8px 12px;
+    background: var(--warning-surface);
+    border: 1px solid var(--warning);
+    border-radius: 8px;
+    color: var(--warning-text);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.stream-retry-notice.is-recovered {
+    background: var(--success-surface);
+    border-color: var(--success);
+    color: var(--success-text);
+}
+
+.stream-retry-spinner {
+    flex-shrink: 0;
+}
+
+.stream-retry-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.stream-retry-details {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
+.stream-retry-details > summary {
+    display: inline-flex;
+    min-height: 24px;
+    align-items: center;
+    color: inherit;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    list-style: none;
+    opacity: 0.9;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.stream-retry-details > summary::-webkit-details-marker { display: none; }
+
+.stream-retry-details > summary:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 2px;
+}
+
+.stream-retry-detail-body {
+    display: grid;
+    gap: 4px;
+    padding: 6px 0 2px;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.stream-retry-billing {
+    font-weight: 600;
+}
+
+/* ---------- 流式响应中断卡 ---------- */
+
+.stream-interrupted-card {
+    display: block;
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: var(--warning-surface);
+    border: 1px solid var(--warning);
+    border-left-width: 4px;
+    border-radius: 8px;
+    color: var(--warning-text);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: normal;
+}
+
+/* 工具调用状态不确定：红调告警，和普通"可继续"的中断明显区分。 */
+.stream-interrupted-card.is-tool-ambiguous {
+    background: var(--danger-surface);
+    border-color: var(--error);
+    color: var(--danger-text);
+}
+
+.stream-interrupted-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.stream-interrupted-icon {
+    flex-shrink: 0;
+}
+
+.stream-interrupted-title {
+    font-size: 13.5px;
+}
+
+.stream-interrupted-reason {
+    font-weight: 400;
+    opacity: 0.92;
+}
+
+.stream-interrupted-detail {
+    margin: 6px 0 0;
+    opacity: 0.95;
+}
+
+.stream-interrupted-warning {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--error);
+    border-radius: 6px;
+    color: var(--danger-text);
+    font-weight: 600;
+}
+
+.stream-interrupted-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+/* 复用 .message-copy-btn / .message-retry-btn 的视觉语言，只补触摸目标与间距。 */
+.stream-interrupted-actions .stream-continue-btn,
+.stream-interrupted-actions .stream-restart-btn {
+    margin-top: 0;
+    margin-left: 0;
+    min-height: 44px;
+    padding: 10px 16px;
+    font-size: 13px;
+}
+
+.stream-interrupted-actions button[disabled] {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.stream-interrupted-actions button[disabled]:hover {
+    background: transparent;
+}
+
+.stream-interrupted-card.is-continuing {
+    opacity: 0.96;
+}
+
+.stream-interrupted-status {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    min-height: 1px;
+}
+
+.stream-interrupted-status:empty {
+    margin: 0;
+}
+
+/* ---------- Provider 表单：流式恢复区 ---------- */
+
+.provider-stream-recovery .model-advanced-body {
+    gap: 14px;
+}
+
+.provider-stream-recovery small {
+    display: block;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.provider-stream-recovery .form-group {
+    margin-bottom: 0;
+}
+
+.provider-stream-toggle {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 42px;
+}
+
+.provider-stream-stats {
+    padding: 8px 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+}
+
+/* 移动端：卡片不撑宽输入区，操作按钮换行且保持 44px 触摸目标。 */
+@media (max-width: 480px) {
+    .stream-interrupted-actions .stream-continue-btn,
+    .stream-interrupted-actions .stream-restart-btn {
+        flex: 1 1 100%;
+        justify-content: center;
+    }
+}
+
+/* 减弱动效：不使用持续动画（重试状态条靠文本表达，不依赖脉冲或旋转）。 */
+@media (prefers-reduced-motion: reduce) {
+    .stream-retry-notice,
+    .stream-interrupted-card,
+    .stream-retry-details > summary {
+        animation: none;
+        transition: none;
+    }
+
+    .stream-retry-spinner {
+        animation: none;
+    }
+}
+
+.stream-retry-notice.is-failed { color: var(--danger-color, #dc2626); background: rgba(220, 38, 38, .08); border-color: rgba(220, 38, 38, .3); flex-wrap: wrap; }
+.stream-retry-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.stream-recovery-error { margin-top: 8px; color: var(--danger-color, #dc2626); white-space: pre-wrap; }
+
+.stream-transport-notice { margin-top: 8px; padding: 8px 12px; border: 1px solid currentColor; border-radius: 8px; font-size: 12px; opacity: .85; }

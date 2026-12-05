@@ -6,7 +6,7 @@
 
     <groupId>com.zl.ai</groupId>
     <artifactId>glados-claw</artifactId>
-    <version>2.4.2</version>
+    <version>3.0.2</version>
     <packaging>jar</packaging>
 
     <name>GLaDOS Claw</name>
@@ -21,9 +21,10 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
-        <jackson.version>2.17.0</jackson.version>
+        <jackson.version>2.21.4</jackson.version>
         <okhttp.version>4.12.0</okhttp.version>
-        <logback.version>1.5.0</logback.version>
+        <skip.web.build>false</skip.web.build>
+        <logback.version>1.5.34</logback.version>
         <jline.version>3.25.0</jline.version>
         <junit.version>5.10.0</junit.version>
     </properties>
@@ -81,11 +82,12 @@
             <artifactId>jline-reader</artifactId>
             <version>${jline.version}</version>
         </dependency>
+        <!-- 编译期注解处理器：provided 保证不进 shaded jar，仍在编译类路径上 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>1.18.46</version>
-            <scope>compile</scope>
+            <scope>provided</scope>
         </dependency>
 
         <!-- Cron Expression -->
@@ -157,8 +159,32 @@
                     <include>**/*.md</include>
                 </includes>
             </resource>
+            <resource>
+                <directory>${project.basedir}/docs/guide-images</directory>
+                <filtering>false</filtering>
+                <targetPath>web/docs/guide-images</targetPath>
+                <includes>
+                    <include>**/*.png</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
+            <!-- 资源过滤只认 @...@：src/main/resources 下的 JS/CSS/XML 里存在大量形如
+                 ${id}/${name}/${model} 的前端模板占位符，Maven 默认分隔符 ${*} 会把它们
+                 当成项目属性替换掉（例如 ${id} → com.zl.ai:glados-claw:jar:<version>），
+                 直接破坏产物中的 DOM id 与选择器。此处限定分隔符后，
+                 index.html / version.properties 的 @project.version@ 仍正常替换。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.4.0</version>
+                <configuration>
+                    <delimiters>
+                        <delimiter>@</delimiter>
+                    </delimiters>
+                    <useDefaultDelimiters>false</useDefaultDelimiters>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -216,6 +242,81 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.3</version>
             </plugin>
+            <!-- FR-UI-R02：前端生产构建（esbuild 压缩 + 内容 hash + 入口重写）。
+                 在 prepare-package 阶段对已拷贝到 target/classes/web 的资源做产物替换。
+                 Node 不可用的环境可用 -Dskip.web.build=true 跳过（jar 内为未压缩源码回退），
+                 交付验收构建必须不跳过。 -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>build-web</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>node</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>scripts/build-web.js</argument>
+                            </arguments>
+                            <skip>${skip.web.build}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The profile names are also consumed by CI, so a layer cannot silently
+             disappear into the default unit-test job. -->
+        <profile>
+            <id>gateway-integration</id>
+            <properties>
+                <glados.gateway.integration>true</glados.gateway.integration>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/*IntegrationTest.java</include>
+                                <include>**/SessionsHandlerRouteTest.java</include>
+                            </includes>
+                            <failIfNoTests>true</failIfNoTests>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>external-channel</id>
+            <properties>
+                <glados.external.channel.enabled>true</glados.external.channel.enabled>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/*ExternalChannelContractTest.java</include>
+                            </includes>
+                            <failIfNoTests>true</failIfNoTests>
+                            <systemPropertyVariables>
+                                <glados.external.channel.enabled>true</glados.external.channel.enabled>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

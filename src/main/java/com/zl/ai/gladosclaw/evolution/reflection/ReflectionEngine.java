@@ -140,7 +140,9 @@ public class ReflectionEngine {
 
         Map<String, Object> options = Map.of(
                 "temperature", config.getReflectionTemperature(),
-                "max_tokens", config.getReflectionMaxTokens());
+                "max_tokens", config.getReflectionMaxTokens(),
+                "_usage_source", "reflection",
+                "_usage_origin", "ReflectionEngine.reflect");
 
         LLMResponse response = provider.chat(messages, Collections.emptyList(), model, options);
         String llmOutput = response.getContent();
@@ -153,15 +155,16 @@ public class ReflectionEngine {
         // 5. 解析 LLM 输出为提案
         List<RepairProposal> parsedProposals = parseProposals(toolName, llmOutput, clusters, detections);
 
-        // 6. 自动批准低影响提案
-        if (config.isAutoApproveLowImpact()) {
-            for (RepairProposal proposal : parsedProposals) {
-                if (proposal.getImpactScore() < config.getAutoApproveImpactBelow()
-                        && proposal.getType() == RepairProposal.Type.DESCRIPTION_REWRITE) {
-                    proposal.approve("Auto-approved: low impact score " + proposal.getImpactScore());
-                    logger.info("Auto-approved low-impact proposal", Map.of(
-                            "proposalId", proposal.getProposalId(), "tool", toolName));
-                }
+        // 6. 达到安全阈值的提案直接自动通过，随后由 AgentRuntime 自动应用。
+        // 不再限制为 DESCRIPTION_REWRITE，也不再等待人工审批；影响度越低越安全。
+        for (RepairProposal proposal : parsedProposals) {
+            if (proposal.getImpactScore() < config.getAutoApproveImpactBelow()) {
+                proposal.approve("Auto-applied: impact score below safety threshold "
+                        + config.getAutoApproveImpactBelow());
+                logger.info("Auto-approved threshold-qualified proposal", Map.of(
+                        "proposalId", proposal.getProposalId(), "tool", toolName,
+                        "impactScore", String.valueOf(proposal.getImpactScore()),
+                        "threshold", String.valueOf(config.getAutoApproveImpactBelow())));
             }
         }
 

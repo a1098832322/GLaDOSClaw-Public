@@ -1,0 +1,272 @@
+/* GLaDOS Web Console - 本轮执行状态栏（聊天输入框上方常驻入口）
+ *
+ * 只使用各皮肤共享的设计变量（--card / --border / --text / --success 等），
+ * 因此亮色、暗色、极简、轻奢与霓虹皮肤会自动沿用各自配色，不引入割裂的色块体系。
+ */
+
+.turn-status {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card-functional, var(--card));
+    color: var(--text);
+    overflow: hidden;
+}
+
+.turn-status[hidden] { display: none; }
+
+/* 团队群聊：输入区带 16px 内边距，状态栏对齐同一栅格 */
+#teamTurnStatus {
+    flex: 0 0 auto;
+    margin: 8px 16px 0;
+}
+
+/* ---------- 收起状态：一行摘要 ---------- */
+
+.turn-status-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.turn-status-toggle:hover { background: var(--bg); }
+.turn-status-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+.turn-status-caret {
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 10px;
+    transition: transform 0.15s ease;
+}
+
+.turn-status-toggle[aria-expanded="true"] .turn-status-caret { transform: rotate(90deg); }
+
+.turn-status-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.turn-status-summary-part { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.turn-status-summary-count { color: var(--text-secondary); }
+.turn-status-summary-action { flex: 0 0 auto; margin-left: auto; color: var(--text-secondary); }
+
+.turn-status-alert {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--warning-surface, rgba(245, 158, 11, 0.16));
+    color: var(--warning-text, var(--warning));
+}
+
+.turn-status-alert.error {
+    background: var(--danger-surface, rgba(239, 68, 68, 0.16));
+    color: var(--danger-text, var(--error));
+}
+
+/* ---------- 展开状态：本轮执行面板 ---------- */
+
+.turn-status-panel {
+    border-top: 1px solid var(--border);
+    max-height: 44vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+
+.turn-status-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.turn-status-group { padding: 6px 12px 10px; }
+.turn-status-group + .turn-status-group { border-top: 1px solid var(--border); }
+
+.turn-status-group-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.turn-status-group-progress { color: var(--text-secondary); font-weight: 400; }
+
+.turn-status-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+
+.turn-status-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--card);
+}
+
+.turn-status-item:hover { border-color: var(--border); }
+.turn-status-item.state-failed,
+.turn-status-item.state-recovery { border-color: var(--error); }
+
+.turn-status-item-main { min-width: 0; }
+
+.turn-status-item-name {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.turn-status-item-name:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.turn-status-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.turn-status-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--bg-dark, var(--bg));
+    color: var(--text-secondary);
+}
+
+.turn-status-state-icon { font-size: 11px; line-height: 1; }
+.turn-status-state.is-running,
+.turn-status-state.is-queued { background: var(--primary-light); color: var(--primary); }
+.turn-status-state.is-success { background: var(--success-surface); color: var(--success-text); }
+.turn-status-state.is-error { background: var(--danger-surface); color: var(--danger-text); }
+.turn-status-state.is-warning { background: var(--warning-surface); color: var(--warning-text); }
+
+.turn-status-item-actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+
+.turn-status-item-actions .btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.turn-status-reason {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--danger-text, var(--error));
+    overflow-wrap: anywhere;
+}
+
+.turn-status-detail {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.turn-status-events { margin: 0; padding-left: 18px; }
+.turn-status-events li { overflow-wrap: anywhere; }
+.turn-status-result { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-status-task-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.turn-status-empty,
+.turn-status-notice { padding: 8px 12px; font-size: 12px; color: var(--text-secondary); }
+
+.turn-status-notice.is-error { color: var(--danger-text, var(--error)); }
+.turn-status-retry { margin-left: 6px; }
+
+/* ---------- 上一轮任务提示（不计入当前轮次） ---------- */
+
+.turn-status-stale {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 5px 12px;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.turn-status-stale:hover { background: var(--bg); color: var(--text); }
+.turn-status-stale[hidden] { display: none; }
+.turn-status-stale:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* 仅辅助技术可读的完整摘要，避免截断后信息丢失 */
+.turn-status-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---------- 移动端（含 375px） ---------- */
+
+@media (max-width: 640px) {
+    .turn-status-toggle { min-height: 40px; padding: 6px 10px; }
+    .turn-status-summary { gap: 8px; }
+    .turn-status-panel { max-height: 38vh; }
+    .turn-status-group { padding: 6px 10px 10px; }
+    .turn-status-item { grid-template-columns: minmax(0, 1fr); }
+    .turn-status-item-actions { justify-content: flex-start; }
+    .turn-status-item-actions .btn { min-height: 32px; padding: 4px 10px; }
+}
+
+/* 低功耗模式关闭动画，与全局策略一致 */
+body.low-power .turn-status-caret { transition: none; }

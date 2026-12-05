@@ -1,11 +1,21 @@
 // GLaDOS Web Console - dynamically discovered OpenClaw channels
 GLaDOSConsole.prototype.loadChannels = async function () {
     const grid = document.getElementById('channelsGrid');
+    this.renderListLoading(grid);
     try {
-        const response = await this.authFetch('/api/channels');
+        // ARC-02：通道列表按页面 key 串行化。连续进入/刷新时旧响应被取消或作废，
+        // 不会用过期数据覆盖新渲染，也不会在已离开页面后弹错误。
+        const response = await this.guardedRequest('channels:list', '/api/channels');
+        if (!response) return;
+        if (!response.ok) {
+            const state = this.getHttpState(response);
+            this.handleListLoadFailure(grid, state, { detail: await this.getResponseErrorMessage(response, '通道列表加载失败'), onRetry: () => this.loadChannels() });
+            return;
+        }
         const channels = await response.json();
         if (!Array.isArray(channels) || channels.length === 0) {
-            grid.innerHTML = '<div class="empty-state">暂无通道。请先在插件页面安装并启用提供 channel 的 OpenClaw 插件。</div>';
+            this.markListDataLoaded(grid);
+            this.renderDataState(grid, 'empty', { emptyTitle: '暂无可用通道', emptyDetail: '请先安装并启用提供 channel 的 OpenClaw 插件。' });
             return;
         }
         grid.innerHTML = channels.map(ch => {
@@ -14,15 +24,142 @@ GLaDOSConsole.prototype.loadChannels = async function () {
             return `<div class="card" data-channel="${this.escapeHtml(name)}">
                 <div class="card-header"><span class="badge ${ch.enabled ? 'badge-success' : 'badge-disabled'}">${ch.enabled ? '已启用' : '已禁用'}</span>
                     <span class="card-title">${this.escapeHtml(title)}</span></div>
-                <div class="card-body"><p>插件：${this.escapeHtml(ch.pluginId || 'unknown')}</p>
+                <div class="card-body"><p>插件：${this.escapeHtml(ch.pluginId || '未知插件')}</p>
                     <p>运行状态：${ch.running ? '运行中' : '未运行'}</p></div>
-                <div class="card-footer"><button class="btn btn-text" ${this.actionAttributes('editChannel', [name])}>配置通道</button></div>
+                <div class="card-footer channel-card-actions">
+                    <button class="btn btn-text" ${this.actionAttributes('editChannel', [name])}>配置通道</button>
+                    <button class="btn btn-text" ${this.actionAttributes('openPairingManager', [name])}>配对管理</button>
+                </div>
             </div>`;
         }).join('');
+        this.markListDataLoaded(grid);
     } catch (error) {
-        grid.innerHTML = '<div class="empty-state">通道列表加载失败</div>';
+        this.handleListLoadFailure(grid, 'error', { detail: error.message, onRetry: () => this.loadChannels() });
         GLaDOSLogger.error('Failed to load channels:', error);
     }
+};
+
+GLaDOSConsole.prototype.openPairingManager = async function (channel) {
+    try {
+        const response = await this.guardedRequest('channels:pairing',
+            `/api/channels/${encodeURIComponent(channel)}/pairing`, { cache: 'no-store' });
+        if (!response) return;
+        if (!response.ok) throw new Error(await this.readApiError(response, '无法读取配对记录'));
+        const data = await response.json();
+        this.renderPairingManager(channel, Array.isArray(data.pairings) ? data.pairings : []);
+    } catch (error) {
+        this.showToast(error.message || '配对记录加载失败', 'error');
+    }
+};
+
+GLaDOSConsole.prototype.renderPairingManager = function (channel, pairings) {
+    const statusText = { pending: '待批准', approved: '已批准', expired: '已过期', rejected: '已拒绝', revoked: '已撤销' };
+    const rows = pairings.length ? pairings.map(item => {
+        const status = item.status || 'unknown';
+        const statusLabel = statusText[status] || '状态未知';
+        const select = status === 'pending'
+            ? `<input type="checkbox" class="pairing-select" data-user-id="${this.escapeHtml(item.channelUserId || '')}" aria-label="选择用户 ${this.escapeHtml(item.channelUserId || '')}">` : '';
+        const revoke = status === 'approved'
+            ? `<button class="btn btn-text btn-danger pairing-revoke" data-user-id="${this.escapeHtml(item.channelUserId || '')}">撤销</button>` : '';
+        return `<tr>
+            <td class="pairing-user-cell">${select}<code class="pairing-user-id">${this.escapeHtml(item.channelUserId || '-')}</code></td>
+            <td class="pairing-status-cell"><span class="badge pairing-status-${this.escapeHtml(status)}">${this.escapeHtml(statusLabel)}</span></td>
+            <td class="pairing-time-cell">${this.escapeHtml(this.formatPairingTime(item.createdAt))}</td>
+            <td class="pairing-time-cell">${this.escapeHtml(this.formatPairingTime(item.expiresAt))}</td>
+            <td class="pairing-action-cell">${revoke}</td>
+        </tr>`;
+    }).join('') : '<tr><td colspan="5" class="empty-state">暂无配对记录</td></tr>';
+    const html = `<div class="pairing-manager">
+        <p class="pairing-intro">配对码由消息通道发给用户。确认用户提供的配对码后，在这里批准接入；不认识的请求可以选中后拒绝。配对码过期后不会自动授权，用户再次发消息时会生成新码。</p>
+        <div class="pairing-approve-row">
+            <div class="pairing-code-field">
+                <label for="pairingCodeInput">配对码</label>
+                <input id="pairingCodeInput" class="form-control" inputmode="text" maxlength="32" placeholder="输入配对码">
+            </div>
+            <div class="pairing-action-group">
+                <button id="pairingApproveButton" class="btn btn-primary">批准配对</button>
+                <button id="pairingRejectButton" class="btn btn-danger" disabled>拒绝选中</button>
+                <button id="pairingRefreshButton" class="btn btn-secondary" title="刷新配对记录">刷新</button>
+            </div>
+        </div>
+        <div id="pairingMessage" class="form-hint" aria-live="polite"></div>
+        <div class="pairing-table-wrap"><table class="pairing-table"><colgroup>
+            <col class="pairing-col-user"><col class="pairing-col-status"><col class="pairing-col-time"><col class="pairing-col-time"><col class="pairing-col-action">
+        </colgroup><thead><tr>
+            <th scope="col"><label class="pairing-select-all"><input id="pairingSelectAll" type="checkbox" aria-label="选择所有待批准请求"><span>用户 ID</span></label></th>
+            <th scope="col">状态</th><th scope="col">创建时间</th><th scope="col">过期时间</th><th scope="col">操作</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`;
+    this.showModal(`配对管理：${this.escapeHtml(channel)}`, html, null, '关闭');
+    this.setModalLarge(true);
+    const body = document.getElementById('modalBody');
+    body.classList.add('pairing-modal-body');
+    const message = body.querySelector('#pairingMessage');
+    const selectAll = body.querySelector('#pairingSelectAll');
+    const rejectButton = body.querySelector('#pairingRejectButton');
+    const selectedUsers = () => Array.from(body.querySelectorAll('.pairing-select:checked')).map(input => input.dataset.userId);
+    const updateSelectionState = () => {
+        const selected = selectedUsers();
+        rejectButton.disabled = selected.length === 0;
+        if (selectAll) selectAll.checked = selected.length > 0 && selected.length === body.querySelectorAll('.pairing-select').length;
+    };
+    if (selectAll) selectAll.onchange = () => {
+        body.querySelectorAll('.pairing-select').forEach(input => { input.checked = selectAll.checked; });
+        updateSelectionState();
+    };
+    body.querySelectorAll('.pairing-select').forEach(input => { input.onchange = updateSelectionState; });
+    rejectButton.onclick = () => {
+        const users = selectedUsers();
+        if (!users.length) return;
+        this.showConfirm({
+            title: '拒绝配对请求', body: `<p>确定拒绝选中的 ${users.length} 个配对请求吗？拒绝后，这些请求不会获得访问权限。</p>`,
+            confirmText: '拒绝', confirmClass: 'btn-danger', onConfirm: async () => {
+                const results = await Promise.all(users.map(userId => this.authFetch(`/api/channels/${encodeURIComponent(channel)}/pairing/reject`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId })
+                })));
+                const failed = results.find(response => !response.ok);
+                if (failed) { message.textContent = await this.readApiError(failed, '拒绝失败'); return; }
+                this.showToast('配对请求已拒绝', 'success');
+                this.openPairingManager(channel);
+            }
+        });
+    };
+    body.querySelector('#pairingRefreshButton').onclick = () => this.openPairingManager(channel);
+    body.querySelector('#pairingApproveButton').onclick = async () => {
+        const input = body.querySelector('#pairingCodeInput');
+        const code = input.value.trim();
+        if (!code) { message.textContent = '请输入配对码'; return; }
+        const response = await this.authFetch(`/api/channels/${encodeURIComponent(channel)}/pairing/approve`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, approvedBy: 'web-console' })
+        });
+        if (!response.ok) { message.textContent = await this.readApiError(response, '批准失败'); return; }
+        this.showToast('配对已批准', 'success');
+        this.openPairingManager(channel);
+    };
+    body.querySelectorAll('.pairing-revoke').forEach(button => {
+        button.onclick = async () => {
+            const userId = button.dataset.userId;
+            this.showConfirm({
+                title: '撤销配对', body: `<p>确定撤销用户 <code>${this.escapeHtml(userId)}</code> 的接入权限吗？</p>`,
+                confirmText: '撤销', confirmClass: 'btn-danger', onConfirm: async () => {
+                    const response = await this.authFetch(`/api/channels/${encodeURIComponent(channel)}/pairing/revoke`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId })
+                    });
+                    if (!response.ok) { message.textContent = await this.readApiError(response, '撤销失败'); return; }
+                    this.showToast('配对已撤销', 'success');
+                    this.openPairingManager(channel);
+                }
+            });
+        };
+    });
+};
+
+GLaDOSConsole.prototype.formatPairingTime = function (value) {
+    if (!value) return '-';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 };
 
 GLaDOSConsole.prototype.editChannel = async function (name) {

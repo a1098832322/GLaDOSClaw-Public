@@ -1,65 +1,56 @@
 package com.zl.ai.gladosclaw.providers;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.List;
 
+@Getter
+@Setter
 /**
  * LLM response
  */
 public class LLMResponse {
-    
+
+    private LLMProtocol protocol;
+    private String responseId;
+    private String status;
+    private String incompleteReason;
     private String content;
     private List<ToolCall> toolCalls;
     private String finishReason;
     private UsageInfo usage;
-    
+    /**
+     * Provider 侧对思考参数的处理结果；{@code null} 表示按原样发送。
+     *
+     * <p>当前只使用 {@code degraded}：请求里的思考参数被网关拒绝或按缓存剔除后
+     * 重试成功。调用方据此如实回报"本轮未使用所选档位"，不得把无参数成功
+     * 标成"指定档位成功"。</p>
+     */
+    private String reasoningStatus;
+
+    /** degraded 的可读原因（如 unsupported_parameter），用于诊断与提示。 */
+    private String reasoningDetail;
+
     public LLMResponse() {
     }
-    
+
     public LLMResponse(String content) {
         this.content = content;
         this.finishReason = "stop";
     }
-    
+
     // Getters and Setters
-    public String getContent() {
-        return content;
-    }
-    
-    public void setContent(String content) {
-        this.content = content;
-    }
-    
-    public List<ToolCall> getToolCalls() {
-        return toolCalls;
-    }
-    
-    public void setToolCalls(List<ToolCall> toolCalls) {
-        this.toolCalls = toolCalls;
-    }
-    
-    public String getFinishReason() {
-        return finishReason;
-    }
-    
-    public void setFinishReason(String finishReason) {
-        this.finishReason = finishReason;
-    }
-    
-    public UsageInfo getUsage() {
-        return usage;
-    }
-    
-    public void setUsage(UsageInfo usage) {
-        this.usage = usage;
-    }
-    
+
     /**
      * 检查 if the response contains tool calls
      */
     public boolean hasToolCalls() {
         return toolCalls != null && !toolCalls.isEmpty();
     }
-    
+
+    @Getter
+    @Setter
     /**
      * Usage information
      */
@@ -67,38 +58,19 @@ public class LLMResponse {
         private int promptTokens;
         private int completionTokens;
         private int totalTokens;
-        
+        private Boolean promptTokensReported;
+        private Boolean completionTokensReported;
+        private Integer cachedTokens;
+        private CacheUsage cacheUsage;
+
         public UsageInfo() {
         }
-        
+
         public UsageInfo(int promptTokens, int completionTokens, int totalTokens) {
             this.promptTokens = promptTokens;
             this.completionTokens = completionTokens;
             this.totalTokens = totalTokens;
         }
-        
-        public int getPromptTokens() {
-            return promptTokens;
-        }
-        
-        public void setPromptTokens(int promptTokens) {
-            this.promptTokens = promptTokens;
-        }
-        
-        public int getCompletionTokens() {
-            return completionTokens;
-        }
-        
-        public void setCompletionTokens(int completionTokens) {
-            this.completionTokens = completionTokens;
-        }
-        
-        public int getTotalTokens() {
-            return totalTokens;
-        }
-        
-        public void setTotalTokens(int totalTokens) {
-            this.totalTokens = totalTokens;
-        }
+
     }
 }

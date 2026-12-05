@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "id": "office",
+  "version": "1.0.0",
+  "name": "办公自动化",
+  "description": "文档/表格/演示/表格处理：优先复用技能，不覆盖原件，公式不写死，转 PDF 后目检",
+  "icon": "briefcase",
+  "domains": [
+    "office",
+    "documents"
+  ],
+  "status": "published",
+  "triggers": {
+    "keywords": {
+      "zh": [
+        "做个表格",
+        "处理表格",
+        "整理表格",
+        "表格公式",
+        "做 PPT",
+        "做PPT",
+        "改 PPT",
+        "改PPT",
+        "做幻灯片",
+        "生成 Word",
+        "生成Word",
+        "改 Word",
+        "改Word",
+        "写进 Word",
+        "导出 PDF",
+        "导出PDF",
+        "合并 PDF",
+        "合并PDF",
+        "拆分 PDF",
+        "Excel 报表",
+        "做报表",
+        "统计报表",
+        "填表",
+        "汇总数据到表格",
+        "排版"
+      ],
+      "en": [
+        "spreadsheet",
+        "workbook",
+        "worksheet",
+        "slide deck",
+        "convert to pdf",
+        "merge pdf",
+        "vlookup",
+        "pivot table"
+      ]
+    },
+    "patterns": [
+      "\\b[\\w\\u4e00-\\u9fa5-]+\\.(docx?|xlsx?|pptx?|pdf|csv)\\b",
+      "(?:做|制作|处理|整理|编辑|修改|改|排版|汇总|统计|转换|转成|导出|合并|拆分|生成).{0,16}(?:Word|Excel|PPT|PowerPoint|PDF|表格|报表|幻灯片|演示文稿|工作簿)",
+      "(?:填表|填报)|(?:Word|Excel|PPT|PowerPoint|PDF|表格|报表|幻灯片).{0,12}(?:排版|编辑|修改|转换|合并|拆分)"
+    ],
+    "negative": [
+      "写代码",
+      "画个 3D",
+      "建模",
+      "渲染图",
+      "做视频",
+      "写篇文章",
+      "润色这段文字",
+      "打印店",
+      "填到报名网页",
+      "自动填表",
+      "自动化填表",
+      "自动登录",
+      "制作视频"
+    ],
+    "minScore": 2
+  },
+  "requires": {
+    "bins": [],
+    "python": [
+      "python3"
+    ],
+    "tools": [
+      "read_file",
+      "write_file",
+      "exec",
+      "view_image"
+    ],
+    "skills": []
+  },
+  "suggests": {
+    "packs": [
+      "writing"
+    ]
+  },
+  "preferences": {
+    "thinking": {
+      "level": "medium"
+    }
+  },
+  "checklist": [
+    "产出另存为新文件，原件未被覆盖",
+    "关键数据/单元格生成后重新打开核对过",
+    "版式经 PDF 或截图目检，无溢出错位缺字体"
+  ],
+  "budget": {
+    "maxPromptTokens": 1500
+  },
+  "generator": {
+    "blueprintHash": "sha256:d61e0222a0801fb80df194300d8b21a61323cf042b3c5f0fd86abf59bcdb32b4",
+    "generatorVersion": "1",
+    "model": "",
+    "generatedAt": "2026-11-13T00:00:00Z"
+  }
+}

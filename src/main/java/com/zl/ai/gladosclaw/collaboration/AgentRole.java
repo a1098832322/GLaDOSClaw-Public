@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,21 +21,33 @@ import java.util.List;
 public class AgentRole {
 
     /** 角色唯一标识 */
+    @Getter
+    @Setter
     private String roleId;
 
     /** 角色名称（如"正方辩手"、"测试工程师"） */
+    @Getter
+    @Setter
     private String roleName;
 
     /** 角色专属的系统提示词 */
+    @Getter
+    @Setter
     private String systemPrompt;
 
     /** 可选：指定该角色使用的模型（为空则使用默认模型） */
+    @Getter
+    @Setter
     private String model;
 
     /** Auditable source of the effective model binding, assigned during execution. */
+    @Getter
+    @Setter
     private String modelOverrideSource;
 
     /** 可选：角色描述 */
+    @Getter
+    @Setter
     private String description;
 
     /**
@@ -40,6 +55,7 @@ public class AgentRole {
      * 非空时，该角色的 RoleAgent 只能使用列表中的工具；
      * 为空时不限制，使用全量工具集。
      */
+    @Getter
     private List<String> allowedTools;
 
     public AgentRole() {
@@ -106,60 +122,7 @@ public class AgentRole {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
-
-    public String getRoleId() {
-        return roleId;
-    }
-
-    public void setRoleId(String roleId) {
-        this.roleId = roleId;
-    }
-
-    public String getRoleName() {
-        return roleName;
-    }
-
-    public void setRoleName(String roleName) {
-        this.roleName = roleName;
-    }
-
-    public String getSystemPrompt() {
-        return systemPrompt;
-    }
-
-    public void setSystemPrompt(String systemPrompt) {
-        this.systemPrompt = systemPrompt;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public void setModel(String model) {
-        this.model = model;
-    }
-
-    public String getModelOverrideSource() {
-        return modelOverrideSource;
-    }
-
-    public void setModelOverrideSource(String modelOverrideSource) {
-        this.modelOverrideSource = modelOverrideSource;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public List<String> getAllowedTools() {
-        return allowedTools;
-    }
 
     public void setAllowedTools(List<String> allowedTools) {
         this.allowedTools = allowedTools != null ? allowedTools : new ArrayList<>();

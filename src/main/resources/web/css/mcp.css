@@ -13,6 +13,18 @@
     align-items: center;
 }
 
+/* 总开关的生效时机提示：常驻一行弱化说明，不抢开关与主按钮的注意力。 */
+.mcp-restart-hint {
+    margin: -8px 0 20px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.mcp-restart-hint[hidden] {
+    display: none;
+}
+
 .toggle-label {
     display: inline-flex;
     align-items: center;

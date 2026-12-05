@@ -1,0 +1,48 @@
+.experts-page { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.experts-page .page-header { gap: var(--sp-2); }
+.experts-toolbar { display: flex; align-items: center; gap: var(--sp-2); width: 42%; padding: 0 var(--sp-6) var(--sp-4); }
+.experts-search { flex: 1; max-width: none; min-width: 0; }
+.experts-filter { width: 138px; }
+.experts-content { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 42%) minmax(0, 1fr); border-top: 1px solid var(--border); }
+.experts-list-pane, .experts-detail { min-width: 0; min-height: 0; overflow: auto; }
+.experts-list-pane { border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+.experts-list { flex: 1; }
+.experts-count { padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-small); }
+.experts-item { display: block; width: 100%; padding: var(--sp-4) var(--sp-5); border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary); text-align: left; font: inherit; cursor: pointer; }
+.experts-item:hover { background: var(--surface-subtle); }
+.experts-item[aria-selected="true"] { background: var(--primary-soft); box-shadow: inset 3px 0 var(--primary); }
+.experts-item-head, .experts-detail-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.experts-item-name { font-weight: 700; overflow-wrap: anywhere; }
+.experts-status { font-size: var(--fs-micro); color: var(--text-secondary); white-space: nowrap; }
+.experts-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text-muted); }
+.experts-dot.active { background: var(--success); }
+.experts-dot.busy { background: var(--warning); }
+.experts-item-desc { color: var(--text-secondary); margin: 6px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.experts-item-meta { color: var(--text-muted); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.experts-detail { padding: var(--sp-5) var(--sp-6); }
+.experts-detail-title { flex: 1; min-width: 0; font-size: var(--fs-title); font-weight: 700; overflow-wrap: anywhere; }
+.experts-detail-desc { margin: var(--sp-3) 0 var(--sp-5); color: var(--text-secondary); overflow-wrap: anywhere; }
+.experts-facts { margin: 0; display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--sp-3); font-size: var(--fs-small); }
+.experts-facts dt { color: var(--text-muted); }
+.experts-facts dd { margin: 0; overflow-wrap: anywhere; }
+.experts-prompt { margin-top: var(--sp-5); border-top: 1px solid var(--border); padding-top: var(--sp-4); }
+.experts-prompt pre, .experts-history pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); }
+.experts-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-5); }
+.experts-message { padding: var(--sp-5); color: var(--text-secondary); }
+.experts-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.experts-form .full { grid-column: 1 / -1; }
+.experts-form textarea { min-height: 160px; }
+.experts-form-error { color: var(--error); font-size: var(--fs-small); }
+.experts-history, .experts-files { max-height: 280px; overflow: auto; border-top: 1px solid var(--border); }
+.experts-history > div, .experts-files > div { padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.experts-history pre { margin: 4px 0; }
+.experts-queue-input { width: 100%; min-height: 90px; margin-top: var(--sp-3); }
+@media (max-width: 760px) {
+    .experts-toolbar { width: 100%; flex-wrap: wrap; }
+    .experts-search { flex-basis: 55%; }
+    .experts-content { display: flex; flex-direction: column; overflow: auto; }
+    .experts-list-pane { flex: none; max-height: 42%; border-right: 0; border-bottom: 1px solid var(--border); }
+    .experts-detail { flex: none; overflow: visible; }
+    .experts-form { grid-template-columns: 1fr; }
+    .experts-form .full { grid-column: auto; }
+}

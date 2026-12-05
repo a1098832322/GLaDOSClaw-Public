@@ -1,0 +1,175 @@
+<div id="page-knowledge-base" class="page">
+    <p class="page-desc" id="kbPageDesc">导入文档即可检索，默认使用本地索引（不调用任何模型）；需要同义/近义召回时，可在「高级」里连接向量库与向量化模型。</p>
+
+    <div class="kb-readiness-strip" id="kbReadinessStrip" role="status" aria-live="polite">
+        <div class="kb-readiness-item" id="kbReadinessLocal">
+            <span class="kb-readiness-dot" aria-hidden="true"></span>
+            <span class="kb-readiness-name">本地索引</span>
+            <span class="kb-readiness-text">检测中…</span>
+        </div>
+        <div class="kb-readiness-item" id="kbReadinessStore">
+            <span class="kb-readiness-dot" aria-hidden="true"></span>
+            <span class="kb-readiness-name">向量库</span>
+            <span class="kb-readiness-text">检测中…</span>
+        </div>
+        <div class="kb-readiness-item" id="kbReadinessEmbedding">
+            <span class="kb-readiness-dot" aria-hidden="true"></span>
+            <span class="kb-readiness-name">向量化模型</span>
+            <span class="kb-readiness-text">检测中…</span>
+        </div>
+        <div class="kb-readiness-item" id="kbReadinessAgentTool">
+            <span class="kb-readiness-dot" aria-hidden="true"></span>
+            <span class="kb-readiness-name">Agent 工具</span>
+            <span class="kb-readiness-text">检测中…</span>
+        </div>
+    </div>
+
+    <!-- 高级连接配置：可选能力（语义检索），低频操作，默认折叠成一行摘要，把首屏让给知识库列表。 -->
+    <div class="section kb-config-section">
+        <button type="button" class="kb-config-toggle" id="kbConfigToggle"
+                aria-expanded="false" aria-controls="kbConfigPanel">
+            <span class="kb-config-toggle-caret" aria-hidden="true"></span>
+            <span class="kb-config-toggle-title">高级：向量库与语义检索（可选）</span>
+            <span class="kb-config-toggle-summary" id="kbConfigSummary">向量库未配置　|　向量化模型未配置</span>
+        </button>
+        <div class="kb-config-panel" id="kbConfigPanel" hidden>
+            <div class="kb-config-share-row">
+                <button class="btn btn-secondary btn-sm" id="kbShareConfigBtn" type="button"
+                        title="把连接配置加密导出，交给同事离线导入">📤 分享连接配置</button>
+            </div>
+            <div class="kb-config-grid">
+                <div class="config-card kb-config-card">
+                    <div class="config-card-header">
+                        <div>
+                            <h3>向量库</h3>
+                        </div>
+                        <span class="badge" id="kbStoreStatusBadge">未配置</span>
+                    </div>
+                    <div class="config-form">
+                        <div class="form-group">
+                            <label for="kbStoreType">类型</label>
+                            <select class="form-control" id="kbStoreType"></select>
+                        </div>
+                        <div class="kb-switch-confirm" id="kbStoreSwitchConfirm" role="alert" hidden>
+                            <div class="kb-switch-confirm-text" id="kbStoreSwitchConfirmText"></div>
+                            <div class="kb-switch-confirm-actions">
+                                <button type="button" class="btn btn-sm" id="kbStoreSwitchCancel">取消</button>
+                                <button type="button" class="btn btn-sm btn-danger" id="kbStoreSwitchGo">确认切换</button>
+                            </div>
+                        </div>
+                        <div class="kb-store-fields" id="kbStoreFields"></div>
+                        <div class="kb-capability-hints" id="kbStoreCapabilityHints"></div>
+                        <div class="kb-config-footer">
+                            <p class="form-hint kb-test-result" id="kbStoreTestResult" aria-live="polite"></p>
+                            <div class="kb-config-actions">
+                                <button class="btn btn-secondary btn-sm" id="kbStoreTestBtn" type="button">测试连接</button>
+                                <button class="btn btn-primary btn-sm" id="kbStoreSaveBtn" type="button">保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="config-card kb-config-card">
+                    <div class="config-card-header">
+                        <div>
+                            <h3>向量化模型 · OpenAI 兼容</h3>
+                        </div>
+                        <span class="badge" id="kbEmbeddingStatusBadge">未配置</span>
+                    </div>
+                    <div class="config-form">
+                        <div class="form-group">
+                            <label for="kbEmbeddingBaseUrl">Base URL *</label>
+                            <input type="url" class="form-control" id="kbEmbeddingBaseUrl" placeholder="https://api.openai.com/v1" />
+                            <span class="form-hint">OpenAI / 阿里云百炼 / 硅基流动 / Ollama：<code>http://127.0.0.1:11434/v1</code></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="kbEmbeddingApiKey">API Key</label>
+                            <div class="kb-secret-row">
+                                <input type="password" class="form-control" id="kbEmbeddingApiKey" placeholder="留空保持不变" />
+                                <button type="button" class="btn btn-secondary btn-sm kb-secret-toggle" id="kbEmbeddingApiKeyToggle" aria-label="显示/隐藏 API Key">👁</button>
+                            </div>
+                            <span class="form-hint" id="kbEmbeddingApiKeyCurrent"></span>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="kbEmbeddingModel">模型 *</label>
+                                <input type="text" class="form-control" id="kbEmbeddingModel" placeholder="例如 text-embedding-3-small" />
+                            </div>
+                            <div class="form-group">
+                                <label for="kbEmbeddingDimension">维度</label>
+                                <input type="number" class="form-control" id="kbEmbeddingDimension" placeholder="自动探测" min="1" />
+                            </div>
+                        </div>
+                        <span class="form-hint">更换模型需删除并重建已有知识库。</span>
+                        <div class="kb-config-footer">
+                            <p class="form-hint kb-test-result" id="kbEmbeddingTestResult" aria-live="polite"></p>
+                            <div class="kb-config-actions">
+                                <button class="btn btn-secondary btn-sm" id="kbEmbeddingTestBtn" type="button">测试连接</button>
+                                <button class="btn btn-primary btn-sm" id="kbEmbeddingSaveBtn" type="button">保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section" id="kbSyncCheckSection">
+        <div class="section-header-with-action">
+            <h2 class="section-title">索引同步检查</h2>
+            <div class="kb-section-actions">
+                <button class="btn btn-secondary btn-sm" id="kbSyncRunBtn" type="button">立即检查</button>
+            </div>
+        </div>
+        <div class="kb-sync-card">
+            <p class="page-desc">
+                定期比对「已登记的文档」「向量库实际分段」「关键词索引」三方是否一致。检查只读，不会修改任何数据。
+            </p>
+            <div class="kb-sync-grid">
+                <div class="kb-sync-field">
+                    <label class="kb-sync-label" for="kbSyncEnabled">自动检查</label>
+                    <label class="kb-switch">
+                        <input type="checkbox" id="kbSyncEnabled" />
+                        <span>启用</span>
+                    </label>
+                </div>
+                <div class="kb-sync-field">
+                    <label class="kb-sync-label" for="kbSyncIntervalValue">检查间隔</label>
+                    <div class="kb-sync-interval">
+                        <input type="number" class="form-control" id="kbSyncIntervalValue" min="0" step="1" value="24" />
+                        <select class="form-control" id="kbSyncIntervalUnit">
+                            <option value="MINUTES">分钟</option>
+                            <option value="HOURS" selected>小时</option>
+                        </select>
+                    </div>
+                    <span class="form-hint">填 0 表示只手动触发，不自动检查。</span>
+                </div>
+                <div class="kb-sync-field">
+                    <label class="kb-sync-label" for="kbSyncAlert">不一致时告警</label>
+                    <label class="kb-switch">
+                        <input type="checkbox" id="kbSyncAlert" />
+                        <span>记录警告日志</span>
+                    </label>
+                </div>
+            </div>
+            <div class="kb-config-footer">
+                <p class="form-hint kb-test-result" id="kbSyncStatus" aria-live="polite"></p>
+                <div class="kb-config-actions">
+                    <button class="btn btn-primary btn-sm" id="kbSyncSaveBtn" type="button">保存</button>
+                </div>
+            </div>
+            <div class="kb-sync-result" id="kbSyncResult" hidden></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-header-with-action">
+            <h2 class="section-title">知识库 <span class="kb-count-badge" id="kbCountBadge"></span></h2>
+            <div class="kb-section-actions">
+                <button class="btn btn-text" id="kbRefreshBtn" type="button">↻ 刷新</button>
+                <button class="btn btn-primary btn-sm" id="kbCreateBaseBtn" type="button" title="创建本地索引知识库，也可选择开启语义检索">+ 新建知识库</button>
+            </div>
+        </div>
+        <div id="kbBasesList" class="card-grid"></div>
+    </div>
+</div>

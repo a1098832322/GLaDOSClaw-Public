@@ -48,7 +48,7 @@ public class SkillsLoader {
      * 内置技能名称列表（从 classpath 加载）
      */
     private static final List<String> BUILTIN_SKILL_NAMES = Arrays.asList(
-            "weather", "github", "skill-creator", "tmux"
+            "weather", "github", "skill-creator", "pack-creator", "tmux"
     );
 
     /**
@@ -67,6 +67,28 @@ public class SkillsLoader {
         this.workspace = workspace;
         this.workspaceSkills = Paths.get(workspace, "skills").toString();
         this.globalSkills = globalSkills;
+    }
+
+    /**
+     * OpenClaw 全局技能目录（~/.openclaw/skills）。
+     * <p>
+     * 与 {@code npx skills} CLI 的 {@code getOpenClawGlobalSkillsDir()} 约定保持一致，
+     * 使 {@code npx skills add -a openclaw} 安装的技能可被 GLaDOS 直接识别。
+     * 目录不存在时仍返回路径，由 {@link #addSkillsFromDir} 统一兜底跳过。
+     *
+     * @return 全局技能目录路径字符串
+     */
+    public static String defaultOpenClawGlobalSkillsDir() {
+        return Paths.get(System.getProperty("user.home"), ".openclaw", "skills").toString();
+    }
+
+    /**
+     * 工作空间技能目录（{@code workspace/skills}）的绝对路径。
+     *
+     * <p>技能导入、删除只写这里：它是加载优先级最高、且唯一允许编辑的一层。</p>
+     */
+    public Path workspaceSkillsPath() {
+        return Paths.get(workspaceSkills).toAbsolutePath().normalize();
     }
 
     /**
@@ -89,8 +111,28 @@ public class SkillsLoader {
 
         // 内置技能（从 classpath 加载）
         addBuiltinSkills(skills);
+        addPackSkills(skills);
 
         return skills;
+    }
+
+    /** Pack skills are visible only for the request that enabled their parent pack. */
+    private void addPackSkills(List<SkillInfo> skills) {
+        for (var entry : com.zl.ai.gladosclaw.capability.CapabilityPackScope.current().packs()) {
+            String packId = entry.pack().manifest().getId();
+            for (String skillName : entry.pack().skillNames()) {
+                String source = "pack:" + packId;
+                if (skills.stream().anyMatch(existing -> existing.getName().equals(skillName))) continue;
+                SkillInfo info = new SkillInfo();
+                info.setName(skillName);
+                info.setDescription(entry.pack().skillDescription(skillName));
+                info.setSource(source);
+                Path root = entry.resourceRoot();
+                info.setPath(root == null ? "pack:" + packId + "/skills/" + skillName + "/SKILL.md"
+                        : root.resolve("skills").resolve(skillName).resolve("SKILL.md").toString());
+                skills.add(info);
+            }
+        }
     }
 
     /**
@@ -187,6 +229,9 @@ public class SkillsLoader {
      * 按名称加载技能，返回去除 YAML 前置元数据后的内容
      */
     public String loadSkill(String name) {
+        String packContent = loadPackSkill(name);
+        if (packContent != null) return packContent;
+
         // 优先尝试工作空间技能
         String content = loadSkillFromDir(workspaceSkills, name);
         if (content != null) return content;
@@ -199,6 +244,24 @@ public class SkillsLoader {
         content = loadBuiltinSkillContent(name);
         if (content != null) {
             return stripFrontmatter(content);
+        }
+        return null;
+    }
+
+    private String loadPackSkill(String name) {
+        if (!WebUtils.isValidIdentifier(name)) return null;
+        for (var entry : com.zl.ai.gladosclaw.capability.CapabilityPackScope.current().packs()) {
+            if (!entry.pack().skillNames().contains(name)) continue;
+            Path root = entry.resourceRoot();
+            if (root == null) continue;
+            Path skillRoot = root.resolve("skills").toAbsolutePath().normalize();
+            Path file = skillRoot.resolve(name).resolve("SKILL.md").normalize();
+            if (!file.startsWith(skillRoot)) return null;
+            try {
+                return stripFrontmatter(Files.readString(file));
+            } catch (IOException e) {
+                return null;
+            }
         }
         return null;
     }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  测试专用 logback 配置。
+
+  背景：src/main/resources/logback.xml 将日志写入 ~/.glados/logs/gladosclaw.log，
+  测试运行时会沿用该配置，把测试日志（junit 临时目录路径、audit-model 等）
+  混入生产日志文件，导致排障时无法区分真实运行与测试输出。
+
+  本配置在测试 classpath 中优先于主配置（logback-test.xml 优先于 logback.xml），
+  测试日志仅输出到控制台，不写任何文件，彻底与生产日志隔离。
+
+  如需在测试中持久化日志用于调试，可临时为 FILE appender 指定独立的
+  ${user.home}/.glados/logs/test/ 路径，切勿复用生产日志文件。
+-->
+<configuration>
+    <!-- 禁用 logback 启动状态输出，保持测试输出干净 -->
+    <statusListener class="ch.qos.logback.core.status.NopStatusListener" />
+
+    <!-- 仅控制台输出：过滤掉 INFO 及以下，避免淹没测试结果 -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>WARN</level>
+        </filter>
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%-5level] [%logger{20}] - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- 测试期第三方库降噪 -->
+    <logger name="okhttp3" level="WARN" />
+    <logger name="net.dv8tion" level="WARN" />
+    <logger name="org.telegram" level="WARN" />
+    <logger name="org.eclipse.jetty" level="WARN" />
+
+    <!-- 根配置：只挂控制台 appender，不写文件 -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE" />
+    </root>
+</configuration>

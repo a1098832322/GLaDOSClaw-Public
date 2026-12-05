@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src file: data: blob:; font-src 'self'; base-uri file:; form-action 'none';">
+    <title>文件预览</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="toolbar">
+        <div class="file-title" id="fileTitle">文件预览</div>
+        <div class="file-kind" id="fileKind"></div>
+    </header>
+    <main id="preview" aria-live="polite"></main>
+    <script src="../vendor/marked.min.js"></script>
+    <script src="../vendor/mermaid.min.js"></script>
+    <script src="../js/core/mermaid.js"></script>
+    <script src="preview.js"></script>
+</body>
+</html>

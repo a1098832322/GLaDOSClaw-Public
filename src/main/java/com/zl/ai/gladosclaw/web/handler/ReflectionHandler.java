@@ -9,6 +9,7 @@ import com.zl.ai.gladosclaw.evolution.reflection.*;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.Map;
  *   <li><b>GET /api/reflection/repairs</b> — 已应用修复的概览</li>
  * </ul>
  */
+@RequiredArgsConstructor
 public class ReflectionHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web.reflection");
@@ -53,13 +55,6 @@ public class ReflectionHandler {
 
     /** 原子性地持有所有组件引用（null 表示 Reflection 未启用） */
     private volatile Components components;
-
-    public ReflectionHandler(Config config, SecurityMiddleware security,
-                            com.zl.ai.gladosclaw.agent.AgentRuntime agentRuntime) {
-        this.config = config;
-        this.security = security;
-        this.agentRuntime = agentRuntime;
-    }
 
     /** 原子性地注入全部 Reflection 组件（在 Provider 初始化后调用）。 */
     public void setComponents(ToolHealthAggregator aggregator, ReflectionEngine engine, RepairApplier applier) {
@@ -341,7 +336,7 @@ public class ReflectionHandler {
             WebUtils.sendJson(exchange, 200, WebUtils.MAPPER.createArrayNode(), corsOrigin);
             return;
         }
-        var variants = agentRuntime.getPromptOptimizer().getVariants();
+        var variants = agentRuntime.getPromptOptimizer().getPendingVariants();
         ArrayNode arr = WebUtils.MAPPER.createArrayNode();
         for (var v : variants) {
             ObjectNode node = arr.addObject();
@@ -361,7 +356,7 @@ public class ReflectionHandler {
         String corsOrigin = config.getGateway().getCorsOrigin();
         // 提取 variant ID：/api/reflection/prompt-variants/{id}/apply
         String rest = path.substring((WebUtils.API_REFLECTION + "/prompt-variants/").length());
-        String variantId = rest.replace("/apply", "").replace("/reject", "");
+        String variantId = rest.replace("/apply", "").replace("/reject", "").replace("/rollback", "");
 
         if (agentRuntime == null || agentRuntime.getPromptOptimizer() == null) {
             WebUtils.sendJson(exchange, 400, WebUtils.errorJson("PromptOptimizer not available"), corsOrigin);
@@ -372,6 +367,10 @@ public class ReflectionHandler {
             boolean ok = agentRuntime.getPromptOptimizer().applyVariant(variantId);
             WebUtils.sendJson(exchange, ok ? 200 : 400,
                     ok ? WebUtils.successJson("Prompt 变体已应用") : WebUtils.errorJson("应用失败"), corsOrigin);
+        } else if (rest.equals("rollback") || rest.endsWith("/rollback")) {
+            boolean ok = agentRuntime.getPromptOptimizer().rollbackOptimization();
+            WebUtils.sendJson(exchange, ok ? 200 : 400,
+                    ok ? WebUtils.successJson("Prompt 已回滚") : WebUtils.errorJson("没有可回滚的 Prompt 版本"), corsOrigin);
         } else {
             boolean ok = agentRuntime.getPromptOptimizer().rejectVariant(variantId);
             WebUtils.sendJson(exchange, ok ? 200 : 400,

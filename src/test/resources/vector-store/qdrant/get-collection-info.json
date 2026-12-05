@@ -1,0 +1,15 @@
+{
+  "result": {
+    "status": "green",
+    "config": {
+      "params": {
+        "vectors": {
+          "size": 1536,
+          "distance": "Cosine"
+        }
+      }
+    }
+  },
+  "status": "ok",
+  "time": 0.001
+}

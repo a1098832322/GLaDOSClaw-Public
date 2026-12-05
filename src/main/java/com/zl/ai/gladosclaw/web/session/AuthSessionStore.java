@@ -1,6 +1,7 @@
 package com.zl.ai.gladosclaw.web.session;
 
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.RequiredArgsConstructor;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>本会话为内存态存储（进程重启即失效，可接受）；后续可通过
  * AtomicJsonStore 落盘实现跨重启会话保持。</p>
  */
+@RequiredArgsConstructor
 public class AuthSessionStore {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
@@ -45,11 +47,6 @@ public class AuthSessionStore {
 
     private final long sessionTtlMillis;
     private final long idleTimeoutMillis;
-
-    public AuthSessionStore(long sessionTtlMillis, long idleTimeoutMillis) {
-        this.sessionTtlMillis = sessionTtlMillis;
-        this.idleTimeoutMillis = idleTimeoutMillis;
-    }
 
     /** Browser-only credentials; neither value is retained in plaintext by the server. */
     public record BrowserSession(String token, String csrfToken) { }

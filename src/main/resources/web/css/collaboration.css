@@ -184,6 +184,48 @@
 
 .running-task-text {
     line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+/* 状态行（同步说明 / 静默提示）与基础进度行分行展示 */
+.running-task-note {
+    font-size: 12.5px;
+    opacity: 0.92;
+}
+
+/* 30 秒以上无新进展：把"每 2 秒同步"的脉冲放慢，提示任务还活着但暂时没产出 */
+.running-task-banner.is-stalled {
+    animation: pulse-stall 3s ease-in-out infinite;
+}
+
+.running-task-banner.is-stalled .running-task-note {
+    font-weight: 600;
+}
+
+/* 2 分钟以上无新进展：红调告警，明确引导用户判断等待或中断 */
+.running-task-banner.is-stalled-long {
+    background: linear-gradient(135deg, #fee2e2, #fecaca);
+    border-color: var(--error);
+    color: var(--error-strong);
+    animation: pulse-stall-alert 1.6s ease-in-out infinite;
+}
+
+.running-task-banner.is-stalled-long .running-task-note {
+    font-weight: 600;
+    color: var(--error-strong);
+}
+
+@keyframes pulse-stall {
+    0%, 100% { border-color: var(--warning); }
+    50% { border-color: var(--warning-strong); }
+}
+
+@keyframes pulse-stall-alert {
+    0%, 100% { border-color: var(--error); }
+    50% { border-color: var(--error-strong); }
 }
 
 /* 协同 Agent 消息 */
@@ -229,57 +271,7 @@
     border-radius: 3px;
 }
 
-/* Thinking 块 — 可折叠的模型思考过程展示 */
-.thinking-block {
-    margin: 8px 0;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--bg-dark);
-}
-
-.thinking-header {
-    padding: 8px 12px;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    user-select: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    transition: background 0.2s;
-}
-
-.thinking-header:hover {
-    background: var(--bg);
-}
-
-.thinking-toggle {
-    margin-left: auto;
-    font-size: 11px;
-    transition: transform 0.2s;
-}
-
-.thinking-block:not(.collapsed) .thinking-toggle {
-    transform: rotate(90deg);
-}
-
-.thinking-content {
-    padding: 8px 12px 12px 12px;
-    font-size: 13px;
-    color: var(--text-secondary);
-    font-style: italic;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-    border-top: 1px solid var(--border);
-    max-height: 300px;
-    overflow-y: auto;
-}
-
-.thinking-block.collapsed .thinking-content {
-    display: none;
-}
+/* Thinking 块样式归属 chat-messages.css（聊天气泡的推理过程展示）；
+   collaboration.css 不得再定义 .thinking-*，避免页面资产拆分后样式丢失。 */
 
 /* 暗色主题适配 */

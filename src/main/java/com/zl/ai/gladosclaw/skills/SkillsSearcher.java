@@ -5,9 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.config.ToolsConfig;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import com.zl.ai.gladosclaw.net.ProxySupport;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.IOException;
 import java.net.URLEncoder;
@@ -59,7 +62,9 @@ public class SkillsSearcher {
 
     private final OkHttpClient httpClient;
     private final String githubToken;
+    @Getter
     private final boolean allowGlobalSearch;
+    @Getter
     private final List<SkillRegistry> registries;
     private boolean lastSearchRateLimited = false;
 
@@ -83,7 +88,7 @@ public class SkillsSearcher {
                           List<SkillRegistry> customRegistries) {
         this.githubToken = githubToken;
         this.allowGlobalSearch = allowGlobalSearch;
-        this.httpClient = new OkHttpClient.Builder()
+        this.httpClient = ProxySupport.apply(new OkHttpClient.Builder())
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build();
@@ -226,7 +231,6 @@ public class SkillsSearcher {
 
         return results;
     }
-
 
     /**
      * 从 registry.json 索引文件搜索
@@ -634,24 +638,6 @@ public class SkillsSearcher {
     }
 
     /**
-     * 获取当前配置的可信技能市场源列表
-     * 
-     * @return 市场源列表
-     */
-    public List<SkillRegistry> getRegistries() {
-        return registries;
-    }
-
-    /**
-     * 是否启用了 GitHub 全网搜索
-     * 
-     * @return 是否允许全网搜索
-     */
-    public boolean isAllowGlobalSearch() {
-        return allowGlobalSearch;
-    }
-
-    /**
      * 格式化搜索结果为人类可读的字符串
      * 
      * @param results 搜索结果列表
@@ -743,6 +729,8 @@ public class SkillsSearcher {
         }
     }
 
+    @Getter
+    @Setter
     /**
      * 技能市场索引
      * <p>
@@ -754,15 +742,8 @@ public class SkillsSearcher {
         private String description;
         private List<SkillEntry> skills;
 
-        public String getName() { return name; }
-        public void setName(String name) { this.name = name; }
-
-        public String getDescription() { return description; }
-        public void setDescription(String description) { this.description = description; }
-
-        public List<SkillEntry> getSkills() { return skills; }
-        public void setSkills(List<SkillEntry> skills) { this.skills = skills; }
-
+        @Getter
+        @Setter
         /**
          * 技能市场中的技能条目
          * <p>
@@ -776,24 +757,6 @@ public class SkillsSearcher {
             private String subdir;
             private List<String> tags;
             private String author;
-
-            public String getName() { return name; }
-            public void setName(String name) { this.name = name; }
-
-            public String getDescription() { return description; }
-            public void setDescription(String description) { this.description = description; }
-
-            public String getRepo() { return repo; }
-            public void setRepo(String repo) { this.repo = repo; }
-
-            public String getSubdir() { return subdir; }
-            public void setSubdir(String subdir) { this.subdir = subdir; }
-
-            public List<String> getTags() { return tags; }
-            public void setTags(List<String> tags) { this.tags = tags; }
-
-            public String getAuthor() { return author; }
-            public void setAuthor(String author) { this.author = author; }
 
             /**
              * 获取安装说明符
@@ -836,6 +799,8 @@ public class SkillsSearcher {
         }
     }
 
+    @Getter
+    @Setter
     /**
      * 技能搜索结果
      */
@@ -853,42 +818,6 @@ public class SkillsSearcher {
         private String skillSubdir;
         private boolean trusted = true;
         private String registrySource;
-
-        public String getFullName() { return fullName; }
-        public void setFullName(String fullName) { this.fullName = fullName; }
-
-        public String getSkillName() { return skillName; }
-        public void setSkillName(String skillName) { this.skillName = skillName; }
-
-        public String getDescription() { return description; }
-        public void setDescription(String description) { this.description = description; }
-
-        public int getStars() { return stars; }
-        public void setStars(int stars) { this.stars = stars; }
-
-        public String getUrl() { return url; }
-        public void setUrl(String url) { this.url = url; }
-
-        public String getLanguage() { return language; }
-        public void setLanguage(String language) { this.language = language; }
-
-        public String getUpdatedAt() { return updatedAt; }
-        public void setUpdatedAt(String updatedAt) { this.updatedAt = updatedAt; }
-
-        public List<String> getTopics() { return topics; }
-        public void setTopics(List<String> topics) { this.topics = topics; }
-
-        public boolean isHasSkillFile() { return hasSkillFile; }
-        public void setHasSkillFile(boolean hasSkillFile) { this.hasSkillFile = hasSkillFile; }
-
-        public String getSkillSubdir() { return skillSubdir; }
-        public void setSkillSubdir(String skillSubdir) { this.skillSubdir = skillSubdir; }
-
-        public boolean isTrusted() { return trusted; }
-        public void setTrusted(boolean trusted) { this.trusted = trusted; }
-
-        public String getRegistrySource() { return registrySource; }
-        public void setRegistrySource(String registrySource) { this.registrySource = registrySource; }
 
         /**
          * 获取安装说明符

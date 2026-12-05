@@ -16,6 +16,39 @@
     margin-bottom: 8px;
 }
 
+.chat-setup-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+    margin: 16px auto 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    background: var(--surface-subtle, var(--bg));
+    font-size: 13px;
+}
+
+.chat-setup-status-dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 50%;
+    background: var(--text-muted, var(--text-secondary));
+}
+
+.chat-setup-ready .chat-setup-status-dot { background: var(--success); }
+.chat-setup-warning .chat-setup-status-dot { background: var(--warning); }
+.chat-setup-unknown .chat-setup-status-dot { background: var(--text-muted, var(--text-secondary)); }
+
+.chat-setup-status .btn {
+    min-height: 32px;
+    padding: 5px 10px;
+}
+
 /* Quick Prompts */
 .quick-prompts {
     display: flex;

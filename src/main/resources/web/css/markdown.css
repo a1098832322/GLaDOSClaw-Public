@@ -157,3 +157,13 @@
 body.dark-theme .markdown-body .mermaid svg {
     filter: brightness(1.1);
 }
+
+/* 知识库数字引用 [n]：右上角标，亮/暗主题统一走 --accent */
+.kb-citation-ref {
+    font-size: 0.72em;
+    vertical-align: super;
+    line-height: 0;
+    margin-left: 1px;
+    font-weight: 600;
+    color: var(--accent);
+}

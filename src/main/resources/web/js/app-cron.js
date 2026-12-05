@@ -1,26 +1,96 @@
 // GLaDOS Web Console - Cron Module
 
 GLaDOSConsole.prototype.loadCronJobs = async function () {
+        const list = document.getElementById('cronList');
         document.getElementById('addCronBtn').onclick = () => this.showAddCronModal();
         document.getElementById('refreshCronBtn').onclick = () => this.loadCronJobs();
+        this.renderListLoading(list);
         try {
-            const response = await this.authFetch('/api/cron');
+            // ARC-02：列表请求按页面 key 串行化，连续点击刷新时旧响应作废。
+            const response = await this.guardedRequest('cron:list', '/api/cron');
+            if (!response) return;
             if (!response.ok) {
-                throw new Error(`Failed to load cron jobs: ${response.status}`);
-            }
-            const jobs = await response.json();
-            
-            const list = document.getElementById('cronList');
-            if (jobs.length === 0) {
-                list.innerHTML = '<p class="empty-state">未配置定时任务</p>';
+                this.handleListLoadFailure(list, this.getHttpState(response), { detail: await this.getResponseErrorMessage(response, `定时任务加载失败（${response.status}）`), onRetry: () => this.loadCronJobs() });
                 return;
             }
-            
-            list.replaceChildren(...jobs.map(job => this.createCronJobElement(job)));
-        } catch (error) {
-            GLaDOSLogger.error('Failed to load cron jobs:', error);
-        }
+            const jobs = await response.json();
+            if (jobs.length === 0) {
+                this.markListDataLoaded(list);
+                this.renderDataState(list, 'empty', { emptyTitle: '未配置定时任务', emptyDetail: '定时任务会按计划自动向智能体发送消息。点击“+ 添加任务”创建第一个任务。' });
+                return;
+            }
 
+            list.replaceChildren(...jobs.map(job => this.createCronJobElement(job)));
+            this.markListDataLoaded(list);
+    } catch (error) {
+        GLaDOSLogger.error('Failed to load cron jobs:', error);
+        this.handleListLoadFailure(list, 'error', { detail: error.message, onRetry: () => this.loadCronJobs() });
+    }
+
+};
+
+/**
+ * 把“every Ns”与常见 5 段 cron 表达式转成人类可读描述。
+ * 无法识别时明确返回“自定义计划”，由调用方附上原表达式，不猜测语义。
+ */
+GLaDOSConsole.prototype.describeCronSchedule = function (schedule) {
+    const raw = String(schedule == null ? '' : schedule).trim();
+    if (!raw) return { text: '未设置计划', raw: '', known: false };
+
+    const everyMatch = raw.match(/^every\s+(\d+)\s*s$/i);
+    if (everyMatch) {
+        const seconds = Number(everyMatch[1]);
+        const readable = this.describeDurationSeconds(seconds);
+        return { text: seconds > 0 ? `每 ${readable}` : '未设置计划', raw, known: seconds > 0 };
+    }
+
+    const fields = raw.split(/\s+/);
+    if (fields.length === 5) {
+        const [minute, hour, dayOfMonth, month, dayOfWeek] = fields;
+        const minuteStep = minute.match(/^\*\/(\d+)$/);
+        if (minuteStep && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
+            return { text: `每 ${minuteStep[1]} 分钟`, raw, known: true };
+        }
+        if (/^\d+$/.test(minute) && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
+            return { text: `每小时第 ${minute} 分`, raw, known: true };
+        }
+        const hourStep = hour.match(/^\*\/(\d+)$/);
+        if (/^\d+$/.test(minute) && hourStep && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
+            return { text: `每 ${hourStep[1]} 小时（第 ${minute} 分）`, raw, known: true };
+        }
+        const time = /^\d+$/.test(minute) && /^\d+$/.test(hour)
+            ? `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}` : null;
+        if (time && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
+            return { text: `每天 ${time}`, raw, known: true };
+        }
+        if (time && dayOfMonth === '*' && month === '*' && /^[0-7](,[0-7])*$/.test(dayOfWeek)) {
+            const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+            const days = [...new Set(dayOfWeek.split(',').map(d => weekNames[Number(d) % 7]))].join('、');
+            return { text: `每${days} ${time}`, raw, known: true };
+        }
+        if (time && /^\d+$/.test(dayOfMonth) && month === '*' && dayOfWeek === '*') {
+            return { text: `每月 ${dayOfMonth} 日 ${time}`, raw, known: true };
+        }
+        return { text: '自定义计划', raw, known: false };
+    }
+    return { text: '自定义计划', raw, known: false };
+};
+
+GLaDOSConsole.prototype.describeDurationSeconds = function (seconds) {
+    const total = Math.max(0, Number(seconds) || 0);
+    if (total && total % 86400 === 0) return `${total / 86400} 天`;
+    if (total && total % 3600 === 0) return `${total / 3600} 小时`;
+    if (total && total % 60 === 0) return `${total / 60} 分钟`;
+    return `${total} 秒`;
+};
+
+GLaDOSConsole.prototype.formatCronNextRun = function (nextRun) {
+    const ms = Number(nextRun);
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    const date = new Date(ms);
+    if (Number.isNaN(date.getTime())) return null;
+    const pad = value => String(value).padStart(2, '0');
+    return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
 GLaDOSConsole.prototype.createCronJobElement = function (job) {
@@ -29,6 +99,8 @@ GLaDOSConsole.prototype.createCronJobElement = function (job) {
         const info = document.createElement('div');
         const name = document.createElement('div');
         const meta = document.createElement('div');
+        const raw = document.createElement('div');
+        const message = document.createElement('div');
         const badge = document.createElement('span');
         const actions = document.createElement('div');
         const toggle = document.createElement('button');
@@ -38,13 +110,31 @@ GLaDOSConsole.prototype.createCronJobElement = function (job) {
         info.className = 'cron-info';
         name.className = 'cron-name';
         meta.className = 'cron-meta';
+        raw.className = 'cron-raw';
+        message.className = 'cron-message';
         badge.className = `badge ${job.enabled ? 'badge-success' : 'badge-disabled'}`;
         actions.className = 'cron-actions';
         toggle.className = 'btn btn-secondary btn-sm';
         remove.className = 'btn btn-danger btn-sm';
 
         name.textContent = String(job.name || '未命名任务');
-        meta.textContent = `${String(job.schedule || '未设置计划')} • ${String(job.message || '').slice(0, 50)}...`;
+
+        // 先给人类可读时间，再保留原表达式用于排障；时区与下次执行只用已有字段，不造值。
+        const schedule = this.describeCronSchedule(job.schedule);
+        const nextRunText = this.formatCronNextRun(job.nextRun);
+        const metaParts = [schedule.text];
+        metaParts.push(nextRunText
+            ? `下次执行：${nextRunText}（${this.getLocalTimezoneLabel(new Date(Number(job.nextRun)))}）`
+            : (job.enabled ? '下次执行：待调度器返回' : '下次执行：任务已禁用'));
+        meta.textContent = metaParts.join(' · ');
+        if (schedule.raw && !schedule.known) raw.textContent = `原计划：${schedule.raw}`;
+        raw.hidden = !raw.textContent;
+
+        const fullMessage = String(job.message || '');
+        message.textContent = fullMessage;
+        message.hidden = !fullMessage;
+        message.title = fullMessage;
+
         badge.textContent = job.enabled ? '已启用' : '已禁用';
         toggle.textContent = job.enabled ? '禁用' : '启用';
         remove.textContent = '删除';
@@ -57,7 +147,7 @@ GLaDOSConsole.prototype.createCronJobElement = function (job) {
             remove.addEventListener('click', () => this.deleteCronJob(id));
         }
 
-        info.append(name, meta);
+        info.append(name, meta, raw, message);
         actions.append(toggle, remove);
         item.append(info, badge, actions);
         return item;

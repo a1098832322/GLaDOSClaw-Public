@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.evolution;
 
 import com.zl.ai.gladosclaw.evolution.reflection.ReflectionConfig;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * 进化能力配置，控制反馈收集和 Prompt 优化的行为。
@@ -21,6 +23,9 @@ import com.zl.ai.gladosclaw.evolution.reflection.ReflectionConfig;
  */
 public class EvolutionConfig {
 
+    /** 默认进化调度周期（小时），供配置模型和启动/热更新入口共同使用。 */
+    public static final int DEFAULT_EVOLUTION_INTERVAL_HOURS = 6;
+
     // ==================== 优化策略枚举 ====================
 
     /**
@@ -37,25 +42,32 @@ public class EvolutionConfig {
     // ==================== 进化调度配置 ====================
 
     /**
-     * 进化周期执行间隔（小时），由 EvolutionScheduler 独立调度，与心跳解耦。
+     * 进化周期执行间隔（小时），由 EvolutionScheduler 独立调度，与 AI 主动检查解耦。
      */
-    private int evolutionIntervalHours = 6;
+    @Getter
+    private int evolutionIntervalHours = DEFAULT_EVOLUTION_INTERVAL_HOURS;
 
     // ==================== 反馈收集配置 ====================
 
     /**
      * 是否启用反馈收集
      */
+    @Getter
+    @Setter
     private boolean feedbackEnabled = false;
 
     /**
      * 反馈保留天数
      */
+    @Getter
+    @Setter
     private int feedbackRetentionDays = 30;
 
     /**
      * 是否收集隐式反馈（工具成功率等）
      */
+    @Getter
+    @Setter
     private boolean implicitFeedbackEnabled = true;
 
     // ==================== 隐式反馈权重配置 ====================
@@ -63,16 +75,22 @@ public class EvolutionConfig {
     /**
      * 工具调用成功率对评分的影响权重
      */
+    @Getter
+    @Setter
     private double toolSuccessWeight = 0.3;
 
     /**
      * 用户重试次数对评分的惩罚权重
      */
+    @Getter
+    @Setter
     private double retryPenaltyWeight = 0.2;
 
     /**
      * 会话消息长度对评分的影响权重
      */
+    @Getter
+    @Setter
     private double sessionLengthWeight = 0.1;
 
     // ==================== Prompt 优化配置 ====================
@@ -80,49 +98,64 @@ public class EvolutionConfig {
     /**
      * 是否启用 Prompt 优化
      */
+    @Getter
+    @Setter
     private boolean promptOptimizationEnabled = false;
 
     /**
      * Prompt 优化策略（默认 SELF_REFINE，即自我反思优化）
      */
+    @Getter
     private OptimizationStrategy optimizationStrategy = OptimizationStrategy.SELF_REFINE;
 
     /**
      * 优化检查间隔（小时）
      */
+    @Getter
+    @Setter
     private int optimizationIntervalHours = 24;
 
     /**
      * 新 Prompt 采用的分数阈值（0.0 ~ 1.0）
      * 只有当优化后的评分超过此阈值时才会采用
      */
+    @Getter
     private double adoptionThreshold = 0.7;
 
     // ==================== 高级配置 ====================
 
     /**
-     * 是否自动应用优化（true 时自动采用符合条件的优化，false 时仅生成建议）
+     * 是否自动应用优化。保留字段用于兼容旧配置；Prompt 改进现统一自动采用达到门槛的结果。
      */
-    private boolean autoApplyOptimization = false;
+    @Getter
+    @Setter
+    private boolean autoApplyOptimization = true;
 
     /**
      * 优化时使用的 LLM 温度参数
      */
+    @Getter
+    @Setter
     private double optimizationTemperature = 0.3;
 
     /**
      * 优化时的最大 token 数
      */
+    @Getter
+    @Setter
     private int optimizationMaxTokens = 2048;
 
     /**
      * 最大保留的优化历史版本数
      */
+    @Getter
+    @Setter
     private int maxHistoryVersions = 10;
 
     /**
      * Self-Refine 策略：回顾的最近会话数量
      */
+    @Getter
     private int selfRefineSessionCount = 5;
 
     /**
@@ -132,129 +165,17 @@ public class EvolutionConfig {
 
     // ==================== Getters & Setters ====================
 
-    public int getEvolutionIntervalHours() {
-        return evolutionIntervalHours;
-    }
-
     public void setEvolutionIntervalHours(int evolutionIntervalHours) {
         this.evolutionIntervalHours = Math.max(1, evolutionIntervalHours);
-    }
-
-    public boolean isFeedbackEnabled() {
-        return feedbackEnabled;
-    }
-
-    public void setFeedbackEnabled(boolean feedbackEnabled) {
-        this.feedbackEnabled = feedbackEnabled;
-    }
-
-    public int getFeedbackRetentionDays() {
-        return feedbackRetentionDays;
-    }
-
-    public void setFeedbackRetentionDays(int feedbackRetentionDays) {
-        this.feedbackRetentionDays = feedbackRetentionDays;
-    }
-
-    public boolean isImplicitFeedbackEnabled() {
-        return implicitFeedbackEnabled;
-    }
-
-    public void setImplicitFeedbackEnabled(boolean implicitFeedbackEnabled) {
-        this.implicitFeedbackEnabled = implicitFeedbackEnabled;
-    }
-
-    public boolean isPromptOptimizationEnabled() {
-        return promptOptimizationEnabled;
-    }
-
-    public void setPromptOptimizationEnabled(boolean promptOptimizationEnabled) {
-        this.promptOptimizationEnabled = promptOptimizationEnabled;
-    }
-
-    public int getOptimizationIntervalHours() {
-        return optimizationIntervalHours;
-    }
-
-    public void setOptimizationIntervalHours(int optimizationIntervalHours) {
-        this.optimizationIntervalHours = optimizationIntervalHours;
-    }
-
-    public double getAdoptionThreshold() {
-        return adoptionThreshold;
     }
 
     public void setAdoptionThreshold(double adoptionThreshold) {
         this.adoptionThreshold = Math.max(0.0, Math.min(1.0, adoptionThreshold));
     }
 
-    public double getToolSuccessWeight() {
-        return toolSuccessWeight;
-    }
-
-    public void setToolSuccessWeight(double toolSuccessWeight) {
-        this.toolSuccessWeight = toolSuccessWeight;
-    }
-
-    public double getRetryPenaltyWeight() {
-        return retryPenaltyWeight;
-    }
-
-    public void setRetryPenaltyWeight(double retryPenaltyWeight) {
-        this.retryPenaltyWeight = retryPenaltyWeight;
-    }
-
-    public double getSessionLengthWeight() {
-        return sessionLengthWeight;
-    }
-
-    public void setSessionLengthWeight(double sessionLengthWeight) {
-        this.sessionLengthWeight = sessionLengthWeight;
-    }
-
-    public boolean isAutoApplyOptimization() {
-        return autoApplyOptimization;
-    }
-
-    public void setAutoApplyOptimization(boolean autoApplyOptimization) {
-        this.autoApplyOptimization = autoApplyOptimization;
-    }
-
-    public double getOptimizationTemperature() {
-        return optimizationTemperature;
-    }
-
-    public void setOptimizationTemperature(double optimizationTemperature) {
-        this.optimizationTemperature = optimizationTemperature;
-    }
-
-    public int getOptimizationMaxTokens() {
-        return optimizationMaxTokens;
-    }
-
-    public void setOptimizationMaxTokens(int optimizationMaxTokens) {
-        this.optimizationMaxTokens = optimizationMaxTokens;
-    }
-
-    public int getMaxHistoryVersions() {
-        return maxHistoryVersions;
-    }
-
-    public void setMaxHistoryVersions(int maxHistoryVersions) {
-        this.maxHistoryVersions = maxHistoryVersions;
-    }
-
-    public OptimizationStrategy getOptimizationStrategy() {
-        return optimizationStrategy;
-    }
-
     public void setOptimizationStrategy(OptimizationStrategy optimizationStrategy) {
         this.optimizationStrategy = optimizationStrategy != null
                 ? optimizationStrategy : OptimizationStrategy.SELF_REFINE;
-    }
-
-    public int getSelfRefineSessionCount() {
-        return selfRefineSessionCount;
     }
 
     public void setSelfRefineSessionCount(int selfRefineSessionCount) {

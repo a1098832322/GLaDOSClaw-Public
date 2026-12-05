@@ -1,0 +1,91 @@
+.security-audit-page { max-width: 1220px; margin: 0 auto; min-width: 0; }
+.security-audit-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.security-audit-header h2 { margin: 0 0 6px; font-size: 22px; }
+.security-audit-header p { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.security-audit-header-actions, .security-audit-filter-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.security-audit-filters { padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-sizing: border-box; }
+.security-audit-filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.security-audit-filter-grid label { display: grid; gap: 5px; min-width: 0; color: var(--text-secondary); font-size: 12px; }
+.security-audit-filter-grid input, .security-audit-filter-grid select { width: 100%; min-width: 0; box-sizing: border-box; height: 38px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.security-audit-advanced { grid-column: 1 / -1; min-width: 0; }
+.security-audit-advanced > summary { min-height: 38px; display: flex; align-items: center; color: var(--primary); cursor: pointer; font-weight: 600; }
+.security-audit-advanced-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
+.security-audit-filter-grid #securityAuditActorGroup[hidden] { display: none !important; }
+.security-audit-filter-actions { margin-top: 12px; }
+.security-audit-scope, .security-audit-meta { color: var(--text-secondary); font-size: 12px; }
+.security-audit-notice { min-height: 20px; margin: 12px 0 0; color: var(--warning-strong); font-size: 13px; }
+.security-audit-groups { display: grid; gap: 10px; margin-top: 8px; }
+.security-audit-group { display: grid; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.security-audit-group-heading { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.security-audit-group-heading strong { overflow-wrap: anywhere; }
+.security-audit-group-heading span { color: var(--text-secondary); font-size: 12px; }
+.security-audit-group-summary { margin: 0; color: var(--text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
+.security-audit-group .btn { justify-self: start; }
+.security-audit-state { padding: 32px 16px; border: 1px dashed var(--border); border-radius: 8px; text-align: center; color: var(--text-secondary); }
+.security-audit-state strong { color: var(--text); }
+.security-audit-state p { margin: 8px 0 14px; }
+.security-audit-dialog { position: fixed; inset: 0 0 0 auto; width: min(760px, calc(100vw - 24px)); max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px 0 0 8px; background: var(--card); color: var(--text); }
+.security-audit-dialog::backdrop { background: rgba(15, 23, 42, .52); }
+.security-audit-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.security-audit-dialog-header h3 { margin: 0; font-size: 17px; }
+.security-audit-dialog-close { width: 44px; height: 44px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 24px; cursor: pointer; }
+.security-audit-dialog-close:focus-visible { outline: 2px solid var(--focus-ring, var(--primary)); outline-offset: 2px; }
+.security-audit-dialog-body { display: grid; align-content: start; gap: 8px; height: calc(100dvh - 73px); box-sizing: border-box; padding: 16px; overflow: auto; }
+.security-audit-detail-event { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.security-audit-detail-event strong { overflow-wrap: anywhere; }
+.security-audit-detail-event time { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.security-audit-detail-event p { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.security-audit-detail-empty { margin: 0; color: var(--text-secondary); }
+.security-audit-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 0 2px; color: var(--text-secondary); font-size: 12px; }
+.security-audit-pagination .btn { min-height: 40px; }
+@media (max-width: 900px) { .security-audit-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+    .security-audit-header { flex-direction: column; }
+    .security-audit-header-actions .btn { flex: 1 1 auto; }
+    .security-audit-filter-grid { grid-template-columns: minmax(0, 1fr); }
+    .security-audit-advanced-grid { grid-template-columns: minmax(0, 1fr); }
+    .security-audit-dialog { inset: 0; width: 100%; height: 100dvh; border-radius: 0; }
+    .security-audit-detail-event { grid-template-columns: minmax(0, 1fr); }
+    .security-audit-detail-event time { white-space: normal; }
+}
+
+/* ------------------------------------------------------------------
+   N-11.2：移动端保持竖排筛选表单，只补热区与可达性。
+   产品口径已确认不做独立筛选抽屉，因此这里不改变交互结构，
+   只解决"手指点不中、键盘看不到焦点、长值撑破布局"三类问题。
+   ------------------------------------------------------------------ */
+
+/* 窄屏或触屏设备：所有可点控件抬到 44px 最小热区。
+   桌面鼠标环境保持 38px，避免无谓地拉高整页。 */
+@media (max-width: 600px), (pointer: coarse) {
+    .security-audit-filter-grid input,
+    .security-audit-filter-grid select { height: 44px; }
+    .security-audit-advanced > summary { min-height: 44px; }
+    .security-audit-filter-actions .btn,
+    .security-audit-group .btn,
+    .security-audit-pagination .btn,
+    .security-audit-state .btn { min-height: 44px; }
+    /* 筛选按钮占满一行：窄屏下"应用筛选/重置"并排会挤到点错 */
+    .security-audit-filter-actions { gap: 10px; }
+    .security-audit-filter-actions .btn { flex: 1 1 auto; }
+}
+
+/* 键盘可达性：折叠摘要此前没有任何焦点样式，Tab 过去看不出停在哪。 */
+.security-audit-advanced > summary:focus-visible,
+.security-audit-filter-grid input:focus-visible,
+.security-audit-filter-grid select:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--primary));
+    outline-offset: 2px;
+}
+
+/* 长值不撑破布局：模型名/会话键可能很长，select 与 scope 文本都要能换行或省略。 */
+.security-audit-filter-grid select { text-overflow: ellipsis; }
+.security-audit-scope, .security-audit-meta { overflow-wrap: anywhere; }
+.security-audit-notice { overflow-wrap: anywhere; }
+
+/* 200% 缩放：视口等效宽度变小后 4 列会挤成不可读的窄条，
+   提前在更宽的断点收成 2 列，保证放大后仍能正常填写。 */
+@media (max-width: 1100px) and (min-width: 901px) {
+    .security-audit-filter-grid,
+    .security-audit-advanced-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

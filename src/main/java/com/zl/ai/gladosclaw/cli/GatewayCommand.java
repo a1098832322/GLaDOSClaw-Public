@@ -12,7 +12,7 @@ import java.util.List;
  * 网关命令，启动 GLaDOS 网关服务器。
  * 
  * 核心功能：
- * - 启动完整的网关服务（通道、定时任务、心跳、Webhook、Web Console）
+ * - 启动完整的网关服务（通道、定时任务、AI 主动检查、Webhook、Web Console）
  * - 支持无 LLM Provider 启动，可通过 Web Console 后续配置
  * - 提供多通道消息接入（钉钉、飞书、QQ、Telegram、Discord 等）
  * - 内置 Web Console 管理界面
@@ -24,7 +24,7 @@ import java.util.List;
  * - WebhookServer：处理外部 Webhook 回调
  * - WebConsoleServer：提供 Web 管理界面
  * - CronService：定时任务调度
- * - HeartbeatService：心跳检测
+ * - HeartbeatService：AI 主动检查（内部兼容名称）
  * 
  * 使用场景：
  * - 生产环境部署，提供 24/7 服务
@@ -186,7 +186,7 @@ public class GatewayCommand extends CliCommand {
      */
     private void printServiceStatus() {
         System.out.println("✓ 定时任务服务已启动");
-        System.out.println("✓ 心跳服务已启动");
+        System.out.println("✓ AI 主动检查已启动");
         System.out.println("✓ 通道服务已启动");
     }
     

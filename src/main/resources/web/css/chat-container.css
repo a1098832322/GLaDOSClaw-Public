@@ -3,7 +3,7 @@
 /* Chat */
 .chat-container {
     display: flex;
-    height: calc(100vh - 140px);
+    height: var(--workspace-height);
     background: var(--card);
     border-radius: 12px;
     border: 1px solid var(--border);
@@ -19,10 +19,16 @@
     padding: 16px;
     display: flex;
     flex-direction: column;
+    min-height: 0;
+}
+
+.chat-history-controls {
+    flex: 0 0 auto;
 }
 
 .chat-history {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     margin-top: 12px;
 }
@@ -287,6 +293,155 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
+}
+
+.chat-mobile-toolbar {
+    display: none;
+}
+
+#chatMessageSelectionToolbar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    min-height: 50px;
+    padding: 5px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface, var(--card-reading, var(--card)));
+    box-sizing: border-box;
+}
+
+#chatMessageSelectionToolbar.is-selecting {
+    justify-content: space-between;
+}
+
+#chatMessageSelectionToolbar [hidden] {
+    display: none !important;
+}
+
+#chatMessageSelectionToolbar .btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.2;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-start {
+    min-height: 38px;
+    padding: 0 13px;
+    gap: 7px;
+    background: transparent;
+    background-image: none;
+    border-color: var(--border-strong, var(--border));
+    color: var(--text);
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-start:hover:not(:disabled) {
+    background: var(--surface-subtle, var(--bg));
+    background-image: none;
+    border-color: var(--border-input, var(--border));
+    color: var(--text);
+    box-shadow: none;
+}
+
+.chat-message-selection-count {
+    display: inline-flex;
+    align-items: center;
+    min-width: 96px;
+    margin-right: auto;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-all,
+#chatMessageSelectionToolbar .chat-message-selection-done {
+    color: var(--text-secondary);
+    background: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-all:hover:not(:disabled),
+#chatMessageSelectionToolbar .chat-message-selection-done:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-subtle, var(--bg));
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-share {
+    min-width: 70px;
+    color: var(--text-on-accent, #fff);
+    background: var(--primary);
+    background-image: none;
+    border-color: var(--primary);
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-share:hover:not(:disabled) {
+    color: var(--text-on-accent, #fff);
+    background: var(--primary-hover, var(--primary));
+    background-image: none;
+    border-color: var(--primary-hover, var(--primary));
+    box-shadow: none;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-delete {
+    color: var(--error-strong, var(--error));
+    background: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-delete:hover:not(:disabled) {
+    color: var(--error-strong, var(--error));
+    background: var(--danger-surface, rgba(239, 68, 68, 0.08));
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-done {
+    margin-left: 2px;
+    padding-left: 15px;
+    border-left: 1px solid var(--border);
+    border-radius: 0 7px 7px 0;
+}
+
+#chatMessageSelectionToolbar .chat-message-selection-delete:disabled,
+#chatMessageSelectionToolbar .chat-message-selection-share:disabled {
+    color: var(--text-muted, var(--text-secondary));
+    background: var(--surface-subtle, var(--bg));
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+    opacity: 0.62;
+}
+
+.chat-task-status {
+    min-height: 18px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.chat-task-status[hidden] {
+    display: none;
+}
+
+.chat-drawer-backdrop {
+    display: none;
 }
 
 .chat-body {
@@ -554,12 +709,27 @@ body.dark-theme .message.chat-turn-focus .message-content {
 }
 .security-approval-panel {
     margin: 12px 16px 14px;
+    width: calc(100% - 32px);
     padding: 0 16px;
     border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
     border-left: 3px solid var(--warning);
     border-radius: 8px;
     background: color-mix(in srgb, var(--card) 94%, var(--warning));
     box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 7%, transparent);
+    max-width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    max-height: min(78vh, 680px);
+    /* 多卡超出面板高度时由面板滚动；展开的详情仍有自己的滚动口，
+       长命令/diff 不会把决策按钮挤出卡片外。 */
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.security-approval-panel:has(.security-approval-details[open]) {
+    height: min(78vh, 680px);
 }
 .security-approval-heading {
     display: flex;
@@ -602,7 +772,121 @@ body.dark-theme .message.chat-turn-focus .message-content {
     font-weight: 600;
     white-space: nowrap;
 }
+.security-grant-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--card));
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+.security-grant-status[hidden] {
+    display: none !important;
+}
+.security-grant-status-copy { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.security-grant-status-copy strong { color: var(--text); }
+.security-grant-status .btn { flex: 0 0 auto; min-height: 36px; }
+.security-audit-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin: 0 0 8px;
+    padding: 7px 10px;
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--primary) 6%, var(--card));
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.security-audit-status-indicator {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+}
+.security-audit-status[data-state="enabled"] .security-audit-status-indicator,
+.security-audit-status[data-state="auditing"] .security-audit-status-indicator {
+    background: var(--success, #2d9d78);
+}
+.security-audit-status[data-state="human"] .security-audit-status-indicator,
+.security-audit-status[data-state="warning"] .security-audit-status-indicator {
+    background: var(--warning, #c98428);
+}
+.security-audit-status[data-state="disabled"] .security-audit-status-indicator {
+    background: var(--text-tertiary, var(--text-secondary));
+}
+.security-audit-status[hidden] {
+    display: none !important;
+}
+.security-audit-status-body {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 4px;
+}
+.security-audit-status-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.security-audit-status-text { flex: 0 0 auto; }
+/* 审核中的真实命令：等宽胶囊，超长用省略号截断（flex 内收缩靠 min-width:0），完整命令在 title。 */
+.security-audit-inflight-command {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 1px 7px;
+    border: 1px solid color-mix(in srgb, var(--primary) 14%, var(--border));
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--card));
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.security-audit-inflight {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+}
+.security-audit-inflight-row {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.security-audit-inflight-row .security-audit-inflight-command { flex: 1 1 auto; }
+.security-audit-inflight-more {
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+/* 窄屏不展示审计横幅：状态收进工具栏"审计"chip，横幅按需求直接不渲染。 */
+@media (max-width: 768px) {
+    .security-audit-status {
+        display: none !important;
+    }
+}
 .security-approval-item { padding: 14px 0 15px; }
+.security-approval-panel > .security-approval-item {
+    display: flex;
+    /* 卡片一律按内容取高：均分/压缩面板高度（flex-basis 0）会让每张卡的内容叠到相邻卡上。
+       内容高于面板时由 .security-approval-panel 自己滚动。 */
+    flex: 0 0 auto;
+    min-height: 0;
+    flex-direction: column;
+}
 .security-approval-item + .security-approval-item { border-top: 1px solid var(--border); }
 .security-approval-item-header {
     display: flex;
@@ -618,9 +902,15 @@ body.dark-theme .message.chat-turn-focus .message-content {
     gap: 4px;
 }
 .security-approval-permission strong {
+    min-width: 0;
     overflow-wrap: anywhere;
     color: var(--text);
     font-size: 14px;
+}
+.security-approval-permission-type {
+    color: var(--text-secondary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
 }
 .security-approval-session {
     max-width: 48%;
@@ -642,7 +932,95 @@ body.dark-theme .message.chat-turn-focus .message-content {
     color: var(--text);
     font-size: 13px;
     line-height: 1.5;
+    min-width: 0;
 }
+.security-approval-reason > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.security-approval-details {
+    margin-top: 12px;
+    min-width: 0;
+    border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+.security-approval-details[open] {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(46vh, 420px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+.security-approval-details summary,
+.security-approval-diff summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+}
+.security-approval-details[open] > summary {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--card);
+}
+.security-approval-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    min-width: 0;
+    padding: 2px 0 10px;
+}
+.security-approval-detail-grid > div,
+.security-approval-scope-note,
+.security-approval-technical {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.security-approval-scope-note,
+.security-approval-technical,
+.security-approval-audit {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--bg-dark) 60%, transparent);
+}
+/* 安全审计 AI 结论：与命中规则同层展示，拒绝建议用警示色区分（§11.1）。 */
+.security-approval-audit {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    border-left: 3px solid var(--primary);
+}
+.security-approval-audit-deny { border-left-color: var(--warning-strong, var(--danger)); }
+.security-approval-audit-pending { color: var(--text-secondary); }
+.security-approval-audit-diagnostic { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+
+/* 审批卡状态行：审计中等非终态用次要色，避免看起来像已完成（§11.2）。 */
+.security-approval-status {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    margin-top: 8px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+.security-approval-technical { background: transparent; padding-left: 0; padding-right: 0; }
 .security-approval-detail-label {
     flex: 0 0 auto;
     font-weight: 600;
@@ -664,14 +1042,45 @@ body.dark-theme .message.chat-turn-focus .message-content {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+.security-approval-diff {
+    min-width: 0;
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+}
+.security-approval-diff-summary,
+.security-approval-legacy-note {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.security-approval-diff pre {
+    max-width: 100%;
+    max-height: 280px;
+    margin: 8px 0;
+    overflow: auto;
+    box-sizing: border-box;
+    white-space: pre;
+}
+.security-approval-diff pre code {
+    max-height: none;
+    min-width: max-content;
+    white-space: pre;
+    overflow: visible;
+}
+.security-approval-download { min-height: 44px; }
 .security-approval-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 14px;
     flex-wrap: wrap;
+    position: relative;
+    z-index: 1;
+    padding-top: 2px;
+    background: var(--card);
 }
-.security-approval-actions .btn { min-height: 34px; }
+.security-approval-actions .btn { min-height: 44px; }
 .security-approval-actions .btn-secondary { background: transparent; }
 .security-approval-reject {
     border: 1px solid color-mix(in srgb, var(--error) 45%, var(--border));
@@ -685,12 +1094,13 @@ body.dark-theme .message.chat-turn-focus .message-content {
 }
 
 @media (max-width: 560px) {
-    .security-approval-panel { margin: 10px 10px 12px; padding: 0 12px; }
+    .security-approval-panel { width: calc(100% - 20px); margin: 10px 10px 12px; padding: 0 12px; }
     .security-approval-item-header { flex-direction: column; gap: 10px; }
     .security-approval-session { max-width: 100%; align-items: flex-start; text-align: left; }
     .security-approval-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .security-approval-actions .btn { width: 100%; }
     .security-approval-reject { grid-column: 1 / -1; }
+    .security-approval-detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 380px) {
@@ -698,4 +1108,31 @@ body.dark-theme .message.chat-turn-focus .message-content {
     .security-approval-count { margin-left: auto; }
     .security-approval-actions { grid-template-columns: 1fr; }
     .security-approval-reject { grid-column: auto; }
+}
+
+@media (max-width: 768px) {
+    #chatMessageSelectionToolbar {
+        min-height: 48px;
+        gap: 8px;
+        padding: 5px 12px;
+    }
+
+    #chatMessageSelectionToolbar.is-selecting {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    #chatMessageSelectionToolbar .chat-message-selection-count {
+        flex: 1 0 100%;
+        min-width: 0;
+        margin-right: 0;
+    }
+
+    #chatMessageSelectionToolbar .btn {
+        min-height: 44px;
+        padding: 0 12px;
+    }
 }

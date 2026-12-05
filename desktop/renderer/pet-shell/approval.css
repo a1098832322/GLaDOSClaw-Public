@@ -1,0 +1,22 @@
+:root { font: 13px system-ui, sans-serif; color: #202833; background: #f7f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; justify-content: space-between; padding: 16px; border-bottom: 1px solid #d9dee5; background: white; }
+header strong { font-size: 16px; }
+#count { color: #697482; }
+nav { display: flex; gap: 6px; overflow-x: auto; padding: 8px 16px 0; }
+nav:empty { display: none; }
+main { padding: 12px 16px; flex: 1; min-height: 0; overflow: auto; }
+.field { margin: 0 0 14px; }
+.field strong { display: block; margin-bottom: 5px; color: #606c79; font-size: 12px; }
+.value { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+pre.value { margin: 0; padding: 9px; background: #e9edf1; border-radius: 4px; font: 12px ui-monospace, monospace; }
+footer { padding: 10px 16px 14px; border-top: 1px solid #d9dee5; background: white; }
+#actions { display: flex; flex-wrap: wrap; gap: 7px; }
+button { border: 1px solid #aeb8c3; border-radius: 4px; padding: 7px 9px; background: white; color: #202833; cursor: pointer; font: inherit; }
+button.primary { background: #2369c8; color: white; border-color: #2369c8; }
+button.danger { color: #a52727; border-color: #ce9f9f; }
+button[aria-pressed="true"] { border-color: #2369c8; color: #1858ad; }
+button:disabled { opacity: .5; cursor: default; }
+#error { color: #b32727; white-space: pre-wrap; margin-bottom: 8px; }
+#error:empty { display: none; }

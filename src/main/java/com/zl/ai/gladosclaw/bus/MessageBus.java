@@ -41,14 +41,16 @@ public class MessageBus {
     // 默认值增大以适应高并发场景，可通过 JVM 参数调整：
     // -Dglados.bus.inbound.queue.size=2000 -Dglados.bus.outbound.queue.size=2000
     private static final int DEFAULT_QUEUE_SIZE = 2000;
-    private static final int INBOUND_QUEUE_SIZE = Integer.getInteger(
+    private static final int CONFIGURED_INBOUND_QUEUE_SIZE = Integer.getInteger(
         "glados.bus.inbound.queue.size", DEFAULT_QUEUE_SIZE
     );
-    private static final int OUTBOUND_QUEUE_SIZE_PER_CHANNEL = Integer.getInteger(
+    private static final int CONFIGURED_OUTBOUND_QUEUE_SIZE_PER_CHANNEL = Integer.getInteger(
         "glados.bus.outbound.queue.size", DEFAULT_QUEUE_SIZE
     );
 
     private final LinkedBlockingQueue<InboundMessage> inbound;
+    private final int inboundQueueCapacity;
+    private final int outboundQueueCapacity;
 
     /**
      * 按 channel 分隔的出站队列，每个通道独立消费，避免跨通道消息互相干扰。
@@ -60,13 +62,29 @@ public class MessageBus {
     private final AtomicLong droppedInboundCount = new AtomicLong(0);
     private final AtomicLong droppedOutboundCount = new AtomicLong(0);
 
+    /** Result of a non-blocking publish attempt. */
+    public enum PublishResult {
+        ACCEPTED,
+        QUEUE_FULL
+    }
+
     public MessageBus() {
-        this.inbound = new LinkedBlockingQueue<>(INBOUND_QUEUE_SIZE);
+        this(CONFIGURED_INBOUND_QUEUE_SIZE, CONFIGURED_OUTBOUND_QUEUE_SIZE_PER_CHANNEL);
+    }
+
+    /** Deterministic capacity constructor used by queue back-pressure tests. */
+    public MessageBus(int inboundQueueCapacity, int outboundQueueCapacity) {
+        if (inboundQueueCapacity < 1 || outboundQueueCapacity < 1) {
+            throw new IllegalArgumentException("message bus queue capacities must be positive");
+        }
+        this.inboundQueueCapacity = inboundQueueCapacity;
+        this.outboundQueueCapacity = outboundQueueCapacity;
+        this.inbound = new LinkedBlockingQueue<>(inboundQueueCapacity);
         this.outboundByChannel = new ConcurrentHashMap<>();
 
         logger.info("MessageBus initialized", Map.of(
-            "inbound_queue_size", INBOUND_QUEUE_SIZE,
-            "outbound_queue_size_per_channel", OUTBOUND_QUEUE_SIZE_PER_CHANNEL
+            "inbound_queue_size", inboundQueueCapacity,
+            "outbound_queue_size_per_channel", outboundQueueCapacity
         ));
     }
 
@@ -80,13 +98,18 @@ public class MessageBus {
      * @throws BusClosedException 如果总线已关闭
      */
     public void publishInbound(InboundMessage message) {
+        tryPublishInbound(message);
+    }
+
+    /** Publishes an inbound message and reports whether it was actually queued. */
+    public PublishResult tryPublishInbound(InboundMessage message) {
         if (closed.get()) {
             throw new BusClosedException("MessageBus is closed, cannot publish inbound message");
         }
         
         // 检查队列使用率，如果超过 80% 则记录警告
         int queueSize = inbound.size();
-        int queueCapacity = INBOUND_QUEUE_SIZE;
+        int queueCapacity = inboundQueueCapacity;
         if (queueCapacity > 0 && (double) queueSize / queueCapacity > 0.8) {
             logger.warn("Inbound queue usage high", Map.of(
                 "channel", message.getChannel(),
@@ -107,13 +130,14 @@ public class MessageBus {
                 "total_dropped", dropped,
                 "recommendation", "Increase queue size with -Dglados.bus.inbound.queue.size=2000"
             ));
-            return;
+            return PublishResult.QUEUE_FULL;
         }
         logger.debug("Published inbound message", Map.of(
             "channel", message.getChannel(),
             "chat_id", message.getChatId(),
             "queue_size", inbound.size()
         ));
+        return PublishResult.ACCEPTED;
     }
 
     /**
@@ -163,6 +187,11 @@ public class MessageBus {
      * @throws BusClosedException 如果总线已关闭
      */
     public void publishOutbound(OutboundMessage message) {
+        tryPublishOutbound(message);
+    }
+
+    /** Publishes an outbound message and reports whether it was actually queued. */
+    public PublishResult tryPublishOutbound(OutboundMessage message) {
         if (closed.get()) {
             throw new BusClosedException("MessageBus is closed, cannot publish outbound message");
         }
@@ -170,7 +199,7 @@ public class MessageBus {
         
         // 检查队列使用率，如果超过 80% 则记录警告
         int queueSize = channelQueue.size();
-        int queueCapacity = OUTBOUND_QUEUE_SIZE_PER_CHANNEL;
+        int queueCapacity = outboundQueueCapacity;
         if (queueCapacity > 0 && (double) queueSize / queueCapacity > 0.8) {
             logger.warn("Outbound queue usage high", Map.of(
                 "channel", message.getChannel(),
@@ -190,13 +219,14 @@ public class MessageBus {
                 "total_dropped", dropped,
                 "recommendation", "Increase queue size with -Dglados.bus.outbound.queue.size=2000"
             ));
-            return;
+            return PublishResult.QUEUE_FULL;
         }
         logger.debug("Published outbound message", Map.of(
             "channel", message.getChannel(),
             "chat_id", message.getChatId(),
             "queue_size", channelQueue.size()
         ));
+        return PublishResult.ACCEPTED;
     }
 
     /**
@@ -287,11 +317,11 @@ public class MessageBus {
     public Map<String, Object> getQueueStats() {
         Map<String, Object> stats = new HashMap<>();
         stats.put("inbound_queue_size", inbound.size());
-        stats.put("inbound_queue_capacity", INBOUND_QUEUE_SIZE);
-        stats.put("inbound_usage_percent", INBOUND_QUEUE_SIZE > 0 
-            ? String.format("%.1f%%", (double) inbound.size() / INBOUND_QUEUE_SIZE * 100) 
+        stats.put("inbound_queue_capacity", inboundQueueCapacity);
+        stats.put("inbound_usage_percent", inboundQueueCapacity > 0
+            ? String.format("%.1f%%", (double) inbound.size() / inboundQueueCapacity * 100)
             : "N/A");
-        stats.put("outbound_queue_capacity", OUTBOUND_QUEUE_SIZE_PER_CHANNEL);
+        stats.put("outbound_queue_capacity", outboundQueueCapacity);
         stats.put("dropped_inbound", droppedInboundCount.get());
         stats.put("dropped_outbound", droppedOutboundCount.get());
         
@@ -302,9 +332,9 @@ public class MessageBus {
             LinkedBlockingQueue<OutboundMessage> queue = entry.getValue();
             outboundByChannelStats.put(channel, Map.of(
                 "size", queue.size(),
-                "capacity", OUTBOUND_QUEUE_SIZE_PER_CHANNEL,
-                "usage_percent", OUTBOUND_QUEUE_SIZE_PER_CHANNEL > 0
-                    ? String.format("%.1f%%", (double) queue.size() / OUTBOUND_QUEUE_SIZE_PER_CHANNEL * 100)
+                "capacity", outboundQueueCapacity,
+                "usage_percent", outboundQueueCapacity > 0
+                    ? String.format("%.1f%%", (double) queue.size() / outboundQueueCapacity * 100)
                     : "N/A"
             ));
         }
@@ -408,7 +438,7 @@ public class MessageBus {
     private LinkedBlockingQueue<OutboundMessage> getOrCreateOutboundQueue(String channel) {
         return outboundByChannel.computeIfAbsent(
             channel,
-            key -> new LinkedBlockingQueue<>(OUTBOUND_QUEUE_SIZE_PER_CHANNEL)
+            key -> new LinkedBlockingQueue<>(outboundQueueCapacity)
         );
     }
 }

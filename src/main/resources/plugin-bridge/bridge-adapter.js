@@ -142,6 +142,8 @@ function createHostRuntime() {
 }
 const hostRuntime = createHostRuntime();
 
+const mediaAdapters = new Map();
+
 function createApi() {
     return {
         registrationMode: 'full', runtime: hostRuntime, config: openclawConfig,
@@ -161,6 +163,12 @@ function createApi() {
         registerCommand: () => {},
         registerHook: (event, handler) => {
             if (event && typeof handler === 'function') bridgeHooks.set(event, handler);
+        },
+        registerMediaAdapter: (adapter) => {
+            const descriptor = typeof adapter?.describe === 'function' ? adapter.describe() : adapter?.descriptor;
+            if (!descriptor?.id || typeof adapter.submit !== 'function') throw new Error('Media adapter requires descriptor and submit');
+            if (mediaAdapters.has(descriptor.id)) throw new Error(`Duplicate media adapter: ${descriptor.id}`);
+            mediaAdapters.set(descriptor.id, { adapter, descriptor });
         },
         registerChannel: ({ plugin }) => { if (plugin?.id) channelPlugins.set(plugin.id, plugin); }
     };
@@ -260,7 +268,144 @@ async function sendChannel(params) {
     if (!plugin?.outbound?.sendText) throw new Error(`OpenClaw channel has no text sender: ${params.channel}`);
     openclawConfig = params.config || openclawConfig;
     const { cfg, accountId } = accountFor(params.channel, params);
-    return await plugin.outbound.sendText({ cfg, to: params.to, text: params.text || '', accountId, replyToId: params.replyToId });
+    const attachments = Array.isArray(params.attachments) ? params.attachments : [];
+
+    // 文本优先送达：媒体发送失败不得让文本一起丢失。
+    const textResult = await plugin.outbound.sendText({
+        cfg, to: params.to, text: params.text || '', accountId, replyToId: params.replyToId
+    });
+    if (attachments.length === 0) return textResult;
+
+    const caps = capabilitiesOf(plugin);
+    const sent = [];
+    const failed = [];
+    for (const attachment of attachments) {
+        const outcome = await sendAttachment(plugin, caps, cfg, accountId, params, attachment);
+        if (outcome.ok) sent.push(outcome.entry);
+        else failed.push(outcome.entry);
+    }
+    return { textSent: true, sent, failed };
+}
+
+/**
+ * 发送单个附件。优先按形态选择插件的专用发送器，其次回退到通用 sendMedia。
+ * 插件返回的是结构化结果而不是模糊字符串，便于核心区分成功与失败。
+ */
+async function sendAttachment(plugin, caps, cfg, accountId, params, attachment) {
+    const fileName = String(attachment?.fileName || 'attachment');
+    const kind = String(attachment?.kind || 'file').toLowerCase();
+    const mimeType = attachment?.mimeType ? String(attachment.mimeType) : '';
+    const mediaUrl = resolveMediaUrl(attachment, caps);
+    const entry = { kind, fileName, mimeType, sizeBytes: Number(attachment?.sizeBytes) || 0 };
+
+    if (!mediaUrl) {
+        return { ok: false, entry: { ...entry, reason: '附件缺少可用的内容或受控路径引用' } };
+    }
+    const declared = caps.maxAttachments > 0 && Number(attachment?.sizeBytes) > 0;
+    const limit = kind === 'image' ? caps.maxImageBytes : caps.maxFileBytes;
+    if (declared && limit > 0 && Number(attachment.sizeBytes) > limit) {
+        // 插件侧再校验一次：核心上限不能被插件的宽松声明放大
+        return { ok: false, entry: { ...entry, reason: `超过该平台单附件上限 ${Math.round(limit / 1048576)} MB` } };
+    }
+
+    const ctx = {
+        cfg, to: params.to, text: attachment?.caption || '', mediaUrl,
+        accountId, replyToId: params.replyToId
+    };
+    try {
+        let result;
+        if (kind === 'image' && typeof plugin.outbound.sendPhoto === 'function') {
+            result = await plugin.outbound.sendPhoto(ctx, mediaUrl);
+        } else if (kind === 'file' && typeof plugin.outbound.sendDocument === 'function') {
+            result = await plugin.outbound.sendDocument(ctx, mediaUrl);
+        } else if (typeof plugin.outbound.sendMedia === 'function') {
+            result = await plugin.outbound.sendMedia(ctx);
+        } else {
+            return { ok: false, entry: { ...entry, reason: '该插件未实现媒体发送接口' } };
+        }
+        const error = extractOutboundError(result);
+        return error ? { ok: false, entry: { ...entry, reason: error } } : { ok: true, entry };
+    } catch (error) {
+        return { ok: false, entry: { ...entry, reason: String(error?.message || error) } };
+    }
+}
+
+/** 插件既可能抛错、也可能在结果对象里返回 error 字段，两种都算失败。 */
+function extractOutboundError(result) {
+    if (result == null) return '插件未返回发送结果';
+    if (typeof result === 'object' && result.error) return String(result.error);
+    if (result.ok === false) return String(result.reason || '发送失败');
+    return null;
+}
+
+/**
+ * 选择传给插件的媒体地址：优先内联 data URL（平台无关、无路径越权风险），
+ * 其次受控工作空间路径。绝不读取宿主任意路径。
+ */
+function resolveMediaUrl(attachment, caps) {
+    const dataUrl = attachment?.dataUrl ? String(attachment.dataUrl) : '';
+    const workspacePath = attachment?.workspacePath ? String(attachment.workspacePath) : '';
+    if (dataUrl && caps.supportsDataUrl) return dataUrl;
+    if (workspacePath && caps.supportsLocalFileReference) return workspacePath;
+    // 插件没声明偏好时按"两者都试"的保守顺序：data URL 一定在插件工作目录语义内
+    return dataUrl || workspacePath || '';
+}
+
+/**
+ * 能力协商（FR-BOT-M03）。只做能力探测，不假设平台名称：
+ * 插件声明什么就报什么，未声明的一律为 false（核心据此退化为纯文本）。
+ */
+function capabilitiesOf(plugin) {
+    const outbound = plugin?.outbound || {};
+    const declared = plugin?.capabilities && typeof plugin.capabilities === 'object' ? plugin.capabilities : {};
+    const meta = plugin?.meta && typeof plugin.meta === 'object' ? plugin.meta : {};
+    const merged = { ...meta, ...declared };
+    const hasMediaSender = typeof outbound.sendMedia === 'function';
+    const imageSender = hasMediaSender || typeof outbound.sendPhoto === 'function';
+    const fileSender = hasMediaSender || typeof outbound.sendDocument === 'function';
+    return {
+        text: typeof outbound.sendText === 'function',
+        image: boolOr(merged.image, imageSender),
+        file: boolOr(merged.file, fileSender),
+        audio: boolOr(merged.audio, hasMediaSender),
+        video: boolOr(merged.video, hasMediaSender),
+        card: boolOr(merged.card, false),
+        markdown: boolOr(merged.markdown, false),
+        maxImageBytes: numberOr(merged.maxImageBytes, 0),
+        maxFileBytes: numberOr(merged.maxFileBytes, 0),
+        maxAttachments: numberOr(merged.maxAttachments, 0),
+        maxTurnBytes: numberOr(merged.maxTurnBytes, 0),
+        supportsDataUrl: boolOr(merged.supportsDataUrl, true),
+        supportsLocalFileReference: boolOr(merged.supportsLocalFileReference, false),
+        replyMode: typeof merged.replyMode === 'string' ? merged.replyMode : 'single'
+    };
+}
+
+function boolOr(value, fallback) {
+    return typeof value === 'boolean' ? value : fallback;
+}
+
+function numberOr(value, fallback) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+async function capabilitiesChannel(params) {
+    const plugin = channelPlugins.get(params.channel);
+    if (!plugin) throw new Error(`OpenClaw channel not found: ${params.channel}`);
+    return capabilitiesOf(plugin);
+}
+
+async function callMedia(method, params) {
+    const registered = mediaAdapters.get(params.adapter);
+    if (!registered) throw new Error(`Media adapter not registered: ${params.adapter}`);
+    const fn = registered.adapter[method];
+    if (typeof fn !== 'function') {
+        if (method === 'prepare') return { value: params.context };
+        if (method === 'outputs') return { value: params.context?.response };
+        if (method === 'cancel') return { value: null };
+        throw new Error(`Media adapter does not implement ${method}`);
+    }
+    return { value: await fn.call(registered.adapter, params.operation, params.context || {}, params.connection || {}) };
 }
 
 const handlers = {
@@ -269,6 +414,12 @@ const handlers = {
         if (!pluginModule) throw new Error('OpenClaw plugin module was not loaded');
         return { pong: true, node: process.version, plugin: pluginModule?.id || pluginModule?.name };
     },
+    'media.list': async () => ({ packages: [...mediaAdapters.values()].map(entry => entry.descriptor) }),
+    'media.prepare': params => callMedia('prepare', params),
+    'media.submit': params => callMedia('submit', params),
+    'media.query': params => callMedia('query', params),
+    'media.outputs': params => callMedia('outputs', params),
+    'media.cancel': params => callMedia('cancel', params),
     'tool.list': async () => ({ tools: bridgeTools.map(t => ({ name: t.name, description: t.description, parameters: t.parameters })) }),
     'tool.execute': async (params) => {
         const tool = bridgeTools.find(t => t.name === params.tool);
@@ -288,13 +439,14 @@ const handlers = {
     'config.get': async () => ({ config: openclawConfig }),
     'config.set': async (params) => {
         openclawConfig = params.config || {};
-        if (pluginRegistration) await pluginRegistration();
+        if (pluginRegistration) { mediaAdapters.clear(); await pluginRegistration(); }
         return { config: openclawConfig };
     },
     'channel.list': async () => ({ channels: [...channelPlugins.entries()].map(([id, p]) => ({
         id, meta: p.meta || {}, capabilities: p.capabilities || {}, configSchema: p.configSchema || null
     })) }),
-    'channel.start': startChannel, 'channel.stop': stopChannel, 'channel.send': sendChannel
+    'channel.start': startChannel, 'channel.stop': stopChannel, 'channel.send': sendChannel,
+    'channel.capabilities': capabilitiesChannel
 };
 
 (async () => {

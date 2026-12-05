@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.multiagent.TaskBoard;
+import lombok.RequiredArgsConstructor;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,13 +12,10 @@ import java.util.stream.Collectors;
 /**
  * 任务看板工具 — 允许 Agent 直接操作团队任务（标记完成、取消、查看）。
  */
+@RequiredArgsConstructor
 public class TaskBoardTool implements Tool {
 
     private final MultiAgentService multiAgentService;
-
-    public TaskBoardTool(MultiAgentService multiAgentService) {
-        this.multiAgentService = multiAgentService;
-    }
 
     @Override public String name() { return "task_board"; }
 
@@ -74,6 +72,9 @@ public class TaskBoardTool implements Tool {
                 });
                 if (ok) {
                     multiAgentService.recordPerformanceEvent(teamId, actorId, "taskDone");
+                    // 最后任务经此工具完成时也要触发本轮完成性检查（UX-02）：
+                    // 否则看板全部 DONE 后不会进入队长汇报/评分结算闭环。
+                    multiAgentService.notifyTaskBoardChanged(teamId);
                 }
                 yield ok ? "✅ 任务已标记为完成" : "❌ 标记失败（任务未找到或已取消）";
             }

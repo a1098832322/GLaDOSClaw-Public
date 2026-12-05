@@ -2,6 +2,7 @@ package com.zl.ai.gladosclaw.plugin;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,7 @@ public class PluginBridge implements AutoCloseable {
     private Thread stderrReader;
     private final Map<String, CompletableFuture<BridgeProtocol.Response>> pendingRequests = new ConcurrentHashMap<>();
     private ExecutorService executor;
+    @Getter
     private volatile String lastError;
     private final CopyOnWriteArrayList<Consumer<BridgeProtocol.Event>> eventListeners = new CopyOnWriteArrayList<>();
 
@@ -185,7 +187,21 @@ public class PluginBridge implements AutoCloseable {
 
     public boolean isRunning() { return running.get(); }
     public long getPid() { return process != null ? process.pid() : -1; }
-    public String getLastError() { return lastError; }
+
+    /** 注册 Bridge 主动事件监听器，例如 channel.inbound。 */
+    public void setEventListener(Consumer<BridgeProtocol.Event> listener) {
+        eventListeners.clear();
+        if (listener != null) eventListeners.add(listener);
+    }
+
+    /** Adds a listener without replacing listeners registered by other channels of the same plugin. */
+    public void addEventListener(Consumer<BridgeProtocol.Event> listener) {
+        if (listener != null) eventListeners.addIfAbsent(listener);
+    }
+
+    public void removeEventListener(Consumer<BridgeProtocol.Event> listener) {
+        if (listener != null) eventListeners.remove(listener);
+    }
 
     /** 注册 Bridge 主动事件监听器，例如 channel.inbound。 */
     public void setEventListener(Consumer<BridgeProtocol.Event> listener) {

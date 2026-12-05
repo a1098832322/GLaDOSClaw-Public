@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -109,7 +110,7 @@ public class VariantManager {
      *
      * @param prompt 新的活跃 Prompt
      */
-    public void setActivePrompt(String prompt) {
+    public synchronized void setActivePrompt(String prompt) {
         if (activePrompt != null && !activePrompt.isBlank()) {
             archiveCurrentVersion();
         }
@@ -126,20 +127,14 @@ public class VariantManager {
      * @param variantId 变体 ID
      * @return 激活成功返回 true
      */
-    public boolean activateVariant(String variantId) {
-        PromptVariantInfo variant = variants.get(variantId);
-        if (variant == null) {
-            return false;
-        }
-        setActivePrompt(variant.prompt);
-        logger.info("Manually activated variant", Map.of("id", variantId));
-        return true;
+    public synchronized boolean activateVariant(String variantId) {
+        return applyVariant(variantId);
     }
 
     /**
      * 清除活跃优化，恢复默认。
      */
-    public void clearOptimization() {
+    public synchronized void clearOptimization() {
         if (activePrompt != null) {
             archiveCurrentVersion();
         }
@@ -167,9 +162,12 @@ public class VariantManager {
      * @param score     评分
      * @param metadata  元数据
      */
-    public void saveVariant(String variantId, String prompt, double score, Map<String, Object> metadata) {
+    public synchronized void saveVariant(String variantId, String prompt, double score, Map<String, Object> metadata) {
+        Map<String, Object> normalizedMetadata = new HashMap<>();
+        if (metadata != null) normalizedMetadata.putAll(metadata);
+        normalizedMetadata.putIfAbsent("state", "PENDING");
         PromptVariantInfo info = new PromptVariantInfo(variantId, prompt, score,
-                Instant.now(), metadata != null ? metadata : new HashMap<>());
+                Instant.now(), normalizedMetadata);
         variants.put(variantId, info);
         persistVariants();
         logger.debug("Saved prompt variant", Map.of("id", variantId, "score", score));
@@ -181,7 +179,7 @@ public class VariantManager {
      * @param variantId 变体 ID
      * @return 变体信息，不存在返回 null
      */
-    public PromptVariantInfo getVariant(String variantId) {
+    public synchronized PromptVariantInfo getVariant(String variantId) {
         return variants.get(variantId);
     }
 
@@ -190,21 +188,21 @@ public class VariantManager {
      *
      * @return 变体集合（只读视图）
      */
-    public Collection<PromptVariantInfo> getAllVariants() {
-        return Collections.unmodifiableCollection(variants.values());
+    public synchronized Collection<PromptVariantInfo> getAllVariants() {
+        return Collections.unmodifiableCollection(new ArrayList<>(variants.values()));
     }
 
     /**
      * 获取变体数量。
      */
-    public int getVariantCount() {
+    public synchronized int getVariantCount() {
         return variants.size();
     }
 
     /**
      * 获取当前版本号。
      */
-    public int getCurrentVersion() {
+    public synchronized int getCurrentVersion() {
         return currentVersion;
     }
 
@@ -245,7 +243,7 @@ public class VariantManager {
             VariantsData data = new VariantsData();
             data.currentVersion = currentVersion;
             data.variants = new ArrayList<>(variants.values());
-            Files.writeString(Paths.get(variantsFile), objectMapper.writeValueAsString(data));
+            writeAtomically(Paths.get(variantsFile), objectMapper.writeValueAsString(data));
         } catch (IOException e) {
             logger.error("Failed to persist variants", Map.of("error", e.getMessage()));
         }
@@ -256,7 +254,7 @@ public class VariantManager {
             return;
         }
         try {
-            Files.writeString(Paths.get(activeFile), activePrompt);
+            writeAtomically(Paths.get(activeFile), activePrompt);
         } catch (IOException e) {
             logger.error("Failed to persist active prompt", Map.of("error", e.getMessage()));
         }
@@ -282,10 +280,12 @@ public class VariantManager {
             if (!Files.exists(historyPath)) {
                 return;
             }
-            List<Path> versions = Files.list(historyPath)
-                    .filter(Files::isRegularFile)
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString(), Comparator.reverseOrder()))
-                    .collect(Collectors.toList());
+            List<Path> versions;
+            try (var stream = Files.list(historyPath)) {
+                versions = stream.filter(Files::isRegularFile)
+                        .sorted(Comparator.comparing(p -> p.getFileName().toString(), Comparator.reverseOrder()))
+                        .collect(Collectors.toList());
+            }
 
             int maxVersions = config.getMaxHistoryVersions();
             for (int i = maxVersions; i < versions.size(); i++) {
@@ -302,6 +302,20 @@ public class VariantManager {
             Files.createDirectories(Paths.get(historyDir));
         } catch (IOException e) {
             logger.warn("Failed to create prompt directories: " + e.getMessage());
+        }
+    }
+
+    private void writeAtomically(Path target, String content) throws IOException {
+        Path tmp = Files.createTempFile(target.getParent(), ".prompt-", ".tmp");
+        try {
+            Files.writeString(tmp, content);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 
@@ -339,32 +353,57 @@ public class VariantManager {
         }
     }
 
-    /** 应用指定变体为当前 Prompt，应用后自动移除该变体 */
-    public boolean applyVariant(String variantId) {
+    /** 应用指定变体并保留 ADOPTED 历史，避免“已采用”与“已删除”混淆。 */
+    public synchronized boolean applyVariant(String variantId) {
         PromptVariantInfo variant = variants.get(variantId);
         if (variant == null || variant.prompt == null) return false;
-        try {
-            Files.writeString(Paths.get(activeFile), variant.prompt);
-            variants.remove(variantId);
+        setActivePrompt(variant.prompt);
+        markState(variant, "ADOPTED");
+        variant.metadata.put("adoptedAt", Instant.now().toString());
+        saveAllVariants();
+        logger.info("Prompt variant applied", Map.of("variantId", variantId));
+        return true;
+    }
+
+    /** 拒绝指定变体并保留历史状态，便于审计与准确计算待处理建议。 */
+    public synchronized boolean removeVariant(String variantId) {
+        PromptVariantInfo removed = variants.get(variantId);
+        if (removed != null) {
+            markState(removed, "REJECTED");
+            removed.metadata.put("rejectedAt", Instant.now().toString());
             saveAllVariants();
-            currentVersion++;
-            logger.info("Prompt variant applied and removed", Map.of("variantId", variantId));
+            logger.info("Prompt variant rejected", Map.of("variantId", variantId));
+            return true;
+        }
+        return false;
+    }
+
+    /** Restores the most recent archived active prompt, if one exists. */
+    public synchronized boolean rollback() {
+        try {
+            Path historyPath = Paths.get(historyDir);
+            if (!Files.isDirectory(historyPath)) return false;
+            Path previous;
+            try (var stream = Files.list(historyPath)) {
+                previous = stream.filter(Files::isRegularFile)
+                        .sorted(Comparator.comparing(p -> p.getFileName().toString(), Comparator.reverseOrder()))
+                        .findFirst().orElse(null);
+            }
+            if (previous == null) return false;
+            String prompt = Files.readString(previous);
+            if (prompt.isBlank()) return false;
+            setActivePrompt(prompt);
+            logger.info("Prompt optimization rolled back", Map.of("source", previous.getFileName().toString()));
             return true;
         } catch (IOException e) {
-            logger.error("Failed to apply variant", Map.of("variantId", variantId, "error", e.getMessage()));
+            logger.warn("Failed to roll back prompt optimization: " + e.getMessage());
             return false;
         }
     }
 
-    /** 删除指定变体 */
-    public boolean removeVariant(String variantId) {
-        PromptVariantInfo removed = variants.remove(variantId);
-        if (removed != null) {
-            saveAllVariants();
-            logger.info("Prompt variant removed", Map.of("variantId", variantId));
-            return true;
-        }
-        return false;
+    private static void markState(PromptVariantInfo variant, String state) {
+        if (variant.metadata == null) variant.metadata = new HashMap<>();
+        variant.metadata.put("state", state);
     }
 
     private void saveAllVariants() {

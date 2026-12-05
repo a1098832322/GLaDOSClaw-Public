@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gladosclaw.local/schemas/pack.schema.json",
+  "title": "GLaDOSClaw Capability Pack manifest",
+  "description": "pack.json 清单 schema。额外字段一律拒绝；能力包只能收紧权限，不能声明模型、Provider、钩子、审批模式或新工具。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "name",
+    "description",
+    "icon",
+    "domains",
+    "status",
+    "triggers",
+    "requires",
+    "budget",
+    "generator"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,32}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 32
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 200
+    },
+    "icon": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,32}$"
+      },
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true
+    },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "published"]
+    },
+    "triggers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keywords", "patterns", "negative", "minScore"],
+      "properties": {
+        "keywords": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zh", "en"],
+          "properties": {
+            "zh": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 2, "maxLength": 32 },
+              "minItems": 3,
+              "maxItems": 64,
+              "uniqueItems": true
+            },
+            "en": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 2, "maxLength": 64 },
+              "minItems": 0,
+              "maxItems": 64,
+              "uniqueItems": true
+            }
+          }
+        },
+        "patterns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "negative": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 2, "maxLength": 32 },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "minScore": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bins", "python", "tools", "skills"],
+      "properties": {
+        "bins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["anyOf", "hint"],
+            "properties": {
+              "anyOf": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "hint": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 300
+              }
+            }
+          }
+        },
+        "python": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["python3", "python"]
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read_file",
+              "edit_file",
+              "write_file",
+              "search_code",
+              "exec",
+              "spawn",
+              "view_image",
+              "generate_image",
+              "generate_video",
+              "ask_user",
+              "knowledge_base_search",
+              "web_search",
+              "web_fetch"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{2,64}$"
+          },
+          "uniqueItems": true
+        },
+        "models": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["image", "video"] },
+          "uniqueItems": true
+        }
+      }
+    },
+    "suggests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packs"],
+      "properties": {
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{2,32}$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "properties": {
+        "thinking": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level"],
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": ["minimal", "low", "medium", "high", "xhigh", "max"]
+            }
+          }
+        }
+      }
+    },
+    "checklist": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 4, "maxLength": 160 },
+      "minItems": 3,
+      "maxItems": 5
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxPromptTokens"],
+      "properties": {
+        "maxPromptTokens": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 1500
+        }
+      }
+    },
+    "mcpServers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "type", "endpoint"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9-]{2,32}$" },
+          "description": { "type": "string", "maxLength": 300 },
+          "type": { "type": "string", "enum": ["sse", "streamable-http"] },
+          "endpoint": { "type": "string", "format": "uri" },
+          "timeout": { "type": "integer", "minimum": 1000, "maximum": 300000 }
+        }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blueprintHash", "generatorVersion", "model", "generatedAt"],
+      "properties": {
+        "blueprintHash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generatorVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 package com.zl.ai.gladosclaw.mcp;
 
+import com.zl.ai.gladosclaw.net.ProxySupport;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -44,7 +45,7 @@ public class StreamableHttpMCPClient extends AbstractMCPClient {
         this.endpoint = endpoint;
         this.apiKey = apiKey;
 
-        this.httpClient = new OkHttpClient.Builder()
+        this.httpClient = ProxySupport.apply(new OkHttpClient.Builder())
                 .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)

@@ -34,6 +34,8 @@ class SubagentManagerFailureTest {
         assertEquals("failed", task.getStatus());
         assertEquals("LLM_AUTH", task.getFailureCode());
         assertTrue(task.getFailureDetail().contains("[REDACTED]"));
+        assertEquals(task.getFailureDetail(), task.getDiagnostic());
+        assertTrue(task.getDiagnostic().length() <= 500);
         assertFalse(result.contains("sk-sensitive-secret"));
         assertTrue(result.contains("LLM_AUTH"));
         manager.shutdown();

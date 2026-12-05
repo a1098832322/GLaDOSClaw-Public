@@ -1,0 +1,39 @@
+{"text": "把这份销售数据做个表格，按地区汇总加合计", "expected": ["office"]}
+{"text": "帮我处理表格：把这列拆成姓和名两列", "expected": ["office"]}
+{"text": "用这份数据做报表，Excel 里带公式的那种", "expected": ["office"]}
+{"text": "帮我把这份 Word 文档排版一下，标题层级要规范", "expected": ["office"]}
+{"text": "把这三份 PDF 合并 PDF 成一个文件", "expected": ["office"]}
+{"text": "帮我做个表格，统计每个部门的加班时长", "expected": ["office"]}
+{"text": "做 PPT 十页以内，内容按这份提纲来", "expected": ["office"]}
+{"text": "生成 Word 版的会议纪要，发给大家", "expected": ["office"]}
+{"text": "改 PPT：把第 3 页的图表换成新的数据", "expected": ["office"]}
+{"text": "Excel 里这个 vlookup 老是报错，帮我看看表格公式哪错了", "expected": ["office"]}
+{"text": "导出 PDF 版本，加密不让复制", "expected": ["office"]}
+{"text": "帮我把 quarterly.xlsx 里的空行清掉再统计", "expected": ["office"]}
+{"text": "做幻灯片：产品发布会开场 5 页", "expected": ["office"]}
+{"text": "把这份 CSV 转成 Excel，数据类型别搞错", "expected": ["office"]}
+{"text": "把 annual-report.docx 里的表格数据汇总到新表格", "expected": ["office"]}
+{"text": "填表：把系统导出的问卷结果填进这个模板", "expected": ["office"]}
+{"text": "帮我拆分 PDF，每 50 页一个文件", "expected": ["office"]}
+{"text": "整理表格：三个来源的库存数据合并去重", "expected": ["office"]}
+{"text": "统计报表要发领导的，版式干净一点", "expected": ["office"]}
+{"text": "把汇报材料转成 PDF 再合并成一个包", "expected": ["office"]}
+{"text": "帮我写篇文章发到公司内网", "expected": ["writing"]}
+{"text": "帮我建模一个机械零件准备打印", "expected": ["modeling-3d"]}
+{"text": "渲染图太暗了，帮我调亮一点", "expected": []}
+{"text": "帮我做个视频，把这些照片串起来", "expected": []}
+{"text": "帮我改代码，这个宏运行报错", "expected": ["coding"]}
+{"text": "润色这段文字，更有感染力", "expected": []}
+{"text": "帮我画一张主视觉海报", "expected": ["image-gen"]}
+{"text": "生成一张产品的概念图", "expected": ["image-gen"]}
+{"text": "写代码读取这个 PDF 里的文字", "expected": ["coding"]}
+{"text": "打印店能打铜版纸吗", "expected": []}
+{"text": "帮我写个爬虫抓表格数据", "expected": []}
+{"text": "修复 Excel 读取代码的空指针异常", "expected": ["coding"]}
+{"text": "制作视频展示这份报表的内容", "expected": ["video-gen"]}
+{"text": "给财务软件写单元测试", "expected": ["testing", "coding"]}
+{"text": "PDF 阅读器打不开怎么办", "expected": []}
+{"text": "教我数据透视表的原理，不需要修改文件", "expected": []}
+{"text": "打印店可以装订 PDF 吗", "expected": []}
+{"text": "Excel 和数据库有什么区别", "expected": []}
+{"text": "办公电脑连不上网络", "expected": []}

@@ -1,0 +1,91 @@
+/* 任务页：聚合视图。红线：正文 13px 不加粗、1px 发丝线分层、卡片零阴影、强调色克制。 */
+
+.tasks-page { position: relative; }
+.tasks-toolbar { flex: none; }
+.tasks-select { width: auto; min-width: 112px; height: 30px; }
+.tasks-refresh { width: 30px; height: 30px; }
+.tasks-refresh.is-spinning svg { animation: spin .8s linear infinite; }
+
+.tasks-body { display: flex; flex-direction: column; gap: var(--sp-4); transition: padding-right var(--dur-panel) var(--ease); }
+.tasks-has-drawer .tasks-body { padding-right: calc(min(440px, 92%) + var(--sp-4)); }
+@media (max-width: 900px) { .tasks-has-drawer .tasks-body { padding-right: var(--sp-5); } }
+
+.tasks-errors { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tasks-errors:empty { display: none; }
+.tasks-srcerr { display: flex; align-items: center; gap: var(--sp-3); }
+.tasks-srcerr-text { flex: 1; min-width: 0; }
+.tasks-srcerr .btn { border-color: var(--error); color: var(--error); background: transparent; }
+
+.tasks-group-title { display: flex; align-items: center; gap: var(--sp-2); }
+.tasks-group-count { color: var(--text-muted); }
+.tasks-list-col { gap: var(--sp-2); }
+.tasks-more { align-self: center; margin-top: var(--sp-2); }
+
+/* ---------- 行卡片 ---------- */
+.tasks-card {
+    display: flex; align-items: center; gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card);
+    cursor: pointer;
+    transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease;
+}
+.tasks-card:hover { border-color: var(--border-strong); }
+.tasks-card.is-open { border-color: var(--primary); }
+.tasks-card.is-flash { animation: tasks-flash 2.4s ease; }
+@keyframes tasks-flash { 0%, 60% { border-color: var(--primary); background: var(--primary-soft); } 100% { border-color: var(--border); background: var(--surface); } }
+.tasks-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tasks-card-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tasks-card-name { color: var(--text-primary); min-width: 0; }
+.tasks-type { flex: none; gap: 4px; }
+.tasks-type .icon { width: 12px; height: 12px; }
+.tasks-card-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.tasks-btn-warn:hover:not(:disabled) { color: var(--error); border-color: var(--error); }
+
+.tasks-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: var(--fs-small); color: var(--text-secondary); min-width: 0; }
+.tasks-status { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); }
+.tasks-sep { color: var(--text-muted); }
+.tasks-mono { font-size: var(--fs-micro); padding: 0 5px; border-radius: 4px; background: var(--surface-strong); color: var(--text-secondary); }
+.tasks-note { font-size: var(--fs-small); color: var(--text-muted); }
+
+.tasks-loading, .tasks-empty { flex: none; }
+
+/* ---------- 详情抽屉（页面内，发丝线分层，无阴影） ---------- */
+.tasks-drawer {
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 5;
+    width: min(440px, 92%);
+    display: flex; flex-direction: column;
+    background: var(--surface); border-left: 1px solid var(--border-strong);
+    animation: tasks-drawer-in var(--dur-panel) var(--ease);
+}
+@keyframes tasks-drawer-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.tasks-drawer-head { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border-bottom: 1px solid var(--border); flex: none; }
+.tasks-drawer-headmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tasks-drawer-title { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-title); }
+.tasks-drawer-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); }
+.tasks-drawer-body[data-gone="1"]::before { content: "该任务已不在列表中（可能已被清理）"; color: var(--text-muted); font-size: var(--fs-small); }
+.tasks-drawer-foot { display: flex; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border); flex: none; }
+.tasks-drawer-foot:empty { display: none; }
+.tasks-dloading { display: flex; align-items: center; gap: var(--sp-2); }
+.tasks-dsec .section-title { margin-bottom: 6px; }
+
+.tasks-kv { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px var(--sp-3); margin: 0; font-size: var(--fs-small); }
+.tasks-kv dt { color: var(--text-secondary); }
+.tasks-kv dd { margin: 0; color: var(--text-primary); word-break: break-word; }
+
+.tasks-pre { margin: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); font-family: var(--font-mono); font-size: var(--fs-small); white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+.tasks-md { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); max-height: 320px; overflow: auto; }
+.tasks-list { margin: 0; padding-left: 18px; font-size: var(--fs-small); color: var(--text-secondary); }
+.tasks-links { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.tasks-events { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control); max-height: 300px; overflow: auto; }
+.tasks-events li { display: flex; gap: var(--sp-2); padding: 6px var(--sp-3); font-size: var(--fs-small); border-bottom: 1px solid var(--border); }
+.tasks-events li:last-child { border-bottom: 0; }
+.tasks-ev-time { color: var(--text-muted); flex: none; font-family: var(--font-mono); }
+.tasks-ev-state { color: var(--text-secondary); flex: none; }
+.tasks-ev-sum { color: var(--text-primary); min-width: 0; word-break: break-word; }
+
+@media (max-width: 760px) {
+    .tasks-card { flex-direction: column; align-items: stretch; }
+    .tasks-card-actions { justify-content: flex-end; }
+}

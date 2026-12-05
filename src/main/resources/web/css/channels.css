@@ -1,0 +1,40 @@
+.channel-card-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.pairing-modal-body { max-height:none; overflow:auto; }
+.pairing-manager { min-width:0; display:flex; flex-direction:column; gap:16px; }
+.pairing-intro { margin:0; color:var(--text-secondary); line-height:1.7; }
+.pairing-approve-row { display:flex; gap:16px; align-items:flex-end; margin:0; padding:16px; border:1px solid var(--border); border-radius:8px; background:var(--bg-dark); }
+.pairing-code-field { flex:1 1 280px; min-width:220px; }
+.pairing-code-field label { display:block; margin-bottom:7px; color:var(--text-secondary); font-size:12px; font-weight:600; }
+.pairing-code-field .form-control { width:100%; min-width:0; }
+.pairing-action-group { display:flex; flex:0 0 auto; flex-wrap:wrap; gap:8px; }
+.pairing-action-group .btn { white-space:nowrap; }
+.pairing-table-wrap { overflow-x:auto; margin-top:0; border:1px solid var(--border); border-radius:8px; }
+.pairing-table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; border-spacing:0; }
+.pairing-table .pairing-col-user { width:42%; }
+.pairing-table .pairing-col-status { width:14%; }
+.pairing-table .pairing-col-time { width:17%; }
+.pairing-table .pairing-col-action { width:10%; }
+.pairing-table th, .pairing-table td { box-sizing:border-box; padding:12px 14px; }
+.pairing-table th { white-space:nowrap; }
+.pairing-table td { vertical-align:middle; }
+.pairing-select-all { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+.pairing-status-pending { background:#fef3c7; color:#92400e; }
+.pairing-status-approved { background:#dcfce7; color:#166534; }
+.pairing-status-expired, .pairing-status-revoked { background:#f1f5f9; color:#475569; }
+.pairing-status-rejected { background:#fee2e2; color:#991b1b; }
+.pairing-status-pending::before, .pairing-status-approved::before, .pairing-status-expired::before, .pairing-status-revoked::before { background:currentColor; }
+.pairing-status-rejected::before { background:currentColor; }
+.pairing-user-cell { min-width:0; }
+.pairing-user-id { display:inline-block; max-width:calc(100% - 30px); vertical-align:middle; overflow-wrap:anywhere; word-break:break-word; white-space:normal; }
+.pairing-user-cell input { margin-right:8px; accent-color:var(--primary); }
+.pairing-status-cell, .pairing-action-cell { white-space:nowrap; }
+.pairing-time-cell { white-space:normal; overflow-wrap:anywhere; }
+.pairing-message { min-height:20px; }
+@media (max-width: 560px) {
+    .pairing-approve-row { align-items:stretch; flex-direction:column; padding:12px; }
+    .pairing-code-field { min-width:0; }
+    .pairing-action-group { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .pairing-action-group .btn { width:100%; }
+    .pairing-action-group #pairingRefreshButton { grid-column:1 / -1; }
+    .pairing-table { min-width:760px; }
+}

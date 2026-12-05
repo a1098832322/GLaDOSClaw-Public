@@ -86,6 +86,10 @@ public abstract class BaseChannel implements Channel {
      */
     protected InboundMessage handleMessage(String senderId, String chatId, String content, 
                                            List<String> media, Map<String, String> metadata) {
+        if (senderId == null || senderId.isBlank() || chatId == null || chatId.isBlank()) {
+            logger.warn("Message rejected because sender or chat ID is missing");
+            return null;
+        }
         if (!isAllowed(senderId)) {
             logger.debug("Message from unauthorized sender ignored", Map.of("sender_id", senderId));
             return null;

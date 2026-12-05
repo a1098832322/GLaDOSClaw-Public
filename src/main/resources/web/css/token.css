@@ -18,6 +18,13 @@
     padding: 8px 14px;
 }
 
+/* 时区说明：常显，避免用户误读日期边界 */
+.token-timezone-hint {
+    margin: -12px 0 20px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
 .token-date-picker {
     position: relative;
 }
@@ -27,7 +34,8 @@
     align-items: center;
     justify-content: space-between;
     min-width: 126px;
-    height: 30px;
+    /* 与同排 42px 刷新按钮对齐：触发区 + 上下内边距 = 26 + 8*2 = 42px */
+    height: 26px;
     gap: 10px;
     padding: 4px 6px;
     border: 1px solid transparent;
@@ -289,7 +297,7 @@ body.dark-theme .token-calendar-select:focus-visible {
 }
 
 .token-section {
-    background: var(--card);
+    background: var(--card-reading, var(--card));
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 20px;

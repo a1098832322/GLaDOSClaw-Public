@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration;
 
 import com.zl.ai.gladosclaw.collaboration.workflow.WorkflowDefinition;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,54 +64,87 @@ public class CollaborationConfig {
     }
 
     /** 协同模式 */
+    @Getter
+    @Setter
     private Mode mode;
 
     /** 讨论风格（仅 DISCUSS 模式有效，null 表示由策略自动选择） */
+    @Getter
+    @Setter
     private DiscussStyle discussStyle;
 
     /** 任务风格（仅 TASKS 模式有效，null 表示默认 PARALLEL） */
+    @Getter
+    @Setter
     private TasksStyle tasksStyle;
 
     /** 协同目标/主题 */
+    @Getter
+    @Setter
     private String goal;
 
     /** 最大轮次（讨论类模式使用） */
+    @Getter
+    @Setter
     private int maxRounds;
 
     /** 参与角色定义 */
+    @Getter
+    @Setter
     private List<AgentRole> roles;
 
     /** 分层决策专用配置 */
+    @Getter
+    @Setter
     private HierarchyConfig hierarchy;
 
     /** 团队协作专用：任务列表 */
+    @Getter
+    @Setter
     private List<TeamTask> tasks;
 
     /** 共识决策专用：共识阈值（0.0-1.0） */
+    @Getter
+    @Setter
     private double consensusThreshold;
 
     /** 通用工作流定义 */
+    @Getter
+    @Setter
     private WorkflowDefinition workflow;
 
     /** Token 预算上限（0 表示不限制） */
+    @Getter
+    @Setter
     private long maxTokenBudget;
 
     /** Human-in-the-Loop 审批回调（null 表示不需要审批） */
+    @Getter
+    @Setter
     private transient ApprovalCallback approvalCallback;
 
     /** 是否启用优雅降级（协同失败时自动降级为单 Agent 模式） */
+    @Getter
+    @Setter
     private boolean fallbackEnabled;
 
     /** 动态路由模式专用：Router Agent 的角色定义 */
+    @Getter
+    @Setter
     private AgentRole routerRole;
 
     /** 是否启用自反馈循环（Workflow 执行后由 Critic Agent 评估） */
+    @Getter
+    @Setter
     private boolean selfReflectionEnabled;
 
     /** 自反馈最大重试次数 */
+    @Getter
+    @Setter
     private int maxReflectionRetries;
 
     /** 扩展元数据（用于传递不适合作为一等字段的配置，如主 Agent 上下文摘要） */
+    @Getter
     private Map<String, String> metadata;
 
     public CollaborationConfig() {
@@ -248,136 +283,7 @@ public class CollaborationConfig {
     }
 
     // -------------------------------------------------------------------------
-    // Getters and Setters
     // -------------------------------------------------------------------------
-
-    public Mode getMode() {
-        return mode;
-    }
-
-    public void setMode(Mode mode) {
-        this.mode = mode;
-    }
-
-    public DiscussStyle getDiscussStyle() {
-        return discussStyle;
-    }
-
-    public void setDiscussStyle(DiscussStyle discussStyle) {
-        this.discussStyle = discussStyle;
-    }
-
-    public TasksStyle getTasksStyle() {
-        return tasksStyle;
-    }
-
-    public void setTasksStyle(TasksStyle tasksStyle) {
-        this.tasksStyle = tasksStyle;
-    }
-
-    public String getGoal() {
-        return goal;
-    }
-
-    public void setGoal(String goal) {
-        this.goal = goal;
-    }
-
-    public int getMaxRounds() {
-        return maxRounds;
-    }
-
-    public void setMaxRounds(int maxRounds) {
-        this.maxRounds = maxRounds;
-    }
-
-    public List<AgentRole> getRoles() {
-        return roles;
-    }
-
-    public void setRoles(List<AgentRole> roles) {
-        this.roles = roles;
-    }
-
-    public HierarchyConfig getHierarchy() {
-        return hierarchy;
-    }
-
-    public void setHierarchy(HierarchyConfig hierarchy) {
-        this.hierarchy = hierarchy;
-    }
-
-    public List<TeamTask> getTasks() {
-        return tasks;
-    }
-
-    public void setTasks(List<TeamTask> tasks) {
-        this.tasks = tasks;
-    }
-
-    public double getConsensusThreshold() {
-        return consensusThreshold;
-    }
-
-    public void setConsensusThreshold(double consensusThreshold) {
-        this.consensusThreshold = consensusThreshold;
-    }
-
-    public WorkflowDefinition getWorkflow() {
-        return workflow;
-    }
-
-    public void setWorkflow(WorkflowDefinition workflow) {
-        this.workflow = workflow;
-    }
-
-    public long getMaxTokenBudget() {
-        return maxTokenBudget;
-    }
-
-    public void setMaxTokenBudget(long maxTokenBudget) {
-        this.maxTokenBudget = maxTokenBudget;
-    }
-
-    public ApprovalCallback getApprovalCallback() {
-        return approvalCallback;
-    }
-
-    public void setApprovalCallback(ApprovalCallback approvalCallback) {
-        this.approvalCallback = approvalCallback;
-    }
-
-    public boolean isFallbackEnabled() {
-        return fallbackEnabled;
-    }
-
-    public void setFallbackEnabled(boolean fallbackEnabled) {
-        this.fallbackEnabled = fallbackEnabled;
-    }
-
-    public AgentRole getRouterRole() {
-        return routerRole;
-    }
-
-    public void setRouterRole(AgentRole routerRole) {
-        this.routerRole = routerRole;
-    }
-
-    public boolean isSelfReflectionEnabled() {
-        return selfReflectionEnabled;
-    }
-
-    public void setSelfReflectionEnabled(boolean selfReflectionEnabled) {
-        this.selfReflectionEnabled = selfReflectionEnabled;
-    }
-
-    public int getMaxReflectionRetries() {
-        return maxReflectionRetries;
-    }
-
-    public void setMaxReflectionRetries(int maxReflectionRetries) {
-        this.maxReflectionRetries = maxReflectionRetries;
-    }
 
     /**
      * 设置扩展元数据
@@ -394,7 +300,4 @@ public class CollaborationConfig {
         return metadata.get(key);
     }
 
-    public Map<String, String> getMetadata() {
-        return metadata;
-    }
 }

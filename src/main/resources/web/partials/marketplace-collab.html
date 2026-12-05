@@ -3,13 +3,13 @@
                     <div class="page-desc-row">
                         <p class="page-desc">浏览和安装社区技能</p>
                         <div class="search-container">
-                            <button class="btn btn-icon btn-search-toggle" id="marketplaceSearchToggle" title="搜索技能">
+                            <button class="btn btn-icon btn-search-toggle" id="marketplaceSearchToggle" title="聚焦搜索框（在当前市场范围内搜索技能名称/描述/作者）">
                                 <span>🔍</span>
                             </button>
                             <div class="search-box-expandable" id="marketplaceSearchBox">
                                 <div class="search-box">
                                     <span class="search-icon"></span>
-                                    <input type="text" class="form-control search-input" id="skillSearchInput" placeholder="按 enter 键搜索">
+                                    <input type="text" class="form-control search-input" id="skillSearchInput" placeholder="搜索技能名称/描述/作者…（按 Enter 搜索）" aria-label="搜索技能（当前市场范围）">
                                     <button class="btn btn-icon btn-search-clear" id="skillSearchClearBtn" title="清空搜索">
                                         <span>✕</span>
                                     </button>
@@ -56,6 +56,9 @@
                     
                     <!-- 新建协同任务按钮 -->
                     <div class="cron-toolbar">
+                        <button class="btn btn-primary" id="newCollabBtn" title="创建协同任务">
+                            <span>＋</span> 新建任务
+                        </button>
                         <button class="btn btn-primary" id="refreshCollabBtn" title="刷新任务列表">
                             <span>↻</span> 刷新
                         </button>

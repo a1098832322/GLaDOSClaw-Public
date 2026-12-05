@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.collaboration.workflow;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -7,7 +10,7 @@ import java.util.Map;
  * 节点执行结果
  */
 public class NodeResult {
-    
+
     /**
      * 执行状态
      */
@@ -18,37 +21,47 @@ public class NodeResult {
         FAILED,     // 执行失败
         SKIPPED     // 跳过（条件不满足）
     }
-    
+
     /** 节点ID */
+    @Getter
     private String nodeId;
-    
+
     /** 执行状态 */
+    @Getter
+    @Setter
     private Status status;
-    
+
     /** 执行结果（文本） */
+    @Getter
+    @Setter
     private String result;
-    
+
     /** 结构化结果（用于多Agent并行时） */
+    @Getter
     private Map<String, String> agentResults;
-    
+
     /** 错误信息（失败时） */
+    @Getter
     private String error;
-    
+
     /** 开始时间 */
+    @Getter
     private long startTime;
-    
+
     /** 结束时间 */
+    @Getter
     private long endTime;
-    
+
     /** 重试次数 */
+    @Getter
     private int retryCount;
-    
+
     public NodeResult(String nodeId) {
         this.nodeId = nodeId;
         this.status = Status.PENDING;
         this.agentResults = new HashMap<>();
     }
-    
+
     /**
      * 标记开始执行
      */
@@ -56,7 +69,7 @@ public class NodeResult {
         this.status = Status.RUNNING;
         this.startTime = System.currentTimeMillis();
     }
-    
+
     /**
      * 标记执行成功
      */
@@ -65,7 +78,7 @@ public class NodeResult {
         this.result = result;
         this.endTime = System.currentTimeMillis();
     }
-    
+
     /**
      * 标记执行失败
      */
@@ -74,7 +87,7 @@ public class NodeResult {
         this.error = error;
         this.endTime = System.currentTimeMillis();
     }
-    
+
     /**
      * 标记跳过
      */
@@ -83,28 +96,28 @@ public class NodeResult {
         this.result = reason;
         this.endTime = System.currentTimeMillis();
     }
-    
+
     /**
      * 添加单个Agent的结果
      */
     public void addAgentResult(String agentName, String result) {
         agentResults.put(agentName, result);
     }
-    
+
     /**
      * 检查是否完成（成功、失败或跳过）
      */
     public boolean isFinished() {
         return status == Status.COMPLETED || status == Status.FAILED || status == Status.SKIPPED;
     }
-    
+
     /**
      * 检查是否成功
      */
     public boolean isSuccess() {
         return status == Status.COMPLETED;
     }
-    
+
     /**
      * 获取执行时间（毫秒）
      */
@@ -117,56 +130,16 @@ public class NodeResult {
         }
         return endTime - startTime;
     }
-    
+
     /**
      * 增加重试计数
      */
     public void incrementRetry() {
         retryCount++;
     }
-    
+
     // Getters and Setters
-    
-    public String getNodeId() {
-        return nodeId;
-    }
-    
-    public Status getStatus() {
-        return status;
-    }
-    
-    public void setStatus(Status status) {
-        this.status = status;
-    }
-    
-    public String getResult() {
-        return result;
-    }
-    
-    public void setResult(String result) {
-        this.result = result;
-    }
-    
-    public Map<String, String> getAgentResults() {
-        return agentResults;
-    }
-    
-    public String getError() {
-        return error;
-    }
-    
-    public long getStartTime() {
-        return startTime;
-    }
-    
-    public long getEndTime() {
-        return endTime;
-    }
-    
-    public int getRetryCount() {
-        return retryCount;
-    }
-    
+
     @Override
     public String toString() {
         return "NodeResult{" +

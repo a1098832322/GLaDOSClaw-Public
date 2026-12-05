@@ -22,6 +22,8 @@ class AgentSecurityConfigTest {
                 config.getSecurity().getApplicationFallback());
         assertTrue(config.getSecurity().isRequireApprovalForDangerFullAccess());
         assertTrue(config.getSecurity().isRequireApprovalForSensitiveOperations());
+        assertEquals(AgentSecurityConfig.ApprovalPreset.DEFAULT_APPROVAL,
+                config.getSecurity().getApprovalPreset());
     }
 
     @Test

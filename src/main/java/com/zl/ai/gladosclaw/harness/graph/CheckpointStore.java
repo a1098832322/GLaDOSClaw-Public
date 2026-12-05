@@ -29,11 +29,18 @@ public class CheckpointStore {
         this.dir = Paths.get(workspace, "harness-checkpoints").toString();
     }
 
-    public void save(String executionId, SharedContext context) {
-        save(executionId, context, null);
+    /** @return 是否成功落盘 */
+    public boolean save(String executionId, SharedContext context) {
+        return save(executionId, context, null);
     }
 
-    public void save(String executionId, SharedContext context, WorkflowContext workflowContext) {
+    /**
+     * 保存检查点。
+     *
+     * @return 是否成功落盘。调用方在"中止后依赖该检查点恢复"的场景必须检查返回值，
+     *         否则会把写入失败当成"已保存"（ARCH-P3-01）
+     */
+    public boolean save(String executionId, SharedContext context, WorkflowContext workflowContext) {
         try {
             File f = new File(dir, executionId + ".json");
             f.getParentFile().mkdirs();
@@ -52,8 +59,10 @@ public class CheckpointStore {
             }
             MAPPER.writeValue(f, node);
             logger.info("Checkpoint saved", Map.of("executionId", executionId, "file", f.getPath()));
+            return true;
         } catch (Exception e) {
             logger.warn("Checkpoint save failed", Map.of("executionId", executionId, "error", e.getMessage()));
+            return false;
         }
     }
 

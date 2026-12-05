@@ -1,6 +1,8 @@
 package com.zl.ai.gladosclaw.evolution.reflection;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.Instant;
 import java.util.*;
@@ -46,15 +48,27 @@ public class RepairProposal {
         EXPIRED
     }
 
+    @Getter
+    @Setter
     private String proposalId;
+    @Getter
+    @Setter
     private String toolName;
+    @Getter
+    @Setter
     private Type type;
+    @Getter
+    @Setter
     private Status status;
 
     /** 提案摘要（一句话描述改了什么） */
+    @Getter
+    @Setter
     private String summary;
 
     /** 根因分析（LLM 生成的诊断文本） */
+    @Getter
+    @Setter
     private String rootCauseAnalysis;
 
     /** 提案内容，根据 type 不同含义不同：
@@ -62,30 +76,47 @@ public class RepairProposal {
      *  - VALIDATION_RULE: 校验规则 JSON（key=参数名, value=校验表达式）
      *  - FEW_SHOT_EXAMPLE: few-shot 示范文本
      */
+    @Getter
+    @Setter
     private String proposedContent;
 
     /** 原始内容（用于 diff 展示和回滚） */
+    @Getter
+    @Setter
     private String originalContent;
 
     /** 影响度估算（0.0~1.0），用于自动审批判定 */
+    @Getter
     private double impactScore;
 
     /** 触发此提案的检测结果类型 */
+    @Getter
+    @Setter
     private String triggerType;
 
     /** 关联的失败聚类 key */
+    @Getter
+    @Setter
     private String clusterKey;
 
     /** 证据：相关的失败事件 ID 列表 */
+    @Getter
+    @Setter
     private List<String> evidenceEventIds;
 
     /** 生成时间 */
+    @Getter
+    @Setter
     private Instant createdAt;
 
     /** 审批时间 */
+    @Getter
+    @Setter
     private Instant reviewedAt;
 
     /** 审批人备注 */
+    @Getter
+    @Setter
     private String reviewNote;
 
     public RepairProposal() {
@@ -178,48 +209,6 @@ public class RepairProposal {
 
     // ==================== Getter / Setter ====================
 
-    public String getProposalId() { return proposalId; }
-    public void setProposalId(String proposalId) { this.proposalId = proposalId; }
-
-    public String getToolName() { return toolName; }
-    public void setToolName(String toolName) { this.toolName = toolName; }
-
-    public Type getType() { return type; }
-    public void setType(Type type) { this.type = type; }
-
-    public Status getStatus() { return status; }
-    public void setStatus(Status status) { this.status = status; }
-
-    public String getSummary() { return summary; }
-    public void setSummary(String summary) { this.summary = summary; }
-
-    public String getRootCauseAnalysis() { return rootCauseAnalysis; }
-    public void setRootCauseAnalysis(String rootCauseAnalysis) { this.rootCauseAnalysis = rootCauseAnalysis; }
-
-    public String getProposedContent() { return proposedContent; }
-    public void setProposedContent(String proposedContent) { this.proposedContent = proposedContent; }
-
-    public String getOriginalContent() { return originalContent; }
-    public void setOriginalContent(String originalContent) { this.originalContent = originalContent; }
-
-    public double getImpactScore() { return impactScore; }
     public void setImpactScore(double impactScore) { this.impactScore = Math.max(0.0, Math.min(1.0, impactScore)); }
 
-    public String getTriggerType() { return triggerType; }
-    public void setTriggerType(String triggerType) { this.triggerType = triggerType; }
-
-    public String getClusterKey() { return clusterKey; }
-    public void setClusterKey(String clusterKey) { this.clusterKey = clusterKey; }
-
-    public List<String> getEvidenceEventIds() { return evidenceEventIds; }
-    public void setEvidenceEventIds(List<String> evidenceEventIds) { this.evidenceEventIds = evidenceEventIds; }
-
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
-    public Instant getReviewedAt() { return reviewedAt; }
-    public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
-
-    public String getReviewNote() { return reviewNote; }
-    public void setReviewNote(String reviewNote) { this.reviewNote = reviewNote; }
 }

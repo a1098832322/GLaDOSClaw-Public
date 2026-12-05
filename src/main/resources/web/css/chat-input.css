@@ -19,6 +19,1204 @@
     --chat-input-max-height: 104px;
 }
 
+/* ============================================================
+   主对话一体输入面板（UI-06 §H）
+   只有外壳有轮廓和材质：border / 圆角 / 毛玻璃 / 投影 / focus-within
+   全部长在 .chat-composer 上；textarea 与工具栏一律透明，
+   既没有常驻 border，也没有 inset 阴影或独立底色，工具栏更不加
+   border-top——"把边框颜色调淡"不算完成本节要求。
+   ============================================================ */
+
+.chat-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 24px;
+    background: var(--card-functional, var(--card));
+    min-width: 0;
+    /* 弹层以此为定位上下文，向上展开。 */
+    position: relative;
+    --chat-control-height: 52px;
+    --chat-input-max-height: 104px;
+    /* 弹层表面令牌：浮层菜单是高遮蔽前景，用近不透明的 reading 表面（而非毛玻璃卡片），
+       底层标题/正文/按钮不得穿透（TS-08）；模糊值单独成令牌，保留毛玻璃背景模糊。 */
+    --reasoning-popover-surface: var(--card-reading, var(--card-functional, var(--card)));
+    --reasoning-popover-blur: blur(18px);
+    --reasoning-popover-border: var(--border-strong, var(--border));
+    --reasoning-popover-shadow: 0 14px 30px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+/* 正文聚焦时反馈在外壳上，而不是给 textarea 自己加一条边框。 */
+.chat-composer:focus-within {
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border-input, var(--border)));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+/* 机器可读状态载体：不参与布局，仅承载 checkbox/select 的真实状态。 */
+.chat-composer .reasoning-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.chat-composer .chat-input {
+    min-height: var(--chat-control-height, 52px);
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 8px 2px;
+}
+
+.chat-composer .chat-input:focus {
+    border-color: transparent;
+    outline: none;
+    box-shadow: none;
+}
+
+.chat-composer-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    /* 工具栏与正文共享同一背景：不加 border-top，不给独立底色。 */
+    border-top: none;
+    background: transparent;
+}
+
+/* 条带 + 两个翻页按钮的槽位：窄屏工具栏换行时，三者必须整体进退。
+   直接让按钮做工具栏的子节点不行——条带的 flex-basis 是它的内容宽度
+   （聊天组 869px），换行计算时会吃满整行，把按钮挤到下一行去。 */
+.chat-tools-slot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.chat-composer-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+    /* 角色/模型/思考/审批/审计五个入口在窄宽度下放不下时，
+       工具行内部横向滚动（滚动条隐藏，保持单层材质），
+       而不是把控件压缩到 44px 热区以下（§5.2、§15.1）。 */
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.chat-composer-tools::-webkit-scrollbar {
+    display: none;
+}
+
+/* 控件保持自然宽度：热区不被挤压，文字不再省略到不可读。 */
+.chat-composer-tools > * {
+    flex: 0 0 auto;
+}
+
+.chat-composer-toolbar .btn-send {
+    margin-left: auto;
+}
+
+/* ============================================================
+   产品模式切换（需求 §14 FR-09/FR-11）
+   位置：共享工具栏行的首位，其后跟一条竖分隔线——模式切换不再是
+   工具栏的上一层菜单，而是这一行工具的"归属标记"：切它，右侧工具组
+   整组互换。切换只改输入区状态，不新建会话、不丢历史。
+   形态是分段控件：容器内凹（浅底色 + 细描边）给出"轨道"，
+   激活项自己做"滑块"（表面色填充 + 描边 + 投影）——滑块位置本身就是
+   形状线索，再叠字重与 ✓ 前缀，三重编码，不单靠颜色。
+   ============================================================ */
+
+.chat-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    /* 不与工具组争抢宽度：工具组才是可滚动/可压缩的那一侧。 */
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid color-mix(in srgb, var(--border-strong, var(--border)) 70%, transparent);
+    border-radius: 999px;
+    /* 轨道比外壳略深一档，滑块才能"浮"起来；不写死颜色，跟主题走。 */
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.chat-mode-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* 32px：与改造前单个模式按钮的热区一致，不因为换了容器把可点面积做小。 */
+    min-height: 32px;
+    padding: 2px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* 未选项的悬停反馈：轨道内极轻底色。激活项不参与——两者特指度相同，
+   下面 [aria-pressed="true"] 的规则在后，滑块的填充不会被 hover 顶掉。 */
+.chat-mode-option:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+.chat-mode-option:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent);
+    outline-offset: 1px;
+}
+
+/* 当前模式：滑块（表面色填充 + 主题色描边 + 轻投影）+ 加粗 + ✓ 前缀。
+   填充色直接用外壳自己的表面令牌，滑块看起来就是从轨道里"托起来"的那一层。 */
+.chat-mode-option[aria-pressed="true"] {
+    background: var(--card-functional, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+    color: var(--primary);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+
+.chat-mode-option[aria-pressed="true"]::before {
+    content: '✓';
+    margin-right: 4px;
+    font-weight: 700;
+}
+
+/* 工具行翻页按钮（§8.4）：条带放不下时，把"被切断"换成"可以翻"。
+   两个约束：① 它在滚动容器之外，内容滚走时按钮不动；
+   ② 只在"该方向确实还有隐藏控件"时才出现（JS 算 scrollWidth/clientWidth），
+   所以宽屏放得下时它根本不占位，也就不会反过来挤窄条带。
+   宽度刻意只给 32px：它只在空间已经不够时才出现，做宽了是雪上加霜。 */
+.chat-tools-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.chat-tools-nav[hidden] {
+    display: none;
+}
+
+.chat-tools-nav:hover {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--primary);
+}
+
+.chat-tools-nav:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+/* 模式与工具组之间的竖分隔线：与聊天工具组内部的竖线同口径。 */
+.chat-mode-switch-sep {
+    flex: 0 0 1px;
+    align-self: center;
+    width: 1px;
+    height: 20px;
+    margin: 0 2px;
+    background: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+}
+
+/* ============================================================
+   共享工具栏槽位（需求 §8.4.2）：聊天工具组与生图工具组同处一行，互斥显示。
+   [hidden] 必须压过 .chat-composer-tools 的 display:flex，否则两组会同时出现。
+   ============================================================ */
+.chat-composer-tools[hidden] {
+    display: none;
+}
+
+/* 生图工具组：与聊天工具组同一高度基线（44px 热区），不新增菜单行。 */
+.chat-image-tools {
+    gap: 4px;
+}
+
+.chat-image-tools-sep {
+    flex: 0 0 1px;
+    align-self: center;
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+}
+
+/* 生图图标按钮：与模型/思考触发器同构——默认无底无框，hover/展开时极轻底色。 */
+.chat-image-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 150px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.chat-image-tool:hover,
+.chat-image-tool[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.chat-image-tool:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.chat-image-tool-icon {
+    font-size: 14px;
+    line-height: 1;
+    color: var(--text-secondary);
+}
+
+.chat-image-tool-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 视频模式工具组的下拉（VGI-07）：紧凑内联下拉，与生图工具同一 44px 高度基线。 */
+.chat-video-select {
+    min-height: 34px;
+    max-width: 150px;
+    padding: 0 8px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.3));
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chat-video-select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.chat-video-select:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+/* 修图缺参考图：按钮自身给出警示态（文字 + 虚线框 + 色），不单靠颜色。 */
+.chat-image-tool.is-warning {
+    border: 1px dashed var(--warning-strong, #b45309);
+    color: var(--warning-strong, #b45309);
+}
+
+.chat-image-tool.is-warning .chat-image-tool-icon {
+    color: inherit;
+}
+
+/* 生图弹层：沿用聊天弹层的表面令牌与向上展开；left 由脚本按触发器锚定。 */
+.chat-image-popover {
+    width: 300px;
+}
+
+.chat-image-popover .chat-image-field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 10px 0 8px;
+    white-space: normal;
+}
+
+/* 字段名（展开列表取代原生 select 后，标题与选项分行；与弹层内其它说明文字同层级）。 */
+.chat-image-popover .chat-image-field > .chat-image-field-label {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* 展开列表在生图弹层内复用聊天菜单的高度约束，避免长清单撑破弹层。 */
+.chat-image-popover .model-options {
+    max-height: min(38vh, 260px);
+}
+
+.chat-image-popover .reasoning-options {
+    margin: 6px 0 2px;
+}
+
+.chat-image-popover .chat-image-field select,
+.chat-image-popover .chat-image-field input[type="text"] {
+    width: 100%;
+    max-width: none;
+    min-height: 36px;
+}
+
+.chat-image-popover .chat-image-field input[type="text"] {
+    padding: 4px 8px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 8px;
+    background: var(--card-functional, var(--card));
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+}
+
+.chat-image-popover .chat-image-field input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.chat-image-more-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin: 10px 0 4px;
+}
+
+.chat-image-popover .reasoning-popover-note + .reasoning-popover-note {
+    margin-top: 6px;
+}
+
+/* 模式提示只作读屏播报：视觉隐藏但保留在无障碍树中，不占布局行。 */
+.chat-image-mode-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* 移动端：生图弹层改为贴底抽屉，占满输入面板宽度，向上展开不遮挡输入框。 */
+@media (max-width: 640px) {
+    .chat-image-popover,
+    .chat-image-popover.is-flipped {
+        left: 8px !important;
+        right: 8px;
+        width: auto;
+        max-width: none;
+    }
+}
+
+.chat-image-ops {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+}
+
+.chat-image-op {
+    /* 与同行图标按钮同高：两组工具互换时行高不变（§8.4.2 第 3 条） */
+    min-height: 40px;
+    padding: 3px 12px;
+    white-space: nowrap;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chat-image-op[aria-pressed="true"] {
+    background: var(--card-functional, var(--card));
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.chat-image-op[aria-pressed="true"]::before {
+    content: '✓';
+    margin-right: 4px;
+}
+
+.chat-image-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.chat-image-field select {
+    min-height: 28px;
+    max-width: 190px;
+    padding: 2px 6px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 8px;
+    background: var(--card-functional, var(--card));
+    color: var(--text);
+    font-size: 12px;
+}
+
+.chat-image-mask {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.chat-image-mask-pick {
+    min-height: 28px;
+    padding: 3px 10px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chat-image-mask-name {
+    font-size: 12px;
+    color: var(--text-muted);
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 附件与思考入口的内联图标：与文字基线对齐，不随文字收缩。 */
+.composer-icon {
+    display: block;
+    flex: 0 0 auto;
+}
+
+/* 思考触发器：单个"思考：状态/档位"入口，默认无底无框，只有 hover /
+   展开 / 键盘焦点时才出现极轻局部底色；"不支持"状态也不恢复成深底小盒子。 */
+.reasoning-trigger-wrap {
+    position: relative;
+    min-width: 0;
+    /* 与 .reasoning-trigger 的帽值一致（TBR-03/04）：按钮的 max-width 含百分比，
+       在计算外层固有宽度时会被按无约束处理——wrap 不设上限就会按「未截断的
+       完整内容宽度」占位，多出的宽度变成按钮右侧的异常空白。 */
+    max-width: 180px;
+}
+
+.reasoning-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    /* min(100%, 帽值)：工具行挤压时按钮跟随 wrap 收缩、文字省略，
+       而不是溢出容器叠到相邻控件上拦截点击。 */
+    max-width: min(100%, 180px);
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.reasoning-trigger:hover,
+.reasoning-trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+.reasoning-trigger.is-off,
+.reasoning-trigger.is-unavailable {
+    color: var(--text-secondary);
+}
+
+.reasoning-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.reasoning-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.reasoning-trigger-caret {
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+
+/* 模型入口与思考/审批入口同构：默认无底无框，只有 hover / 展开 / 键盘焦点时出现极轻局部底色。
+   图标与文字继承 color，暗色与极简主题无需重复声明。 */
+.model-trigger-wrap {
+    position: relative;
+    min-width: 0;
+    /* 与 .model-trigger 的帽值一致（TBR-03/04，角色入口复用本 wrap 同样生效）：
+       长模型名时按钮截断到 210px，wrap 不设上限会多占几十像素，
+       表现为「模型按钮后面空一大段」。 */
+    max-width: 210px;
+}
+
+.model-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    /* 同思考入口：挤压时收缩省略，不叠压相邻控件。 */
+    max-width: min(100%, 210px);
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+/* 验收 §3 P2：角色入口的触控热区必须 ≥44×44。
+   工具栏靠内部横向滚动保住宽度，这里再把高度与最小宽度显式锁住，
+   避免任何祖先布局（居中/换行/缩放）把热区压到 44px 以下。 */
+.role-trigger {
+    min-height: 44px;
+    min-width: 44px;
+    flex: 0 0 auto;
+}
+
+.model-trigger:hover,
+.model-trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+/* 已覆盖环境默认模型时给一个克制的提示色，避免用户忘记本轮换了模型。 */
+.model-trigger.is-overridden {
+    color: var(--primary);
+}
+
+.model-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.model-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.model-trigger-caret {
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+
+/* 本轮安全设置与思考设置共享同一组轻量工具栏入口。 */
+.security-trigger-wrap {
+    position: relative;
+    min-width: 0;
+    /* 与 .security-trigger 的帽值一致（TBR-04 统一各 wrap 占位规则） */
+    max-width: 260px;
+}
+.security-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    /* 文案含"模式 · 范围"，宽屏需要比思考入口更宽；窄屏由 responsive.css 收缩。
+       同思考入口：挤压时收缩省略，不叠压相邻控件。 */
+    max-width: min(100%, 260px);
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.security-trigger:hover,
+.security-trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+/* 本轮范围与环境默认不同：与模型入口同一种克制提示色。 */
+.security-trigger.is-overridden {
+    color: var(--primary);
+}
+
+/* 全自动属于高风险模式，警示色优先于覆盖提示色。 */
+.security-trigger.is-danger {
+    color: var(--danger, #b4233c);
+}
+
+.security-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.security-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.security-trigger-caret {
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+
+/* 安全审计 AI 入口与审批入口同构；放大镜图标与盾牌区分开，稳态文案常驻在这里。 */
+.audit-trigger-wrap {
+    position: relative;
+    min-width: 0;
+    /* 与 .audit-trigger 的帽值一致（TBR-04 统一各 wrap 占位规则） */
+    max-width: 200px;
+}
+.audit-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    /* 同思考入口：挤压时收缩省略，不叠压相邻控件。 */
+    max-width: min(100%, 200px);
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.audit-trigger:hover,
+.audit-trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+.audit-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+.audit-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.audit-trigger-caret {
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+/* 状态点：绿=开启，橙=需注意，呼吸=审核进行中（暗色是性能模式，不播动画）。 */
+.audit-trigger-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--text-tertiary, var(--text-secondary));
+}
+.audit-trigger[data-tone="ok"] .audit-trigger-dot { background: var(--success, #2d9d78); }
+.audit-trigger[data-tone="warn"] .audit-trigger-dot { background: var(--warning, #c98428); }
+.audit-trigger[data-tone="busy"] .audit-trigger-dot {
+    background: var(--success, #2d9d78);
+    animation: audit-dot-pulse 1.2s ease-in-out infinite;
+}
+@keyframes audit-dot-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+body.dark-theme .audit-trigger[data-tone="busy"] .audit-trigger-dot { animation: none; }
+
+.audit-popover {
+    width: 300px;
+}
+
+.security-popover {
+    width: 330px;
+}
+
+/* ---------- 本轮对话模型弹层 ---------- */
+.model-popover {
+    width: 340px;
+}
+
+.model-search {
+    width: 100%;
+    margin: 8px 0 4px;
+    padding: 7px 10px;
+    border: 1px solid var(--border-input, var(--border));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+}
+
+.model-search:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+.model-options {
+    max-height: min(46vh, 320px);
+    overflow-y: auto;
+    margin: 6px 0 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.model-group-title {
+    margin: 8px 0 2px;
+    padding: 0 8px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.model-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.model-option:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+/* 行必须按住自己的内容高度。.model-options 是带 max-height 的列向 flex，行是它的
+   主轴项目，flex-shrink 默认 1——空间不够时行会被压到 min-height（44px），而不是让
+   容器滚动；行内文字溢出后被 align-items: center 上下对称地推到相邻行上，正是专家
+   人数多、简介长时看到的叠字。滚动交给容器的 overflow-y，不要靠压行来腾空间。 */
+.model-options > .model-option,
+.model-options > .model-group-title {
+    flex: 0 0 auto;
+}
+
+.model-option input {
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--primary);
+}
+
+.model-option-body {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.model-option-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.model-option-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+/* 未授权模型保留在列表中可被理解，但明确置灰且不可选。 */
+.model-option.is-unavailable {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.model-option.is-unavailable:hover {
+    background: transparent;
+}
+
+.model-capability {
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 10px;
+    line-height: 15px;
+}
+
+.model-options-empty {
+    padding: 12px 8px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: center;
+}
+
+.security-mode-options {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 10px 0;
+}
+
+.security-mode-option,
+.security-access-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.security-mode-option:hover,
+.security-access-option:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.security-mode-option input,
+.security-access-option input {
+    flex: 0 0 auto;
+    margin: 3px 0 0;
+    accent-color: var(--primary);
+}
+
+.security-mode-option span,
+.security-access-option span {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.security-mode-option small,
+.security-access-option small {
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.security-mode-option.is-danger strong {
+    color: var(--danger, #b4233c);
+}
+
+.security-popover-warning {
+    display: none;
+    margin-top: 8px;
+    padding: 8px;
+    border-left: 3px solid var(--warning, #c77a00);
+    background: color-mix(in srgb, var(--warning, #c77a00) 10%, transparent);
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.security-popover-warning.is-visible {
+    display: block;
+}
+
+.security-reset,
+.model-reset,
+.audit-settings {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.reasoning-popover {
+    position: absolute;
+    z-index: 40;
+    /* 挂在输入面板底部，向上展开：不遮挡正文输入，也不会撑宽页面。
+       left: 14px 只是 JS 锚定（anchorPopoverAboveTrigger）缺失时的兜底；
+       展开时由 JS 按触发按钮位置写入内联 left，窄屏越界时翻转接管。 */
+    bottom: calc(100% - 4px);
+    left: 14px;
+    width: 280px;
+    max-width: calc(100% - 28px);
+    max-height: min(60vh, 420px);
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid var(--reasoning-popover-border);
+    border-radius: 12px;
+    /* 触发器融入面板，菜单仍是高遮蔽前景：先给纯色回退，再叠模糊。
+       不透明度只作用在背景色上，绝不给整层设 opacity——那会让文字和勾选一起褪色。 */
+    background: var(--reasoning-popover-surface);
+    box-shadow: var(--reasoning-popover-shadow);
+    animation: reasoning-popover-enter 0.16s ease both;
+}
+
+/* 模糊只作用于背后内容；菜单本身永远保持清晰。 */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .reasoning-popover {
+        -webkit-backdrop-filter: var(--reasoning-popover-blur);
+        backdrop-filter: var(--reasoning-popover-blur);
+    }
+}
+
+/* 不支持背景模糊时，令牌本身就是纯色表面：这里显式再声明一次，
+   避免主题文件里"半透明 + 模糊"的组合在降级环境下变成可透读的菜单。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .reasoning-popover {
+        background: var(--card-functional, var(--card));
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* 强制色彩模式下透明度与模糊都不可靠，直接用系统色实底。 */
+@media (forced-colors: active) {
+    .reasoning-popover {
+        background: Canvas;
+        border-color: CanvasText;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* 触发器靠近面板右缘时自动翻转，避免超出视口。
+   内联 left 已由 JS 在翻转时清空，这里 right: 14px 才能生效。 */
+.reasoning-popover.is-flipped {
+    right: 14px;
+    left: auto;
+}
+
+.reasoning-popover[hidden] {
+    display: none;
+}
+
+.reasoning-popover-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.reasoning-popover-model {
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* FR-02：仅生图模型不能作为对话模型（异常配置）时的可读提示条。 */
+.model-popover-warning {
+    margin: 8px 0 0;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    border-radius: 6px;
+    background: var(--warning-surface, rgba(245, 158, 11, 0.14));
+    color: var(--warning-text, #92400e);
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.reasoning-options {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 10px 0;
+}
+
+.reasoning-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text);
+}
+
+.reasoning-option:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.reasoning-option input {
+    margin: 0;
+    accent-color: var(--primary);
+}
+
+.reasoning-option.is-disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.reasoning-option-value {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.reasoning-popover-note {
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.reasoning-popover-note.is-warning {
+    color: var(--warning-text, var(--text-secondary));
+}
+
+.reasoning-retry {
+    margin-top: 8px;
+}
+
+@keyframes reasoning-popover-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reasoning-popover { animation: none; }
+}
+
+.reasoning-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--chat-control-height, 52px);
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.reasoning-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.reasoning-toggle input {
+    margin: 0;
+    accent-color: var(--primary);
+}
+
+.reasoning-toggle:has(input:disabled),
+.reasoning-controls select:disabled {
+    opacity: 0.58;
+    cursor: not-allowed;
+}
+
+.reasoning-controls select {
+    width: 86px;
+    min-height: 32px;
+    padding: 4px 22px 4px 7px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--text);
+    font: inherit;
+}
+
+.reasoning-level-label {
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.reasoning-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.reasoning-status:empty {
+    display: none;
+}
+
+/* 模型状态与思考/审批状态同构：视觉隐藏但保留给读屏，
+   读取失败时不能把可读文案渲染成可见元素撑开工具栏。 */
+.model-status,
+.security-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.model-status:empty,
+.security-status:empty {
+    display: none;
+}
+
+.reasoning-controls select:focus-visible,
+.reasoning-toggle:focus-within {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
 .chat-input {
     flex: 1;
     min-height: var(--chat-control-height);
@@ -65,20 +1263,24 @@
 
 .btn-send.loading {
     border-radius: 50%;
-    overflow: hidden;
-    background: var(--error);
-    color: white;
+    background: var(--primary);
+    color: var(--text-on-accent, white);
     opacity: 1;
     cursor: pointer;
     pointer-events: auto;
-    font-size: 14px;
+    font-size: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 .btn-send.loading:hover {
-    background: var(--error-strong);
+    background: var(--primary-hover);
+}
+
+.btn-send:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .btn-send.loading.queue-ready,
@@ -86,28 +1288,95 @@
     background: var(--primary);
 }
 
-/* 图片上传按钮 */
+.btn-send.stop-mode {
+    background: var(--danger-surface, color-mix(in srgb, var(--error) 12%, var(--card)));
+    color: var(--danger-text, var(--error-strong));
+    border: 1px solid color-mix(in srgb, var(--error) 55%, var(--border));
+}
+
+.btn-send.stop-mode:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--error) 20%, var(--card));
+}
+
+.btn-send.stop-mode[aria-busy="true"] {
+    opacity: 0.72;
+    cursor: wait;
+}
+
+/* 图片上传按钮：不是圆形独立卡片——默认无底无框，只有 44px 热区；
+   悬停/展开时才给极轻局部底色，移开即消失。 */
 .btn-upload {
-    width: var(--chat-control-height);
-    height: var(--chat-control-height);
-    min-width: var(--chat-control-height);
-    min-height: var(--chat-control-height);
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
-    border-radius: 50%;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
     font-size: 18px;
-    background: var(--bg);
-    border: 1px solid var(--border);
     cursor: pointer;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--text);
+    color: var(--text-secondary);
 }
 
 .btn-upload:hover {
-    background: var(--bg-dark);
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+.btn-upload:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+/* AI 优化描述入口（PPO-01）：与上传按钮同构的 44px 图标热区，紧贴发送按钮。 */
+.btn-optimize {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--text-secondary);
+}
+
+.btn-optimize:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--text);
+}
+
+.btn-optimize:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.btn-optimize:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.btn-optimize.loading {
+    opacity: 0.7;
+    cursor: progress;
+    animation: prompt-optimize-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes prompt-optimize-pulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 0.35; }
 }
 
 /* 图片预览区域 */
@@ -316,4 +1585,129 @@
     color: var(--text-secondary);
     font-size: 12px;
     white-space: nowrap;
+}
+
+/* ==================== 对话模型选择器：Provider 折叠（OPT-IMG-002 收敛后） ==================== */
+
+/* 分组标题改为按钮：显示 Provider 名称与模型数量，可展开/折叠 */
+.model-group-title.model-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    margin: 8px 0 2px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.model-group-title.model-group-toggle:hover,
+.model-group-title.model-group-toggle:focus-visible {
+    outline: none;
+    border-color: color-mix(in srgb, var(--primary) 24%, transparent);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--text);
+}
+
+.model-group-name {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.model-group-count {
+    flex: 0 0 auto;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    color: var(--primary);
+    font-size: 10.5px;
+    text-align: center;
+}
+
+.model-group-caret {
+    flex: 0 0 auto;
+    font-size: 10px;
+    color: var(--text-secondary);
+}
+
+.model-group-body[hidden] {
+    display: none;
+}
+
+/* ---------- 角色选择（专家身份）弹层 ---------- */
+.role-popover {
+    width: 320px;
+}
+
+.role-option-icon {
+    flex: 0 0 auto;
+    color: var(--primary);
+    font-size: 12px;
+}
+
+.role-option-desc {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.role-option-meta {
+    display: block;
+    color: var(--text-tertiary, var(--text-secondary));
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+.role-option-badge {
+    color: var(--warning, #c98428);
+    font-size: 11px;
+    margin-left: 4px;
+}
+
+.model-option.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.model-option.is-disabled:hover {
+    background: transparent;
+}
+
+/* 专家不可用：文字表达优先，不依赖颜色（§15.1） */
+#chatRoleTriggerText[data-tone="unavailable"] {
+    color: var(--warning, #c98428);
+}
+
+/* ---------- 专家团历史分组（§7） ---------- */
+.expert-team-group .group-icon {
+    color: var(--primary);
+}
+
+/* ---------- 专家标签与新建专家会话（阶段五增强） ---------- */
+.agent-tag {
+    display: inline-block;
+    margin: 2px 4px 0 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+
+.role-new-session {
+    margin-top: 8px;
+    width: 100%;
+}
+
+/* .btn 自带 display，会盖掉 [hidden] 的浏览器默认样式，需显式恢复 */
+.role-new-session[hidden] {
+    display: none;
 }

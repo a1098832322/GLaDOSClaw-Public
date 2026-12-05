@@ -15,6 +15,7 @@ import com.zl.ai.gladosclaw.mcp.StreamableHttpMCPClient;
 import com.zl.ai.gladosclaw.mcp.StdioMCPClient;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -32,17 +33,13 @@ import java.util.*;
  * - DELETE /api/mcp/{name} 删除指定 MCP 服务器配置
  * - POST /api/mcp/{name}/test 测试连接并获取工具列表
  */
+@RequiredArgsConstructor
 public class MCPHandler {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("web");
 
     private final Config config;
     private final SecurityMiddleware security;
-
-    public MCPHandler(Config config, SecurityMiddleware security) {
-        this.config = config;
-        this.security = security;
-    }
 
     public void handle(HttpExchange exchange) throws IOException {
         if (!security.preCheck(exchange)) return;
@@ -88,6 +85,39 @@ public class MCPHandler {
     }
 
     /**
+     * 记录 MCP 配置变更审计（SEC-P2-05）。
+     *
+     * <p>MCP stdio 等价于"配置即可执行本地命令"，因此配置面的每一次增删改都必须
+     * 留下可追溯记录：谁、在什么时候、把哪个服务器改成了什么形态。</p>
+     */
+    private void audit(HttpExchange exchange, String action, String target, String detail) {
+        String actor = "unknown";
+        try {
+            String current = security.currentUsername(exchange);
+            if (current != null && !current.isBlank()) {
+                actor = current;
+            }
+        } catch (Exception ignored) {
+            // 取不到身份时保持 unknown，不影响审计写入
+        }
+        com.zl.ai.gladosclaw.security.AuditLog.event(action, actor, target, detail);
+    }
+
+    /** 描述服务器配置形态；不回显环境变量取值，避免密钥进入审计日志。 */
+    private String describe(MCPServersConfig.MCPServerConfig server) {
+        if (server == null) {
+            return "null";
+        }
+        String type = server.getType() == null ? "unknown" : server.getType();
+        if (server.isStdio()) {
+            return "type=stdio command=" + server.getCommand()
+                    + " args=" + (server.getArgs() == null ? 0 : server.getArgs().size())
+                    + " envKeys=" + (server.getEnv() == null ? 0 : server.getEnv().size());
+        }
+        return "type=" + type + " endpoint=" + server.getEndpoint();
+    }
+
+    /**
      * GET /api/mcp — 获取 MCP 配置
      */
     private void handleGetConfig(HttpExchange exchange, String corsOrigin) throws IOException {
@@ -112,7 +142,7 @@ public class MCPHandler {
             }
             if (server.getEnv() != null) {
                 ObjectNode envNode = WebUtils.MAPPER.createObjectNode();
-                server.getEnv().forEach(envNode::put);
+                server.getEnv().keySet().forEach(key -> envNode.put(key, WebUtils.maskSecret(server.getEnv().get(key))));
                 serverNode.set("env", envNode);
             }
             serverNode.put("enabled", server.isEnabled());
@@ -138,6 +168,7 @@ public class MCPHandler {
         }
 
         WebUtils.saveConfig(config, logger);
+        audit(exchange, "mcp.config.enable", "mcp", "enabled=" + mcpConfig.isEnabled());
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("MCP 配置已保存"), corsOrigin);
     }
 
@@ -182,10 +213,12 @@ public class MCPHandler {
             serverConfig.setEnv(envMap);
         }
         serverConfig.setEnabled(json.has("enabled") ? json.get("enabled").asBoolean() : true);
-        serverConfig.setTimeout(json.has("timeout") ? json.get("timeout").asInt() : 30000);
+        serverConfig.setTimeout(json.has("timeout") ? json.get("timeout").asInt()
+                : MCPServersConfig.DEFAULT_TIMEOUT_MS);
 
         mcpConfig.getServers().add(serverConfig);
         WebUtils.saveConfig(config, logger);
+        audit(exchange, "mcp.config.add", name, describe(serverConfig));
 
         WebUtils.sendJson(exchange, 201, WebUtils.successJson("MCP 服务器 '" + name + "' 已添加"), corsOrigin);
     }
@@ -241,6 +274,7 @@ public class MCPHandler {
         }
 
         WebUtils.saveConfig(config, logger);
+        audit(exchange, "mcp.config.update", serverName, describe(serverConfig));
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("MCP 服务器 '" + serverName + "' 已更新"), corsOrigin);
     }
 
@@ -257,6 +291,7 @@ public class MCPHandler {
         }
 
         WebUtils.saveConfig(config, logger);
+        audit(exchange, "mcp.config.delete", serverName, "removed");
         WebUtils.sendJson(exchange, 200, WebUtils.successJson("MCP 服务器 '" + serverName + "' 已删除"), corsOrigin);
     }
 

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -43,18 +44,50 @@ public class StreamResponseParser {
      * @throws IOException 解析失败时抛出异常
      */
     public LLMResponse parseStreamResponse(BufferedSource source, LLMProvider.StreamCallback callback) throws IOException {
+        return parseStreamResponse(source, callback, null);
+    }
+
+    /**
+     * 解析流式响应，并把请求关联 ID 带进日志。
+     *
+     * <p>请求日志不再记录请求体之后，关联 ID 是唯一能把一次请求的多条日志串起来的线索。
+     * 任何要落盘的错误文本都先经 {@link ProviderLogSanitizer#safeExcerpt} 脱敏限长——
+     * 原始 SSE 错误载荷此前是按原文写入日志的（需求 §6.5）。</p>
+     *
+     * @param requestId 关联 ID，可为 {@code null}（非 HTTP 路径直接调用时）
+     */
+    public LLMResponse parseStreamResponse(BufferedSource source, LLMProvider.StreamCallback callback,
+                                           String requestId) throws IOException {
+        return parseStreamResponse(source, callback, requestId, "");
+    }
+
+    /** 物理尝试标识独立于逻辑请求标识，便于重试取证。 */
+    public LLMResponse parseStreamResponse(BufferedSource source, LLMProvider.StreamCallback callback,
+                                           String requestId, String physicalAttemptId) throws IOException {
+        String correlationId = requestId == null ? "" : requestId;
         StringBuilder fullContent = new StringBuilder();
-        List<ToolCall> toolCalls = new ArrayList<>();
+        Map<Integer, ToolCall> toolCalls = new TreeMap<>();
         String finishReason = "stop";
         LLMResponse.UsageInfo usage = null;
         boolean receivedDone = false;
         int chunkCount = 0;
         long startMs = System.currentTimeMillis();
         String currentEvent = null;   // SSE event: 行状态
+        // 需求 §10.2：解析期间维护进度快照，失败时随异常抛出，供恢复策略判定安全重放
+        StreamProgressTracker progress = new StreamProgressTracker();
 
+        // 跟踪解码后的响应体字节，不为诊断额外读取或关闭调用方的数据源。
+        BufferedSource trackedSource = okio.Okio.buffer(new okio.ForwardingSource(source) {
+            @Override
+            public long read(okio.Buffer sink, long byteCount) throws IOException {
+                long count = super.read(sink, byteCount);
+                progress.recordRead(count);
+                return count;
+            }
+        });
         try {
-            while (!source.exhausted()) {
-                String line = source.readUtf8Line();
+            while (!trackedSource.exhausted()) {
+                String line = trackedSource.readUtf8Line();
                 if (line == null || line.trim().isEmpty()) {
                     currentEvent = null;  // 空行表示一个事件结束
                     continue;
@@ -77,18 +110,24 @@ public class StreamResponseParser {
                 // 结束标记
                 if (data.equals("[DONE]")) {
                     receivedDone = true;
+                    progress.recordDone();
                     break;
                 }
 
                 chunkCount++;
-                
+                progress.recordChunk();
+
                 // 检测 SSE error 事件或 JSON 中的 error 字段
                 if ("error".equals(currentEvent)) {
                     logger.error("SSE error event received from provider", Map.of(
-                            "event", "error",
-                            "data", data.length() > 500 ? data.substring(0, 500) : data
+                            "request_id", correlationId,
+                            "error_category", ProviderLogSanitizer.errorCategory(data),
+                            "data_excerpt", ProviderLogSanitizer.safeExcerpt(data)
                     ));
-                    // 继续解析 — 有些 provider 在 error 事件中仍然包含 choices
+                    throw new LLMStreamException(LLMStreamException.Kind.UPSTREAM_ERROR,
+                            "LLM stream error event: " + ProviderLogSanitizer.safeExcerpt(data),
+                            null, null, null,
+                            progress.snapshot(StreamProgressSnapshot.ORIGIN_PROVIDER_PAYLOAD), null);
                 }
 
                 try {
@@ -99,61 +138,87 @@ public class StreamResponseParser {
                         JsonNode errNode = chunk.get("error");
                         String errMsg = errNode.isTextual() ? errNode.asText()
                                 : errNode.toString();
+                        // 需求 §6.4：Provider 在 SSE 里报的错误属于 provider_payload，
+                        // 不能据此断言本地 HTTP/1.1 回退能修复
+                        String providerCode = textOrNull(errNode, "code");
+                        String providerType = textOrNull(errNode, "type");
                         logger.error("LLM returned error in stream chunk", Map.of(
-                                "error", errMsg.length() > 500 ? errMsg.substring(0, 500) : errMsg,
+                                "request_id", correlationId,
+                                "error_category", ProviderLogSanitizer.errorCategory(errMsg),
+                                "error_excerpt", ProviderLogSanitizer.safeExcerpt(errMsg),
+                                "provider_error_code", providerCode == null ? "" : providerCode,
+                                "failure_origin", StreamProgressSnapshot.ORIGIN_PROVIDER_PAYLOAD,
                                 "sseEvent", currentEvent != null ? currentEvent : "none",
                                 "chunkIndex", String.valueOf(chunkCount)
                         ));
-                        // 不中断解析 — 有些 provider 在 error 后还会继续发送数据
+                        throw new LLMStreamException(LLMStreamException.Kind.UPSTREAM_ERROR,
+                                "LLM stream error: " + ProviderLogSanitizer.safeExcerpt(errMsg),
+                                null, providerCode, providerType,
+                                progress.snapshot(StreamProgressSnapshot.ORIGIN_PROVIDER_PAYLOAD), null);
                     }
 
                     // 解析 usage 信息
-                    if (chunk.has("usage")) {
+                    if (chunk.hasNonNull("usage")) {
                         usage = parseUsage(chunk.get("usage"));
                     }
 
                     String eventType = currentEvent != null ? currentEvent
                             : chunk.path("type").asText("");
+                    // Responses API 的语义失败：按"未正常完成"分类，而不是普通上游错误
+                    if ("response.failed".equals(eventType) || "response.incomplete".equals(eventType)) {
+                        String message = ProviderLogSanitizer.safeExcerpt(chunk.toString(), 200);
+                        logger.error("LLM stream ended without completion", Map.of(
+                                "request_id", correlationId,
+                                "sseEvent", eventType,
+                                "chunkIndex", String.valueOf(chunkCount)
+                        ));
+                        throw new LLMStreamException(LLMStreamException.Kind.INCOMPLETE,
+                                "LLM stream incomplete (" + eventType + "): " + message,
+                                null, null, null,
+                                progress.snapshot(StreamProgressSnapshot.ORIGIN_PROVIDER_PAYLOAD), null);
+                    }
                     if ("response.reasoning_summary_text.delta".equals(eventType)) {
-                        emitThinking(chunk.get("delta"), callback);
+                        emitThinking(chunk.get("delta"), callback, progress);
                         continue;
                     }
                     if ("response.reasoning_summary_part.added".equals(eventType)) {
                         // 该事件只在摘要文本随 part 一同给出时才有内容；常见的增量文本
                         // 会由 response.reasoning_summary_text.delta 处理。
-                        emitThinking(extractReasoningSummaryPart(chunk.get("part")), callback);
+                        emitThinking(extractReasoningSummaryPart(chunk.get("part")), callback, progress);
                         continue;
                     }
                     if ("response.output_text.delta".equals(eventType)) {
                         String content = textValue(chunk.get("delta"));
                         if (!content.isEmpty()) {
                             fullContent.append(content);
+                            progress.recordText(content);
                             if (callback != null) callback.onChunk(content);
                         }
                         continue;
                     }
-                    
+
                     if (!chunk.has("choices") || chunk.get("choices").isEmpty()) {
                         continue;
                     }
-                    
+
                     JsonNode choice = chunk.get("choices").get(0);
-                    
+
                     // 更新 finish_reason
                     if (choice.has("finish_reason") && !choice.get("finish_reason").isNull()) {
                         finishReason = choice.get("finish_reason").asText();
                     }
-                    
+
                     JsonNode delta = choice.get("delta");
                     if (delta == null || delta.isNull()) {
                         continue;
                     }
-                    
+
                     // 处理流式内容
                     if (delta.has("content") && !delta.get("content").isNull()) {
                         String content = delta.get("content").asText();
                         if (content != null && !content.isEmpty()) {
                             fullContent.append(content);
+                            progress.recordText(content);
                             if (callback != null) {
                                 callback.onChunk(content);
                             }
@@ -163,59 +228,96 @@ public class StreamResponseParser {
                     // DeepSeek/Qwen 通常使用 reasoning_content；GPT 兼容网关可能使用
                     // reasoning 或 reasoning_summary。三者都进入现有 THINKING 事件，
                     // 从而复用前端的可折叠思考块和历史持久化。
-                    emitThinking(delta.get("reasoning_content"), callback);
-                    emitThinking(delta.get("reasoning"), callback);
-                    emitThinking(delta.get("reasoning_summary"), callback);
+                    emitThinking(delta.get("reasoning_content"), callback, progress);
+                    emitThinking(delta.get("reasoning"), callback, progress);
+                    emitThinking(delta.get("reasoning_summary"), callback, progress);
 
                     // 处理工具调用（流式模式下可能分块传输）
                     if (delta.has("tool_calls")) {
-                        parseStreamToolCalls(delta.get("tool_calls"), toolCalls);
+                        parseStreamToolCalls(delta.get("tool_calls"), toolCalls, progress);
                     }
-                    
+
+                } catch (LLMStreamException typed) {
+                    // 上面各分支已经记过日志（含错误类别）。这里只透传，不再记一遍——
+                    // 此前它落进下面的通用 catch，同一次失败会打两条 ERROR
+                    // （「LLM returned error in stream chunk」+「Failed to parse stream chunk」）。
+                    throw typed;
                 } catch (Exception e) {
                     logger.error("Failed to parse stream chunk", Map.of(
+                            "request_id", correlationId,
                             "error", e.getMessage(),
-                            "data", data.length() > 200 ? data.substring(0, 200) : data
+                            "data_excerpt", ProviderLogSanitizer.safeExcerpt(data)
                     ));
+                    throw new LLMStreamException(LLMStreamException.Kind.CHUNK_PARSE,
+                            "LLM stream chunk parse failed", e, null, null,
+                            progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_PARSE), null);
                 }
             }
         } catch (IOException e) {
-            logger.error("Stream read error", Map.of("error", e.getMessage()));
-            throw e;
+            // 传输层中断（连接重置、读超时、用户取消）不是"提供商返回了坏数据"，
+            // 不该记 ERROR——取消是正常操作，重置是网络/上游事件。语义失败才记 ERROR。
+            if (e instanceof LLMStreamException typed) {
+                logger.error("LLM stream failed", Map.of(
+                        "request_id", correlationId,
+                        "kind", typed.kind().name(),
+                        "error", e.getMessage()));
+                throw typed;
+            }
+            logger.warn("LLM stream transport interrupted", Map.of(
+                    "request_id", correlationId,
+                    "physical_attempt_id", physicalAttemptId,
+                    "error_type", e.getClass().getSimpleName(),
+                    "done_received", receivedDone,
+                    "bytes_since_header", progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_TRANSPORT).bytesSinceHeader(),
+                    "last_upstream_read_at", progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_TRANSPORT).lastUpstreamReadAt(),
+                    "thread_interrupted", Thread.currentThread().isInterrupted()));
+            // 需求 §7.4：传输中断也必须带上进度快照——否则"已经输出过一段文本再断连"
+            // 会被恢复策略当成"尚未输出"而重放，用户会看到两遍内容。
+            throw new LLMStreamException(LLMStreamException.Kind.TRANSPORT,
+                    "LLM stream transport interrupted: "
+                            + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()),
+                    e, null, null,
+                    progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_TRANSPORT), null);
         }
 
         long elapsedMs = System.currentTimeMillis() - startMs;
-        String contentTail = fullContent.length() > 200
-                ? fullContent.substring(Math.max(0, fullContent.length() - 200)) : fullContent.toString();
-        boolean streamExhausted = source.exhausted();
+        // DONE 是业务终点，禁止为日志再调用 exhausted() 触碰底层网络。
+        StreamProgressSnapshot finalProgress = progress.snapshot(StreamProgressSnapshot.ORIGIN_NONE);
         logger.info("LLM stream parse finished", Map.of(
+                "request_id", correlationId,
+                "physical_attempt_id", physicalAttemptId,
                 "receivedDone", String.valueOf(receivedDone),
+                "done_received", receivedDone,
                 "chunkCount", String.valueOf(chunkCount),
                 "finishReason", finishReason != null ? finishReason : "null",
                 "contentLen", String.valueOf(fullContent.length()),
                 "elapsedMs", String.valueOf(elapsedMs),
-                "streamExhausted", String.valueOf(streamExhausted),
-                "contentTail", contentTail
+                "bytes_since_header", finalProgress.bytesSinceHeader(),
+                "last_upstream_read_at", finalProgress.lastUpstreamReadAt()
         ));
         if (!receivedDone) {
-            String cause = streamExhausted
-                    ? "source exhausted without [DONE] — connection closed by provider or network"
-                    : "[DONE] signal missing";
-            logger.warn("LLM stream ended WITHOUT [DONE]", Map.of(
-                    "cause", cause,
-                    "finishReason", finishReason != null ? finishReason : "null",
-                    "contentLen", String.valueOf(fullContent.length()),
-                    "chunkCount", String.valueOf(chunkCount)
-            ));
+            // 主循环只可能在数据源耗尽或收到 DONE 时结束，这里使用已知状态。
+            throw new LLMStreamException(LLMStreamException.Kind.INCOMPLETE,
+                    "LLM stream incomplete: source exhausted without [DONE]", null, null, null,
+                    progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_TRANSPORT), null);
         }
-
-        // 构建完整响应
-        return buildStreamResponse(fullContent.toString(), toolCalls, finishReason, usage);
+        List<ToolCall> completedCalls = new ArrayList<>(toolCalls.values());
+        validateToolCalls(completedCalls, finishReason, progress, correlationId, physicalAttemptId);
+        return buildStreamResponse(fullContent.toString(), completedCalls, finishReason, usage);
     }
 
-    private void emitThinking(JsonNode node, LLMProvider.StreamCallback callback) {
+    /** 读取子节点的文本值；缺失/非文本返回 null（用于 Provider 错误码等结构化字段）。 */
+    private static String textOrNull(JsonNode node, String field) {
+        if (node == null || !node.isObject()) return null;
+        JsonNode value = node.path(field);
+        return value.isTextual() ? value.asText() : null;
+    }
+
+    private void emitThinking(JsonNode node, LLMProvider.StreamCallback callback,
+                              StreamProgressTracker progress) {
         String content = textValue(node);
         if (!content.isEmpty() && callback != null) {
+            progress.recordThinking(content);
             callback.onThinking(content);
         }
     }
@@ -267,9 +369,7 @@ public class StreamResponseParser {
         
         // 解析响应内容
         if (!root.has("choices") || !root.get("choices").isArray() || root.get("choices").isEmpty()) {
-            response.setContent("");
-            response.setFinishReason("stop");
-            return response;
+            throw new IOException("Expected Chat Completions choices; protocol mismatch or malformed response");
         }
         
         JsonNode choice = root.get("choices").get(0);
@@ -283,7 +383,14 @@ public class StreamResponseParser {
         if (messageNode.has("tool_calls") && messageNode.get("tool_calls").isArray()) {
             response.setToolCalls(parseToolCalls(messageNode.get("tool_calls")));
         }
-        
+        StreamProgressTracker progress = new StreamProgressTracker();
+        if (messageNode.hasNonNull("tool_calls") && !messageNode.get("tool_calls").isArray()) {
+            progress.recordToolCallStarted();
+            throw invalidToolCalls(progress);
+        }
+        validateToolCalls(response.getToolCalls() == null ? List.of() : response.getToolCalls(),
+                response.getFinishReason(), progress, "", "");
+
         logger.debug("LLM response", Map.of(
                 "content_length", response.getContent() != null ? response.getContent().length() : 0,
                 "tool_calls_count", response.hasToolCalls() ? response.getToolCalls().size() : 0,
@@ -311,7 +418,7 @@ public class StreamResponseParser {
         response.setContent(content);
         response.setFinishReason(finishReason);
         response.setUsage(usage);
-        
+
         if (!toolCalls.isEmpty()) {
             // 解析所有工具调用的 arguments
             for (ToolCall toolCall : toolCalls) {
@@ -361,18 +468,25 @@ public class StreamResponseParser {
      * @param toolCallsNode 工具调用节点
      * @param toolCalls 工具调用列表（用于累积结果）
      */
-    private void parseStreamToolCalls(JsonNode toolCallsNode, List<ToolCall> toolCalls) {
+    private void parseStreamToolCalls(JsonNode toolCallsNode, Map<Integer, ToolCall> toolCalls,
+                                      StreamProgressTracker progress) throws LLMStreamException {
+        // 需求 §5.3：只要收到工具调用名称、ID 或参数 delta，即视为工具调用已开始，
+        // 此后禁止自动重放（避免重复副作用）。
+        if (toolCallsNode != null && !toolCallsNode.isEmpty()) {
+            progress.recordToolCallStarted();
+        }
+        if (toolCallsNode == null || !toolCallsNode.isArray()) {
+            progress.recordToolCallStarted();
+            throw invalidToolCalls(progress);
+        }
         for (JsonNode tcNode : toolCallsNode) {
-            int index = tcNode.has("index") ? tcNode.get("index").asInt() : 0;
-            
-            // 确保列表有足够空间
-            while (toolCalls.size() <= index) {
-                ToolCall newToolCall = new ToolCall();
-                newToolCall.setArguments(new HashMap<>());
-                toolCalls.add(newToolCall);
+            if (!tcNode.isObject() || (tcNode.has("index") && (!tcNode.get("index").isIntegralNumber()
+                    || !tcNode.get("index").canConvertToInt() || tcNode.get("index").intValue() < 0))) {
+                throw invalidToolCalls(progress);
             }
-            
-            ToolCall toolCall = toolCalls.get(index);
+            int index = tcNode.path("index").asInt(0);
+            // 按实际出现的 index 聚合，不为稀疏/乱序 index 创建缺 name 的空槽位。
+            ToolCall toolCall = toolCalls.computeIfAbsent(index, ignored -> new ToolCall());
             
             // 确保 arguments 不为 null
             if (toolCall.getArguments() == null) {
@@ -380,13 +494,15 @@ public class StreamResponseParser {
             }
             
             // 解析 ID
-            if (tcNode.has("id")) {
-                toolCall.setId(tcNode.get("id").asText());
+            String id = textOrNull(tcNode, "id");
+            if (id != null && !id.isBlank()) {
+                toolCall.setId(id);
             }
             
             // 解析 Type
-            if (tcNode.has("type")) {
-                toolCall.setType(tcNode.get("type").asText());
+            String type = textOrNull(tcNode, "type");
+            if (type != null && !type.isBlank()) {
+                toolCall.setType(type);
             }
             
             // 解析 Function（增量拼接）
@@ -394,15 +510,13 @@ public class StreamResponseParser {
                 JsonNode funcNode = tcNode.get("function");
                 
                 // 解析函数名称
-                if (funcNode.has("name") && !funcNode.get("name").isNull()) {
-                    String name = funcNode.get("name").asText();
-                    if (name != null && !name.isEmpty()) {
-                        toolCall.setName(name);
-                    }
+                String name = textOrNull(funcNode, "name");
+                if (name != null && !name.isEmpty()) {
+                    toolCall.setName(toolCall.getName() == null ? name : toolCall.getName() + name);
                 }
                 
                 // 增量拼接参数字符串
-                if (funcNode.has("arguments")) {
+                if (funcNode.hasNonNull("arguments")) {
                     String argsChunk = funcNode.get("arguments").asText();
                     Map<String, Object> args = toolCall.getArguments();
                     String existing = (String) args.get("_raw_args");
@@ -411,7 +525,42 @@ public class StreamResponseParser {
             }
         }
     }
-    
+
+    /** 当前轮必须完整交付；任何残片都不能被过滤后伪装成最终回答或部分工具批次。 */
+    private void validateToolCalls(List<ToolCall> calls, String finishReason, StreamProgressTracker progress,
+                                   String requestId, String physicalAttemptId) throws LLMStreamException {
+        boolean declaredCalls = "tool_calls".equals(finishReason);
+        if (declaredCalls || !calls.isEmpty()) progress.recordToolCallStarted();
+        boolean invalid = declaredCalls && calls.isEmpty();
+        for (int index = 0; index < calls.size(); index++) {
+            ToolCall call = calls.get(index);
+            if (call.getName() == null || call.getName().isBlank()) {
+                invalid = true;
+                logger.warn("Incomplete tool call in model response", Map.of(
+                        "request_id", requestId, "physical_attempt_id", physicalAttemptId,
+                        "tool_index", index,
+                        "id_present", call.getId() != null && !call.getId().isBlank(),
+                        "name_present", false));
+            }
+        }
+        if (invalid) {
+            logger.warn("Rejected incomplete tool call response", Map.of(
+                    "request_id", requestId, "physical_attempt_id", physicalAttemptId,
+                    "tool_calls_count", calls.size(), "finish_reason", finishReason));
+            throw invalidToolCalls(progress);
+        }
+        // ID 仅用于本地结果配对；缺 ID 时延续历史修复的兼容行为，不推测缺失的名称。
+        for (ToolCall call : calls) {
+            if (call.getId() == null || call.getId().isBlank()) call.setId("call_" + UUID.randomUUID());
+        }
+    }
+
+    private static LLMStreamException invalidToolCalls(StreamProgressTracker progress) {
+        return new LLMStreamException(LLMStreamException.Kind.INVALID_TOOL_CALLS,
+                "Model response contains incomplete tool calls; no tools from this response were executed",
+                null, null, null, progress.snapshot(StreamProgressSnapshot.ORIGIN_LOCAL_PARSE), null);
+    }
+
     /**
      * 解析 token 使用统计信息。
      * 
@@ -420,12 +569,22 @@ public class StreamResponseParser {
      */
     private LLMResponse.UsageInfo parseUsage(JsonNode usageNode) {
         LLMResponse.UsageInfo usage = new LLMResponse.UsageInfo();
-        usage.setPromptTokens(usageNode.has("prompt_tokens") ? usageNode.get("prompt_tokens").asInt() : 0);
-        usage.setCompletionTokens(usageNode.has("completion_tokens") ? usageNode.get("completion_tokens").asInt() : 0);
-        usage.setTotalTokens(usageNode.has("total_tokens") ? usageNode.get("total_tokens").asInt() : 0);
+        usage.setPromptTokens(nonNegativeInt(usageNode.path("prompt_tokens")));
+        usage.setCompletionTokens(nonNegativeInt(usageNode.path("completion_tokens")));
+        usage.setTotalTokens(nonNegativeInt(usageNode.path("total_tokens")));
+        usage.setPromptTokensReported(usageNode.path("prompt_tokens").isIntegralNumber() && usageNode.path("prompt_tokens").canConvertToInt() && usageNode.path("prompt_tokens").intValue() >= 0);
+        usage.setCompletionTokensReported(usageNode.path("completion_tokens").isIntegralNumber() && usageNode.path("completion_tokens").canConvertToInt() && usageNode.path("completion_tokens").intValue() >= 0);
+        var cache = CacheUsageParser.parse(usageNode, CacheUsageParser.Format.CHAT_COMPLETIONS,
+                usageNode.path("prompt_tokens").isIntegralNumber() ? usage.getPromptTokens() : null);
+        usage.setCacheUsage(cache);
+        usage.setCachedTokens(cache.cacheStatus() == CacheUsage.Status.UNKNOWN ? null : cache.cachedInputTokens());
         return usage;
     }
-    
+
+    private static int nonNegativeInt(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= 0 ? value.intValue() : 0;
+    }
+
     /**
      * 解析工具调用列表。
      * 
@@ -437,12 +596,12 @@ public class StreamResponseParser {
         
         for (JsonNode tcNode : toolCallsNode) {
             ToolCall toolCall = new ToolCall();
-            toolCall.setId(tcNode.has("id") ? tcNode.get("id").asText() : UUID.randomUUID().toString());
+            toolCall.setId(textOrNull(tcNode, "id"));
             toolCall.setType(tcNode.has("type") ? tcNode.get("type").asText() : "function");
             
             if (tcNode.has("function")) {
                 JsonNode funcNode = tcNode.get("function");
-                String name = funcNode.has("name") ? funcNode.get("name").asText() : "";
+                String name = textOrNull(funcNode, "name");
                 String argsStr = funcNode.has("arguments") ? funcNode.get("arguments").asText() : "{}";
                 
                 toolCall.setName(name);

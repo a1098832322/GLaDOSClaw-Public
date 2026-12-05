@@ -23,7 +23,7 @@
 
 /* Modal Content */
 .modal-content {
-    background: var(--card);
+    background: var(--card-reading, var(--card));
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
@@ -32,6 +32,96 @@
     max-height: 80vh;
     overflow: hidden;
     animation: slideInUp 0.3s ease-out;
+}
+
+/* Security approvals use the same modal shell as ask_user. Long commands and
+   diffs scroll inside the dialog instead of expanding the chat layout. Keep a
+   generous desktop width so the approval summary and actions do not feel cramped. */
+.modal[data-modal-kind="security-approval"] .security-approval-modal-content {
+    width: min(960px, calc(100% - 48px));
+    max-width: 960px;
+    max-height: min(88vh, 760px);
+    height: auto;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    animation: none !important;
+    transform: none !important;
+}
+.modal[data-modal-kind="security-approval"] .modal-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.modal[data-modal-kind="security-approval"] .modal-footer { display: none; }
+.security-approval-modal-intro {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 11px 12px;
+    border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
+    border-left: 3px solid var(--warning);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--card) 94%, var(--warning));
+}
+.security-approval-modal-intro > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+.security-approval-modal-intro strong { color: var(--text); font-size: 14px; }
+.security-approval-modal-intro > div > span { color: var(--text-secondary); font-size: 12px; }
+.security-approval-modal-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 14px; overflow-y: auto; }
+.security-approval-modal-list .security-approval-item {
+    display: flex;
+    /* 卡片一律按内容取高，不参与 flex 压缩：压缩会让内容溢出卡片边界、并叠到相邻卡上。
+       内容高于弹窗时由 .security-approval-modal-list 自己滚动（含展开的长详情卡片）。 */
+    flex: 0 0 auto;
+    flex-direction: column;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--card) 96%, var(--bg-dark));
+}
+.security-approval-modal-list .security-approval-item + .security-approval-item { border-top: 1px solid var(--border); }
+/* 展开的详情有独立滚动口：长命令/diff 只在卡片内部滚动。 */
+.security-approval-modal-list .security-approval-details[open] {
+    max-height: 34vh;
+    overflow-y: auto;
+}
+.security-approval-modal-list .security-approval-actions {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+}
+.security-approval-modal-list .security-approval-actions .btn {
+    min-height: 48px !important;
+    height: auto !important;
+    min-width: 128px;
+    flex: 0 1 auto;
+    padding: 10px 16px;
+    line-height: 1.35;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.security-approval-modal-list .security-approval-actions [data-approval-action="approve-turn"] {
+    min-width: 240px;
+}
+.security-approval-modal-list .security-approval-actions .security-approval-reject {
+    min-width: 96px;
 }
 
 body.dark-theme .modal {
@@ -64,8 +154,8 @@ body.dark-theme .modal-content {
     font-size: 28px;
     color: var(--text-secondary);
     cursor: pointer;
-    width: 30px;
-    height: 30px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -77,6 +167,12 @@ body.dark-theme .modal-content {
 .modal-close:hover {
     background: var(--bg-dark);
     color: var(--text);
+}
+
+.modal-close:focus-visible,
+.modal-footer button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
 }
 
 /* Modal Body */
@@ -140,6 +236,54 @@ body.dark-theme .modal-content {
     background: color-mix(in srgb, var(--error) 14%, transparent);
 }
 
+.modal[data-modal-kind="full-auto-risk"] .modal-content {
+    width: min(560px, calc(100% - 28px));
+    max-width: 560px;
+    border-top: 3px solid var(--error, #dc2626);
+}
+.modal[data-modal-kind="full-auto-risk"] .modal-header h3 { font-size: 18px; }
+.full-auto-risk-body { padding: 20px 22px 18px; }
+.full-auto-risk-hero {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 14px;
+    border: 1px solid color-mix(in srgb, var(--error, #dc2626) 36%, var(--border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--error, #dc2626) 8%, var(--card));
+}
+.full-auto-risk-icon {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--error, #dc2626);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 800;
+}
+.full-auto-risk-hero strong { display: block; color: var(--error-strong, var(--error, #dc2626)); font-size: 15px; }
+.full-auto-risk-hero p { margin: 3px 0 0; color: var(--text); font-weight: 600; }
+.full-auto-risk-lead { margin: 16px 0 10px; color: var(--text); font-weight: 600; }
+.full-auto-risk-list { margin: 0; padding-left: 20px; color: var(--text-secondary); }
+.full-auto-risk-list li + li { margin-top: 7px; }
+.full-auto-risk-note {
+    margin: 16px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+@media (max-width: 480px) {
+    .full-auto-risk-body { padding: 16px; }
+    .modal[data-modal-kind="full-auto-risk"] .modal-footer { flex-wrap: wrap-reverse; }
+    .modal[data-modal-kind="full-auto-risk"] .modal-footer .btn { flex: 1 1 100%; }
+}
+
 body.dark-theme .app-dialog-body {
     color: var(--text);
 }
@@ -183,6 +327,224 @@ body.dark-theme .modal-footer button:focus-visible {
     border-top: 1px solid var(--border);
 }
 
+/* ==========================================================================
+   Agent 问询弹窗（ask_user）
+   全部使用主题变量，因此在 light / dark / minimal 三套皮肤下自动适配；
+   minimal-mode.css 会统一关掉阴影与动画，这里不依赖它们传达信息。
+   ========================================================================== */
+
+.user-question-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* 弹窗可能比默认 modal 宽（多题 + 选项说明），单独放宽 */
+.user-question-content {
+    max-width: 620px;
+}
+
+.modal[data-modal-kind="user-question"] .user-question-content {
+    width: min(620px, calc(100% - 32px));
+    max-height: min(84vh, 680px);
+}
+
+.user-question-progress {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.user-question-progress strong {
+    color: var(--text);
+    font-size: 14px;
+}
+
+.user-question-progress [data-role="user-question-countdown"] {
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.user-question-context,
+.user-question-meta {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg-dark);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.user-question-meta strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.user-question-item {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.user-question-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.user-question-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.user-question-mode {
+    font-size: 12px;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 8px;
+    white-space: nowrap;
+}
+
+.user-question-text {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.55;
+}
+
+.user-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* 选项用 label 包裹原生 input，键盘可达、读屏可用，不需要自绘控件 */
+.user-question-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+/* 未勾选时悬停/聚焦只给轻量反馈，不能让它看起来"已被选中"——选中态必须由 :checked 显式给出 */
+.user-question-option:hover {
+    border-color: var(--border-strong);
+}
+
+.user-question-option:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+}
+
+/* 只有真正勾选的选项才用主色高亮，选中状态一目了然 */
+.user-question-option:has(input:checked) {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+
+.user-question-option:has(input:checked):focus-within {
+    outline-color: var(--primary);
+}
+
+.user-question-option input {
+    margin: 3px 0 0;
+    flex: 0 0 auto;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+.user-question-option-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.user-question-option-label {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.user-question-option-desc {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.user-question-other {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    resize: vertical;
+}
+
+.user-question-other:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+    border-color: var(--primary);
+}
+
+.user-question-hint {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.user-question-error {
+    color: var(--error);
+    font-size: 13px;
+    min-height: 18px;
+}
+
+/* 未作答被拦截时的页面反馈：该题左侧标红，错误文案轻微抖动引起注意 */
+.user-question-item.is-unanswered {
+    box-shadow: inset 3px 0 0 var(--error);
+    padding-left: 12px;
+}
+
+.user-question-error.is-visible {
+    font-weight: 600;
+    animation: questionErrorShake 0.35s ease;
+}
+
+@keyframes questionErrorShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    60% { transform: translateX(3px); }
+}
+
 /* Animations */
 @keyframes fadeIn {
     from {
@@ -210,4 +572,59 @@ body.dark-theme .modal-footer button:focus-visible {
         width: 95%;
         max-height: 90vh;
     }
+    .modal[data-modal-kind="security-approval"] .security-approval-modal-content {
+        width: calc(100% - 20px);
+        max-width: none;
+        max-height: 92vh;
+        height: auto;
+    }
+    .modal[data-modal-kind="security-approval"] .modal-body {
+        max-height: none;
+        padding: 16px;
+    }
+    .security-approval-modal-list .security-approval-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+    .security-approval-modal-list .security-approval-actions .btn,
+    .security-approval-modal-list .security-approval-actions [data-approval-action="approve-turn"],
+    .security-approval-modal-list .security-approval-actions .security-approval-reject {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+/* Prompt 优化对比视图（PPO-02）：原文与优化后上下并排、各自可滚动，完整可读。 */
+.prompt-compare {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.prompt-compare-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.prompt-compare-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+}
+
+.prompt-compare-body {
+    max-height: 38vh;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text);
 }

@@ -3,6 +3,8 @@ package com.zl.ai.gladosclaw.agent;
 import com.zl.ai.gladosclaw.collaboration.AgentOrchestrator;
 import com.zl.ai.gladosclaw.evolution.FeedbackManager;
 import com.zl.ai.gladosclaw.evolution.PromptOptimizer;
+import com.zl.ai.gladosclaw.evolution.SoulEvolver;
+import com.zl.ai.gladosclaw.evolution.UserProfileManager;
 import com.zl.ai.gladosclaw.evolution.reflection.*;
 import com.zl.ai.gladosclaw.memory.MemoryEvolver;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
@@ -21,14 +23,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 class ProviderComponents {
 
     final LLMProvider provider;
+    final String model;
     final ReActExecutor reActExecutor;
     final SessionSummarizer summarizer;
+    /** 主对话每轮新建的执行器共用的 MidTurn 压缩策略。 */
+    final MidTurnCompactor midTurnCompactor;
     final MemoryEvolver memoryEvolver;
     final TokenUsageStore tokenUsageStore;
 
     /* ---------- 进化组件（可选） ---------- */
     final FeedbackManager feedbackManager;
     final PromptOptimizer promptOptimizer;
+    final SoulEvolver soulEvolver;
+    final UserProfileManager userProfileManager;
 
     /* ---------- 协同组件（可选） ---------- */
     final AgentOrchestrator orchestrator;
@@ -49,12 +56,16 @@ class ProviderComponents {
 
     ProviderComponents(
             LLMProvider provider,
+            String model,
             ReActExecutor reActExecutor,
             SessionSummarizer summarizer,
+            MidTurnCompactor midTurnCompactor,
             MemoryEvolver memoryEvolver,
             TokenUsageStore tokenUsageStore,
             FeedbackManager feedbackManager,
             PromptOptimizer promptOptimizer,
+            SoulEvolver soulEvolver,
+            UserProfileManager userProfileManager,
             AgentOrchestrator orchestrator,
             ToolCallRecorder recorder,
             ToolCallLogStore logStore,
@@ -64,12 +75,16 @@ class ProviderComponents {
             ReflectionEngine reflectionEngine,
             RepairApplier repairApplier) {
         this.provider = provider;
+        this.model = model;
         this.reActExecutor = reActExecutor;
         this.summarizer = summarizer;
+        this.midTurnCompactor = midTurnCompactor;
         this.memoryEvolver = memoryEvolver;
         this.tokenUsageStore = tokenUsageStore;
         this.feedbackManager = feedbackManager;
         this.promptOptimizer = promptOptimizer;
+        this.soulEvolver = soulEvolver;
+        this.userProfileManager = userProfileManager;
         this.orchestrator = orchestrator;
         this.recorder = recorder;
         this.logStore = logStore;

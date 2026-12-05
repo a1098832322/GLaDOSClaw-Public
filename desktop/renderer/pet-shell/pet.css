@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; font: 13px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { color: #e9eef5; }
+#petRoot { position: relative; width: 100%; height: 100%; user-select: none; }
+#spriteViewport { position: absolute; inset: 0 0 26px; display: grid; place-items: end center; pointer-events: auto; }
+#spriteViewport[hidden], #statusBadge[hidden] { display: none; }
+#spriteCanvas { width: 160px; height: 176px; image-rendering: auto; }
+#missingEngine { position: absolute; inset: auto 8px 10px; padding: 4px 6px; color: #fff; background: rgba(20,24,30,.82); border-radius: 4px; font-size: 11px; text-align: center; }
+#statusBadge { position: absolute; z-index: 3; bottom: 2px; left: 50%; transform: translateX(-50%); box-sizing: border-box; max-width: 100%; padding: 3px 6px; border-radius: 4px; background: rgba(20,24,30,.82); color: #f4f7fa; font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#statusBadge.actionable { pointer-events: auto; cursor: pointer; background: #8a4c12; }
+#bubble { position: absolute; z-index: 4; left: 8px; right: 8px; top: 28px; padding: 6px 8px; background: rgba(255,255,255,.96); color: #1c232b; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 96px; overflow: auto; user-select: text; }
+#chatPanel { position: fixed; inset: 0; display: flex; flex-direction: column; background: #20252c; color: #f6f8fa; }
+#chatPanel[hidden], #bubble[hidden] { display: none; }
+#chatPanel header, #chatPanel footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.12); flex-shrink: 0; }
+#chatPanel header strong { flex: 1; }
+#chatPanel header button { border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+#history { flex: 1; min-height: 0; overflow: auto; padding: 12px; user-select: text; }
+.msg { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { margin-left: 28px; padding: 7px 8px; background: #303842; border-radius: 5px; }
+.msg.assistant { color: #dfe7ef; }
+.msg.error { color: #ff9f9f; }
+#composer { display: grid; grid-template-columns: 1fr auto; gap: 7px; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,.12); }
+#message { min-height: 54px; max-height: 140px; resize: vertical; padding: 8px; color: inherit; background: #15191f; border: 1px solid #4b5664; border-radius: 4px; font: inherit; }
+#composer button, #chatPanel footer button { border: 1px solid #596574; border-radius: 4px; background: #303842; color: inherit; padding: 7px 10px; cursor: pointer; }
+#composer button[type=submit] { align-self: end; background: #3c83f6; border-color: #3c83f6; }
+#chatPanel footer { border-top: 0; border-bottom: 0; font-size: 11px; color: #aeb8c4; }
+#chatPanel footer button { margin-right: auto; }
+#error { color: #ff9f9f; }

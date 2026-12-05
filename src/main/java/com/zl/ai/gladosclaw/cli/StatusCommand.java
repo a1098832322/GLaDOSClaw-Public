@@ -43,14 +43,7 @@ public class StatusCommand extends CliCommand {
     
     private static final String DEFAULT_OLLAMA_BASE = "http://localhost:11434";
     private static final String OLLAMA_NOT_SET_MESSAGE = "未设置 (默认 " + DEFAULT_OLLAMA_BASE + ")";
-    
-    private static final String PROVIDER_OPENROUTER = "OpenRouter API: ";
-    private static final String PROVIDER_ANTHROPIC = "Anthropic API: ";
-    private static final String PROVIDER_GEMINI = "Gemini API: ";
-    private static final String PROVIDER_ZHIPU = "Zhipu API: ";
-    private static final String PROVIDER_DASHSCOPE = "DashScope API: ";
-    private static final String PROVIDER_OLLAMA = "Ollama: ";
-    
+
     @Override
     public String name() {
         return "status";
@@ -156,24 +149,37 @@ public class StatusCommand extends CliCommand {
     
     /**
      * 打印 API 密钥配置状态。
-     * 
+     *
+     * <p>按配置里<b>实际存在</b>的提供商逐条列出，而不是写死一组预期名字。
+     * 提供商由用户在提供商页面自由增删改名，任何写死的名字都可能不存在：
+     * 此前这里硬编码 example-provider/dashscope 并直接解引用具名访问器，用户删掉 example-provider 后
+     * 一条与配置无关的 {@code status} 命令就会因 NPE 整个失败。</p>
+     *
      * @param config 配置对象
      */
     private void printApiKeyStatus(Config config) {
         System.out.println();
         System.out.println(API_KEYS_SECTION);
 
-        printProviderStatus(PROVIDER_DASHSCOPE, hasValidApiKey(config.getProviders().getDashscope().getApiKey()));
+        java.util.List<String> names = new java.util.ArrayList<>(
+                config.getProviders() == null
+                        ? java.util.Set.of() : config.getProviders().getProviderNames());
+        if (names.isEmpty()) {
+            System.out.println(INDENT + "未配置任何提供商");
+            return;
+        }
+        java.util.Collections.sort(names);
+        for (String name : names) {
+            System.out.println(INDENT + name + ": " + formatStatus(hasProviderKey(config, name)));
+        }
     }
-    
-    /**
-     * 打印 Provider 状态。
-     * 
-     * @param providerName Provider 名称
-     * @param hasKey 是否有 API Key
-     */
-    private void printProviderStatus(String providerName, boolean hasKey) {
-        System.out.println(INDENT + providerName + formatStatus(hasKey));
+
+    /** 指定 provider 是否存在且配置了有效 API Key；provider 不存在时返回 false。 */
+    private boolean hasProviderKey(Config config, String providerName) {
+        if (config == null || config.getProviders() == null) return false;
+        com.zl.ai.gladosclaw.config.ProvidersConfig.ProviderConfig provider =
+                config.getProviders().getByName(providerName);
+        return provider != null && hasValidApiKey(provider.getApiKey());
     }
 
     

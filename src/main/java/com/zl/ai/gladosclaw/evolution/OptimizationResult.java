@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.evolution;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,71 +48,98 @@ public class OptimizationResult {
     /**
      * 结果 ID
      */
+    @Getter
+    @Setter
     private String id;
 
     /**
      * 优化状态
      */
+    @Getter
+    @Setter
     private Status status;
 
     /**
      * 原始 Prompt
      */
+    @Getter
+    @Setter
     private String originalPrompt;
 
     /**
      * 优化后的 Prompt
      */
+    @Getter
+    @Setter
     private String optimizedPrompt;
 
     /**
      * 文本梯度（优化建议）
      */
+    @Getter
+    @Setter
     private String textualGradient;
 
     /**
      * 使用的优化策略名称
      */
+    @Getter
+    @Setter
     private String strategy;
 
     /**
      * 输入的反馈数量
      */
+    @Getter
+    @Setter
     private int feedbackCount;
 
     /**
      * 优化前的预估评分
      */
+    @Getter
+    @Setter
     private double originalScore;
 
     /**
      * 优化后的预估评分
      */
+    @Getter
+    @Setter
     private double optimizedScore;
 
     /**
      * 评分提升幅度
      */
+    @Getter
+    @Setter
     private double improvement;
 
     /**
      * 是否建议采用此优化
      */
+    @Getter
+    @Setter
     private boolean recommendAdoption;
 
     /**
      * 不建议采用的原因（如果有）
      */
+    @Getter
+    @Setter
     private String rejectionReason;
 
     /**
      * 优化时间
      */
+    @Getter
+    @Setter
     private Instant timestamp;
 
     /**
      * 优化过程中的中间变体（如果使用 EVO_PROMPT）
      */
+    @Getter
     private List<PromptVariant> variants;
 
     // ==================== 构造 ====================
@@ -210,114 +240,6 @@ public class OptimizationResult {
 
     // ==================== Getters & Setters ====================
 
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public Status getStatus() {
-        return status;
-    }
-
-    public void setStatus(Status status) {
-        this.status = status;
-    }
-
-    public String getOriginalPrompt() {
-        return originalPrompt;
-    }
-
-    public void setOriginalPrompt(String originalPrompt) {
-        this.originalPrompt = originalPrompt;
-    }
-
-    public String getOptimizedPrompt() {
-        return optimizedPrompt;
-    }
-
-    public void setOptimizedPrompt(String optimizedPrompt) {
-        this.optimizedPrompt = optimizedPrompt;
-    }
-
-    public String getTextualGradient() {
-        return textualGradient;
-    }
-
-    public void setTextualGradient(String textualGradient) {
-        this.textualGradient = textualGradient;
-    }
-
-    public String getStrategy() {
-        return strategy;
-    }
-
-    public void setStrategy(String strategy) {
-        this.strategy = strategy;
-    }
-
-    public int getFeedbackCount() {
-        return feedbackCount;
-    }
-
-    public void setFeedbackCount(int feedbackCount) {
-        this.feedbackCount = feedbackCount;
-    }
-
-    public double getOriginalScore() {
-        return originalScore;
-    }
-
-    public void setOriginalScore(double originalScore) {
-        this.originalScore = originalScore;
-    }
-
-    public double getOptimizedScore() {
-        return optimizedScore;
-    }
-
-    public void setOptimizedScore(double optimizedScore) {
-        this.optimizedScore = optimizedScore;
-    }
-
-    public double getImprovement() {
-        return improvement;
-    }
-
-    public void setImprovement(double improvement) {
-        this.improvement = improvement;
-    }
-
-    public boolean isRecommendAdoption() {
-        return recommendAdoption;
-    }
-
-    public void setRecommendAdoption(boolean recommendAdoption) {
-        this.recommendAdoption = recommendAdoption;
-    }
-
-    public String getRejectionReason() {
-        return rejectionReason;
-    }
-
-    public void setRejectionReason(String rejectionReason) {
-        this.rejectionReason = rejectionReason;
-    }
-
-    public Instant getTimestamp() {
-        return timestamp;
-    }
-
-    public void setTimestamp(Instant timestamp) {
-        this.timestamp = timestamp;
-    }
-
-    public List<PromptVariant> getVariants() {
-        return variants;
-    }
-
     public void setVariants(List<PromptVariant> variants) {
         this.variants = variants != null ? variants : new ArrayList<>();
     }
@@ -330,6 +252,8 @@ public class OptimizationResult {
 
     // ==================== 内部类：Prompt 变体 ====================
 
+    @Getter
+    @Setter
     /**
      * Prompt 变体，用于进化算法中的中间状态。
      */
@@ -346,28 +270,5 @@ public class OptimizationResult {
             this.generation = generation;
         }
 
-        public String getPrompt() {
-            return prompt;
-        }
-
-        public void setPrompt(String prompt) {
-            this.prompt = prompt;
-        }
-
-        public double getScore() {
-            return score;
-        }
-
-        public void setScore(double score) {
-            this.score = score;
-        }
-
-        public int getGeneration() {
-            return generation;
-        }
-
-        public void setGeneration(int generation) {
-            this.generation = generation;
-        }
     }
 }

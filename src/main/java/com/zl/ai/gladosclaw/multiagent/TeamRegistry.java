@@ -72,11 +72,15 @@ public class TeamRegistry {
         for (File file : files) {
             try {
                 TeamDefinition team = loadFromFile(file);
+                // Do not admit an on-disk record whose id cannot be used by
+                // the plan store and HTTP path boundary. One bad legacy file
+                // must not make GET /api/teams return 400 for every team.
                 if (team != null && team.getId() != null) {
+                    validateTeamId(team.getId());
                     cache.put(team.getId(), team);
                     count++;
                 }
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
                 logger.warn("Failed to load team definition", Map.of("file", file.getName(), "error", e.getMessage()));
             }
         }

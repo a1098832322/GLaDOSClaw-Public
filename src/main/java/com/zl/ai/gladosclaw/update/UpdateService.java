@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zl.ai.gladosclaw.GladosClaw;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.io.*;
 import java.net.HttpURLConnection;
@@ -59,9 +60,13 @@ public class UpdateService {
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private final AtomicBoolean applying = new AtomicBoolean(false);
     private final AtomicLong downloadedBytes = new AtomicLong(0);
+    @Getter
     private volatile long totalBytes = 0;
+    @Getter
     private volatile String downloadError = null;
+    @Getter
     private volatile UpdateInfo latestUpdateInfo = null;
+    @Getter
     private volatile Path downloadedZipPath = null;
 
     /** 内嵌的当前版本号（与 pom.xml 保持一致） */
@@ -369,22 +374,6 @@ public class UpdateService {
         return downloadedBytes.get();
     }
 
-    public long getTotalBytes() {
-        return totalBytes;
-    }
-
-    public String getDownloadError() {
-        return downloadError;
-    }
-
-    public UpdateInfo getLatestUpdateInfo() {
-        return latestUpdateInfo;
-    }
-
-    public Path getDownloadedZipPath() {
-        return downloadedZipPath;
-    }
-
     // ==================== 内部方法 ====================
 
     /**
@@ -600,12 +589,19 @@ public class UpdateService {
         sb.append("robocopy \"%DST%\" \"%BAK%\" /E /NP /NJH /NJS >>\"%LOG%\" 2>&1\r\n");
         sb.append("if %ERRORLEVEL% GEQ 8 goto :rollback\r\n\r\n");
 
-        // robocopy 镜像复制
+        // robocopy 复制（覆盖语义：完整包含 jar+lib+脚本，增量包仅 jar，其余文件不动）
         sb.append("echo [%date% %time%] Copying updated files...>>\"%LOG%\"\r\n");
         sb.append("robocopy \"%SRC%\" \"%DST%\" /E /XO /NP /NJH /NJS >>\"%LOG%\" 2>&1\r\n");
         sb.append("set RC=%ERRORLEVEL%\r\n");
         sb.append("if %RC% GEQ 8 goto :copy_failed\r\n\r\n");
-        sb.append("if not exist \"%DST%\\gladosclaw.jar\" goto :rollback\r\n\r\n");
+
+        // 清理旧版本 jar：只保留本次更新包携带的 jar，避免 start.bat 按字母序取到旧版本
+        sb.append("for %%f in (\"%DST%\\glados-claw-*.jar\") do (\r\n");
+        sb.append("    if not exist \"%SRC%\\%%~nxf\" del /q \"%%~f\"\r\n");
+        sb.append(")\r\n\r\n");
+
+        // 校验更新后存在可用 jar（完整包与增量包都必须至少有一个）
+        sb.append("if not exist \"%DST%\\glados-claw-*.jar\" goto :rollback\r\n\r\n");
 
         // 清理临时文件
         sb.append("echo [%date% %time%] Cleaning up temp files...>>\"%LOG%\"\r\n");

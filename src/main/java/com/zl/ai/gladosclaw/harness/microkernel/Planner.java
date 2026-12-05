@@ -6,6 +6,7 @@ import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.providers.Message;
+import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,6 +18,7 @@ import java.util.regex.Pattern;
 /**
  * 微内核任务规划器：用 LLM 将目标拆解为若干工作单元，失败时回退为单任务。
  */
+@RequiredArgsConstructor
 public class Planner {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("harness");
@@ -25,11 +27,6 @@ public class Planner {
 
     private final LLMProvider provider;
     private final String model;
-
-    public Planner(LLMProvider provider, String model) {
-        this.provider = provider;
-        this.model = model;
-    }
 
     /**
      * 将目标拆解为任务列表。LLM 失败 → 单任务兜底。
@@ -45,7 +42,8 @@ public class Planner {
             messages.add(new Message("system", system));
             messages.add(new Message("user", goal));
             LLMResponse resp = provider.chat(messages, Collections.emptyList(), model,
-                    Map.of("max_tokens", 800, "temperature", 0.2));
+                    Map.of("max_tokens", 800, "temperature", 0.2,
+                            "_usage_source", "harness", "_usage_origin", "Planner.plan"));
             if (resp != null && resp.getContent() != null) {
                 List<MicroTask> tasks = parseTasks(resp.getContent());
                 if (!tasks.isEmpty()) {

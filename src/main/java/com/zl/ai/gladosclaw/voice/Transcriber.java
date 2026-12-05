@@ -1,5 +1,8 @@
 package com.zl.ai.gladosclaw.voice;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
  * 语音转录服务接口
  * 
@@ -14,7 +17,7 @@ package com.zl.ai.gladosclaw.voice;
  * @see AliyunTranscriber
  */
 public interface Transcriber {
-    
+
     /**
      * 转录音频文件
      * 
@@ -26,7 +29,7 @@ public interface Transcriber {
      * @throws Exception 转录失败时抛出异常
      */
     TranscriptionResult transcribe(String audioFilePath) throws Exception;
-    
+
     /**
      * 检查转录器是否可用
      * 
@@ -36,14 +39,16 @@ public interface Transcriber {
      * @return true 如果服务可用，false 如果服务不可用
      */
     boolean isAvailable();
-    
+
     /**
      * 获取服务提供商名称
      * 
      * @return 服务提供商名称，如 "aliyun"、"groq"
      */
     String getProviderName();
-    
+
+    @Getter
+    @Setter
     /**
      * 转录结果
      */
@@ -51,26 +56,18 @@ public interface Transcriber {
         private String text;
         private String language;
         private Double duration;
-        
+
         public TranscriptionResult() {}
-        
+
         public TranscriptionResult(String text) {
             this.text = text;
         }
-        
+
         public TranscriptionResult(String text, String language, Double duration) {
             this.text = text;
             this.language = language;
             this.duration = duration;
         }
-        
-        public String getText() { return text; }
-        public void setText(String text) { this.text = text; }
-        
-        public String getLanguage() { return language; }
-        public void setLanguage(String language) { this.language = language; }
-        
-        public Double getDuration() { return duration; }
-        public void setDuration(Double duration) { this.duration = duration; }
+
     }
 }

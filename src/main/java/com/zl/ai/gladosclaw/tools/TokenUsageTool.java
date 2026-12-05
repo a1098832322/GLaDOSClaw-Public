@@ -1,6 +1,6 @@
 package com.zl.ai.gladosclaw.tools;
 
-
+import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -14,15 +14,12 @@ import java.util.Map;
  * <p>支持按日期范围查询 token 使用统计，包含总量、按模型分组、按日期分组三个维度。</p>
  * <p>当用户询问"今天用了多少 token"、"本周的 token 消耗"等问题时，Agent 会自动调用此工具。</p>
  */
+@RequiredArgsConstructor
 public class TokenUsageTool implements Tool {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private final TokenUsageStore tokenUsageStore;
-
-    public TokenUsageTool(TokenUsageStore tokenUsageStore) {
-        this.tokenUsageStore = tokenUsageStore;
-    }
 
     @Override
     public String name() {

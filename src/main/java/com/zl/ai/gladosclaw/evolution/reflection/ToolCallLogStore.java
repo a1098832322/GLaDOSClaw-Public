@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
+import lombok.Getter;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -42,6 +43,7 @@ public class ToolCallLogStore {
     private static final String SUBDIR = "evolution/reflection/events";
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
+    @Getter
     private final Path storageDir;
     private final ObjectMapper mapper;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
@@ -217,8 +219,4 @@ public class ToolCallLogStore {
         }
     }
 
-    /** 暴露给上层获取根目录（供 Handler 展示或调试）。 */
-    public Path getStorageDir() {
-        return storageDir;
-    }
 }

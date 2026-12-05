@@ -7,8 +7,11 @@ import com.sun.net.httpserver.HttpExchange;
 import com.zl.ai.gladosclaw.config.Config;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.web.AttachmentPolicy;
+import com.zl.ai.gladosclaw.web.MediaFilePolicy;
+import com.zl.ai.gladosclaw.web.GeneratedMp4Validator;
 import com.zl.ai.gladosclaw.web.SecurityMiddleware;
 import com.zl.ai.gladosclaw.web.WebUtils;
+import com.zl.ai.gladosclaw.web.session.AttachmentOwnershipStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 处理文件上传 API（/api/upload）。
@@ -42,19 +46,29 @@ public class UploadHandler {
     
     /** 上传文件存储子目录名 */
     private static final String UPLOADS_DIR = "uploads";
-    
+
     /** 单个文件最大大小（10MB） */
     private static final int MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     private final Config config;
     private final SecurityMiddleware security;
+    private final AttachmentOwnershipStore ownership;
 
     /**
      * 构造 UploadHandler，注入全局配置与安全中间件。
      */
     public UploadHandler(Config config, SecurityMiddleware security) {
+        this(config, security, new AttachmentOwnershipStore(config.getWorkspacePath()));
+    }
+
+    /**
+     * 完整构造：注入共享的附件归属登记（N-02）。生产路径由 WebConsoleServer
+     * 注入与 FilesHandler/ChatHandler 共用的同一实例。
+     */
+    public UploadHandler(Config config, SecurityMiddleware security, AttachmentOwnershipStore ownership) {
         this.config = config;
         this.security = security;
+        this.ownership = ownership;
     }
 
     /**
@@ -116,17 +130,31 @@ public class UploadHandler {
 
         ArrayNode filesArray = WebUtils.MAPPER.createArrayNode();
         ArrayNode attachmentsArray = WebUtils.MAPPER.createArrayNode();
-        
+        // N-02：以上传者身份登记附件归属
+        String username = security.currentUsername(exchange);
+
         for (JsonNode imageNode : imagesNode) {
             String data = imageNode.path("data").asText();
             String name = imageNode.path("name").asText("");
-            
+
             if (data.isEmpty()) {
                 continue;
             }
-            
+
             try {
-                String savedPath = saveFile(uploadsPath, data, name);
+                String savedPath = saveFile(uploadsPath, data, name, imageNode.path("type").asText(""));
+                try {
+                    ownership.record(savedPath, username, name);
+                } catch (Exception recordError) {
+                    if (MediaFilePolicy.isMediaExtension(savedPath)) {
+                        Files.deleteIfExists(uploadsPath.resolve(Path.of(savedPath).getFileName()));
+                        throw new IOException("Media ownership registration failed", recordError);
+                    }
+                    // 归属登记失败按 degraded 处理：文件已保存且响应用户可见，
+                    // 但该文件回退为"历史文件"语义（放行已认证用户）。
+                    logger.warn("Attachment ownership registration failed",
+                            Map.of("path", savedPath, "error", String.valueOf(recordError.getMessage())));
+                }
                 filesArray.add(savedPath);
                 ObjectNode attachment = attachmentsArray.addObject();
                 attachment.put("path", savedPath);
@@ -157,7 +185,7 @@ public class UploadHandler {
      * @param originalName 原始文件名（可选）
      * @return 保存后的相对路径（如 "uploads/xxx.jpg"）
      */
-    private String saveFile(Path uploadsPath, String dataUri, String originalName) throws IOException {
+    private String saveFile(Path uploadsPath, String dataUri, String originalName, String declaredType) throws IOException {
         // 解析 data URI
         if (!dataUri.startsWith("data:")) {
             throw new IllegalArgumentException("Invalid data URI format");
@@ -175,7 +203,11 @@ public class UploadHandler {
         String mimeType = header.split(";", 2)[0].trim().toLowerCase();
         // 部分浏览器对旧 Office 格式或 PPTX 不提供 MIME 类型；此时使用原始扩展名
         // 推断，但仍必须命中统一白名单。
-        if ((mimeType.isEmpty() || "application/octet-stream".equals(mimeType))
+        boolean media = MediaFilePolicy.isMediaExtension(originalName);
+        boolean genericMime = mimeType.isEmpty() || "application/octet-stream".equals(mimeType);
+        if (genericMime && media) {
+            mimeType = MediaFilePolicy.declaredFormat(originalName).mime();
+        } else if ((mimeType.isEmpty() || "application/octet-stream".equals(mimeType))
                 && AttachmentPolicy.isAllowedExtension(originalName)) {
             String inferred = AttachmentPolicy.extension(originalName);
             mimeType = mimeTypeForExtension(inferred);
@@ -198,14 +230,40 @@ public class UploadHandler {
             throw new IllegalArgumentException("File too large (max 10MB)");
         }
 
+        if (media) {
+            MediaFilePolicy.Format actual = MediaFilePolicy.detect(originalName, fileBytes, fileBytes.length);
+            if (actual == null || (!genericMime && !MediaFilePolicy.mimeMatches(originalName, mimeType, actual))
+                    || (declaredType != null && !declaredType.isBlank()
+                        && !"application/octet-stream".equalsIgnoreCase(declaredType)
+                        && !MediaFilePolicy.mimeMatches(originalName, declaredType, actual))) {
+                throw new IllegalArgumentException("Media type does not match file contents");
+            }
+        } else if (mimeType.startsWith("audio/") || mimeType.startsWith("video/")) {
+            throw new IllegalArgumentException("Media filename extension is required");
+        }
+
         // 生成文件名
-        String extension = getExtensionFromMime(mimeType, originalName);
+        String extension = media ? "." + AttachmentPolicy.extension(originalName)
+                : getExtensionFromMime(mimeType, originalName);
         String fileName = generateFileName(originalName, extension);
         
         // 保存文件
         Path filePath = uploadsPath.resolve(fileName);
         Files.write(filePath, fileBytes);
-        
+        if (media && (extension.equals(".mp4") || extension.equals(".m4v") || extension.equals(".m4a"))) {
+            boolean valid;
+            try (var channel = java.nio.channels.FileChannel.open(filePath, java.nio.file.StandardOpenOption.READ)) {
+                valid = GeneratedMp4Validator.isValid(channel, !extension.equals(".m4a"));
+            } catch (IOException e) {
+                Files.deleteIfExists(filePath);
+                throw e;
+            }
+            if (!valid) {
+                Files.deleteIfExists(filePath);
+                throw new IllegalArgumentException("Invalid media container or codec");
+            }
+        }
+
         // 验证文件是否实际存在
         if (Files.exists(filePath)) {
             logger.info("文件保存成功", Map.of(
@@ -267,6 +325,7 @@ public class UploadHandler {
             case "png" -> "image/png";
             case "gif" -> "image/gif";
             case "webp" -> "image/webp";
+            case "md", "markdown" -> "text/markdown";
             case "txt" -> "text/plain";
             case "json" -> "application/json";
             case "pdf" -> "application/pdf";
@@ -288,20 +347,7 @@ public class UploadHandler {
      * @return 唯一文件名
      */
     private String generateFileName(String originalName, String extension) {
-        long timestamp = System.currentTimeMillis();
-        String random = Long.toHexString(System.nanoTime()).substring(0, 6);
-
-        if (originalName != null && !originalName.isEmpty()) {
-            // 保留原始文件名，只替换非法字符，长度限制放宽到 80 字符
-            String baseName = originalName;
-            // 如果已有扩展名则去掉（后面统一追加以避免重复）
-            int dotIdx = baseName.lastIndexOf('.');
-            if (dotIdx > 0) baseName = baseName.substring(0, dotIdx);
-            baseName = baseName.replaceAll("[^a-zA-Z0-9_\\-\\u4e00-\\u9fa5]", "_");
-            if (baseName.length() > 80) baseName = baseName.substring(0, 80);
-            return baseName + "_" + timestamp + "_" + random + extension;
-        }
-
-        return "file_" + timestamp + "_" + random + extension;
+        // 原始名称只回显给用户，不进入存储路径；UUID 提供不可枚举的资源名。
+        return UUID.randomUUID().toString().replace("-", "") + extension;
     }
 }

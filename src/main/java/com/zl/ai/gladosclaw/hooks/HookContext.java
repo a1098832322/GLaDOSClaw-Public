@@ -1,9 +1,12 @@
 package com.zl.ai.gladosclaw.hooks;
 
+import lombok.Getter;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Getter
 /**
  * Hook 事件上下文。
  *
@@ -31,34 +34,6 @@ public final class HookContext {
         this.toolInput = b.toolInput == null ? null : Collections.unmodifiableMap(b.toolInput);
         this.toolOutput = b.toolOutput;
         this.extra = b.extra == null ? null : Collections.unmodifiableMap(b.extra);
-    }
-
-    public HookEvent getEvent() {
-        return event;
-    }
-
-    public String getSessionKey() {
-        return sessionKey;
-    }
-
-    public String getPrompt() {
-        return prompt;
-    }
-
-    public String getToolName() {
-        return toolName;
-    }
-
-    public Map<String, Object> getToolInput() {
-        return toolInput;
-    }
-
-    public String getToolOutput() {
-        return toolOutput;
-    }
-
-    public Map<String, Object> getExtra() {
-        return extra;
     }
 
     /**

@@ -4,6 +4,12 @@ import com.zl.ai.gladosclaw.providers.LLMResponse;
 import com.zl.ai.gladosclaw.logger.GladosClawLogger;
 import com.zl.ai.gladosclaw.providers.LLMProvider;
 import com.zl.ai.gladosclaw.providers.Message;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.io.JsonEOFException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,43 +38,56 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 5. 记录进化历史
  */
 public class SoulEvolver {
-    
+
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("evolution.soul");
-    
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
     private static final String SOUL_FILE = "SOUL.md";
     private static final String SOUL_HISTORY_DIR = "soul-history";
-    
+
     /** 触发灵魂进化的最低消息数阈值 */
     private static final int MIN_MESSAGES_FOR_EVOLUTION = 10;
-    
+
     /** LLM 分析的最大 token 数 */
     private static final int ANALYSIS_MAX_TOKENS = 2048;
-    
+
     /** LLM 分析的温度参数（适中以保证创造性） */
     private static final double ANALYSIS_TEMPERATURE = 0.5;
-    
+
     /** 最小进化间隔（毫秒），默认 6 小时 */
     private static final long MIN_EVOLUTION_INTERVAL_MS = 6 * 60 * 60 * 1000L;
-    
+
     private final String workspace;
     private final LLMProvider provider;
     private final String model;
-    
+
     /** 防止并发进化 */
     private final AtomicBoolean evolving = new AtomicBoolean(false);
-    
+
     /** 上次进化时间戳 */
     private volatile Instant lastEvolutionTime = null;
-    
+
     public SoulEvolver(String workspace, LLMProvider provider, String model) {
+        this(workspace, provider, model, 0L);
+    }
+
+    /**
+     * 构造并恢复持久化的上次进化时刻（DR-01：模型热重载重建实例后冷却不重置）。
+     *
+     * @param persistedLastRunAtMs 上次成功进化时刻（毫秒），0 表示从未进化
+     */
+    public SoulEvolver(String workspace, LLMProvider provider, String model, long persistedLastRunAtMs) {
         this.workspace = workspace;
         this.provider = provider;
         this.model = model;
-        
+        if (persistedLastRunAtMs > 0) {
+            this.lastEvolutionTime = Instant.ofEpochMilli(persistedLastRunAtMs);
+        }
+
         // 确保历史目录存在
         ensureHistoryDir();
     }
-    
+
     /**
      * 分析会话并进化灵魂。
      * 
@@ -84,54 +103,55 @@ public class SoulEvolver {
             ));
             return;
         }
-        
+
         // 检查进化间隔
         if (!shouldEvolve()) {
             logger.debug("Skipping soul evolution: too soon since last evolution");
             return;
         }
-        
+
         // 防止并发进化
         if (!evolving.compareAndSet(false, true)) {
             logger.warn("Soul evolution already in progress, skipping");
             return;
         }
-        
+
         try {
             logger.info("Starting soul evolution analysis", Map.of(
                     "session_key", sessionKey,
                     "message_count", messages.size()
             ));
-            
+
             // 提取对话文本
             String conversationText = extractConversationText(messages);
-            
+
             // 加载现有的 SOUL.md
             String existingSoulContent = loadSoulFile();
-            
+
             // 使用 LLM 分析对话，生成进化建议
             SoulEvolutionResult result = analyzeAndGenerateSuggestions(conversationText, existingSoulContent);
-            
+
             if (result == null || result.isEmpty()) {
                 logger.info("No soul evolution suggestions generated from conversation");
                 return;
             }
-            
+
             // 备份当前 SOUL.md
             backupCurrentSoul();
-            
+
             // 更新 SOUL.md
             updateSoulFile(existingSoulContent, result);
-            
+
             // 记录进化时间
             lastEvolutionTime = Instant.now();
-            
+            EvolutionRunState.updateSoulRun(workspace);
+
             logger.info("Soul evolution completed successfully", Map.of(
                     "session_key", sessionKey,
                     "improvements_count", result.getImprovements().size(),
                     "new_traits_count", result.getNewTraits().size()
             ));
-            
+
         } catch (Exception e) {
             logger.error("Failed to evolve soul", Map.of(
                     "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(),
@@ -141,7 +161,7 @@ public class SoulEvolver {
             evolving.set(false);
         }
     }
-    
+
     /**
      * 判断是否应该执行进化。
      */
@@ -153,7 +173,7 @@ public class SoulEvolver {
         long timeSinceLastEvolution = Instant.now().toEpochMilli() - lastEvolutionTime.toEpochMilli();
         return timeSinceLastEvolution >= MIN_EVOLUTION_INTERVAL_MS;
     }
-    
+
     /**
      * 确保历史目录存在。
      */
@@ -170,7 +190,7 @@ public class SoulEvolver {
             ));
         }
     }
-    
+
     /**
      * 从消息列表提取对话文本。
      */
@@ -185,7 +205,7 @@ public class SoulEvolver {
         }
         return sb.toString();
     }
-    
+
     /**
      * 加载 SOUL.md 文件内容。
      */
@@ -202,7 +222,7 @@ public class SoulEvolver {
         }
         return "";
     }
-    
+
     /**
      * 保存 SOUL.md 文件内容。
      */
@@ -217,7 +237,7 @@ public class SoulEvolver {
             ));
         }
     }
-    
+
     /**
      * 备份当前 SOUL.md。
      */
@@ -227,24 +247,24 @@ public class SoulEvolver {
             if (currentContent.isEmpty()) {
                 return;
             }
-            
+
             String timestamp = Instant.now().toString().replaceAll("[:.]", "-");
             String backupFileName = "SOUL_" + timestamp + ".md";
             Path backupPath = Paths.get(workspace, SOUL_HISTORY_DIR, backupFileName);
-            
+
             Files.writeString(backupPath, currentContent);
             logger.info("Backed up SOUL.md", Map.of("backup_file", backupFileName));
-            
+
             // 清理旧备份（保留最近 10 个）
             cleanupOldBackups();
-            
+
         } catch (IOException e) {
             logger.warn("Failed to backup SOUL.md", Map.of(
                     "error", e.getMessage()
             ));
         }
     }
-    
+
     /**
      * 清理旧备份文件。
      */
@@ -254,12 +274,12 @@ public class SoulEvolver {
             if (!Files.exists(historyDir)) {
                 return;
             }
-            
+
             List<Path> backups = Files.list(historyDir)
                     .filter(p -> p.getFileName().toString().startsWith("SOUL_"))
                     .sorted((a, b) -> b.compareTo(a)) // 按文件名降序（最新的在前）
                     .toList();
-            
+
             // 保留最近 10 个备份
             if (backups.size() > 10) {
                 for (int i = 10; i < backups.size(); i++) {
@@ -269,41 +289,43 @@ public class SoulEvolver {
                     ));
                 }
             }
-            
+
         } catch (IOException e) {
             logger.warn("Failed to cleanup old backups", Map.of(
                     "error", e.getMessage()
             ));
         }
     }
-    
+
     /**
      * 使用 LLM 分析对话并生成进化建议。
      */
     private SoulEvolutionResult analyzeAndGenerateSuggestions(String conversationText, String existingSoulContent) {
         try {
             String prompt = buildAnalysisPrompt(conversationText, existingSoulContent);
-            
+
             List<Message> messages = new ArrayList<>();
             messages.add(Message.system(prompt));
             messages.add(Message.user("请分析以上对话并生成灵魂进化建议"));
-            
+
             Map<String, Object> options = new HashMap<>();
             options.put("max_tokens", ANALYSIS_MAX_TOKENS);
             options.put("temperature", ANALYSIS_TEMPERATURE);
-            
+            options.put("_usage_source", "evolution");
+            options.put("_usage_origin", "SoulEvolver.analyzeAndGenerateSuggestions");
+
             LLMResponse response = provider.chat(
                     messages, Collections.emptyList(), model, options
             );
-            
+
             String result = response.getContent();
             if (result == null || result.trim().isEmpty()) {
                 logger.warn("LLM returned empty evolution result");
                 return null;
             }
-            
+
             return parseEvolutionResult(result);
-            
+
         } catch (Exception e) {
             logger.error("Failed to generate soul evolution suggestions via LLM", Map.of(
                     "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
@@ -311,27 +333,27 @@ public class SoulEvolver {
             return null;
         }
     }
-    
+
     /**
      * 构建分析提示词。
      */
     private String buildAnalysisPrompt(String conversationText, String existingSoulContent) {
         StringBuilder prompt = new StringBuilder();
         prompt.append("你是一个 AI 助手的灵魂进化顾问。请分析以下对话内容，评估 AI 助手的表现，并提出改进建议。\n\n");
-        
+
         if (existingSoulContent != null && !existingSoulContent.trim().isEmpty()) {
             prompt.append("## 当前的灵魂定义（SOUL.md）\n\n");
             prompt.append(existingSoulContent).append("\n\n");
             prompt.append("请基于当前的灵魂定义，提出针对性的改进建议。\n\n");
         }
-        
+
         prompt.append("## 对话内容\n\n");
         // 限制对话长度以避免超出 token 限制
         String truncatedConversation = conversationText.length() > 10000 
                 ? conversationText.substring(0, 10000) + "\n\n...（对话过长，已截断）" 
                 : conversationText;
         prompt.append(truncatedConversation).append("\n\n");
-        
+
         prompt.append("## 分析要求\n\n");
         prompt.append("请以 JSON 格式返回分析结果，包含以下字段：\n\n");
         prompt.append("```json\n");
@@ -354,100 +376,148 @@ public class SoulEvolver {
         prompt.append("  ]\n");
         prompt.append("}\n");
         prompt.append("```\n\n");
-        
+
         prompt.append("注意：\n");
         prompt.append("1. strengths 和 weaknesses 应该是具体的观察，而非泛泛而谈\n");
         prompt.append("2. improvements 应该提供可操作的建议，帮助 AI 助手更好地服务用户\n");
         prompt.append("3. new_traits 应该是从对话中发现的、值得添加到灵魂定义中的新特质\n");
         prompt.append("4. 保持建议的实用性和针对性\n");
         prompt.append("5. 仅输出 JSON，不要添加其他解释文字\n");
-        
+        prompt.append("6. 为避免输出截断：strengths 和 weaknesses 各最多 5 项，每项不超过 100 字；");
+        prompt.append("improvements 和 new_traits 各最多 3 项，字段内容保持简洁\n");
+
         return prompt.toString();
     }
-    
+
     /**
      * 解析 LLM 返回的进化结果。
      */
-    @SuppressWarnings("unchecked")
     private SoulEvolutionResult parseEvolutionResult(String jsonText) {
+        SoulEvolutionResult result = new SoulEvolutionResult();
         try {
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            
             // 尝试提取 JSON 部分（可能包含 markdown 代码块标记）
             String jsonContent = jsonText;
             int startIdx = jsonText.indexOf("{");
             int endIdx = jsonText.lastIndexOf("}");
-            if (startIdx >= 0 && endIdx > startIdx) {
-                jsonContent = jsonText.substring(startIdx, endIdx + 1);
+            if (startIdx >= 0) {
+                // 截断响应通常没有结束大括号，仍需从首个 JSON 对象开始解析。
+                jsonContent = endIdx > startIdx
+                        ? jsonText.substring(startIdx, endIdx + 1)
+                        : jsonText.substring(startIdx);
             }
-            
-            Map<String, Object> data = mapper.readValue(jsonContent, Map.class);
-            
-            SoulEvolutionResult result = new SoulEvolutionResult();
-            
-            // 解析优点
-            if (data.containsKey("strengths")) {
-                List<Object> strengths = (List<Object>) data.get("strengths");
-                result.setStrengths(strengths.stream().map(Object::toString).toList());
-            }
-            
-            // 解析不足
-            if (data.containsKey("weaknesses")) {
-                List<Object> weaknesses = (List<Object>) data.get("weaknesses");
-                result.setWeaknesses(weaknesses.stream().map(Object::toString).toList());
-            }
-            
-            // 解析改进建议
-            if (data.containsKey("improvements")) {
-                List<Object> improvements = (List<Object>) data.get("improvements");
-                List<Map<String, String>> parsedImprovements = new ArrayList<>();
-                for (Object item : improvements) {
-                    if (item instanceof Map) {
-                        Map<String, String> improvement = new HashMap<>();
-                        ((Map<?, ?>) item).forEach((k, v) -> {
-                            if (k instanceof String && v instanceof String) {
-                                improvement.put((String) k, (String) v);
-                            }
-                        });
-                        if (!improvement.isEmpty()) {
-                            parsedImprovements.add(improvement);
-                        }
-                    }
+
+            try (JsonParser parser = MAPPER.getFactory().createParser(jsonContent)) {
+                if (parser.nextToken() != JsonToken.START_OBJECT) {
+                    throw new IllegalArgumentException("Evolution result must be a JSON object");
                 }
-                result.setImprovements(parsedImprovements);
+                parseEvolutionObject(parser, result);
             }
-            
-            // 解析新特质
-            if (data.containsKey("new_traits")) {
-                List<Object> newTraits = (List<Object>) data.get("new_traits");
-                List<Map<String, String>> parsedTraits = new ArrayList<>();
-                for (Object item : newTraits) {
-                    if (item instanceof Map) {
-                        Map<String, String> trait = new HashMap<>();
-                        ((Map<?, ?>) item).forEach((k, v) -> {
-                            if (k instanceof String && v instanceof String) {
-                                trait.put((String) k, (String) v);
-                            }
-                        });
-                        if (!trait.isEmpty()) {
-                            parsedTraits.add(trait);
-                        }
-                    }
-                }
-                result.setNewTraits(parsedTraits);
-            }
-            
             return result;
-            
+        } catch (JsonEOFException e) {
+            // max_tokens 截断是常见的模型输出形态。只使用已经完整读取的项，
+            // 当前未闭合的字符串/对象不会进入 SOUL.md。
+            if (!result.isEmpty()) {
+                logger.warn("LLM returned truncated evolution JSON; using complete entries", Map.of(
+                        "error", safeErrorMessage(e),
+                        "strengths", result.getStrengths().size(),
+                        "weaknesses", result.getWeaknesses().size(),
+                        "improvements", result.getImprovements().size(),
+                        "new_traits", result.getNewTraits().size()
+                ));
+                return result;
+            }
+            logger.warn("LLM returned truncated evolution JSON with no complete entries", Map.of(
+                    "error", safeErrorMessage(e)
+            ));
+            return null;
         } catch (Exception e) {
             logger.error("Failed to parse evolution result", Map.of(
-                    "error", e.getMessage(),
+                    "error", safeErrorMessage(e),
                     "raw_text_preview", jsonText.length() > 200 ? jsonText.substring(0, 200) : jsonText
             ));
             return null;
         }
     }
-    
+
+    private void parseEvolutionObject(JsonParser parser, SoulEvolutionResult result) throws IOException {
+        JsonToken token;
+        while ((token = parser.nextToken()) != null && token != JsonToken.END_OBJECT) {
+            if (token != JsonToken.FIELD_NAME) {
+                parser.skipChildren();
+                continue;
+            }
+
+            String fieldName = parser.currentName();
+            token = parser.nextToken();
+            if (token == null) return;
+
+            switch (fieldName) {
+                case "strengths" -> parseStringArray(parser, result.getStrengths());
+                case "weaknesses" -> parseStringArray(parser, result.getWeaknesses());
+                case "improvements" -> parseObjectArray(parser, result.getImprovements());
+                case "new_traits" -> parseObjectArray(parser, result.getNewTraits());
+                default -> parser.skipChildren();
+            }
+        }
+    }
+
+    private void parseStringArray(JsonParser parser, List<String> target) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            parser.skipChildren();
+            return;
+        }
+
+        JsonToken token;
+        while ((token = parser.nextToken()) != null && token != JsonToken.END_ARRAY) {
+            if (token == JsonToken.VALUE_STRING) {
+                target.add(parser.getText());
+            } else {
+                parser.skipChildren();
+            }
+        }
+    }
+
+    private void parseObjectArray(JsonParser parser, List<Map<String, String>> target) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            parser.skipChildren();
+            return;
+        }
+
+        JsonToken token;
+        while ((token = parser.nextToken()) != null && token != JsonToken.END_ARRAY) {
+            if (token == JsonToken.START_OBJECT) {
+                Map<String, String> item = parseStringMap(parser);
+                if (!item.isEmpty()) target.add(item);
+            } else {
+                parser.skipChildren();
+            }
+        }
+    }
+
+    private Map<String, String> parseStringMap(JsonParser parser) throws IOException {
+        Map<String, String> item = new HashMap<>();
+        JsonToken token;
+        while ((token = parser.nextToken()) != null && token != JsonToken.END_OBJECT) {
+            if (token != JsonToken.FIELD_NAME) {
+                parser.skipChildren();
+                continue;
+            }
+
+            String fieldName = parser.currentName();
+            token = parser.nextToken();
+            if (token == JsonToken.VALUE_STRING) {
+                item.put(fieldName, parser.getText());
+            } else {
+                parser.skipChildren();
+            }
+        }
+        return item;
+    }
+
+    private static String safeErrorMessage(Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+    }
+
     /**
      * 更新 SOUL.md 文件（覆盖旧的进化历史，保留用户手动编写的核心定义）。
      */
@@ -521,50 +591,33 @@ public class SoulEvolver {
         String cleaned = newContent.toString().replaceAll("(\\n?---\\n){2,}", "\n\n---\n");
         saveSoulFile(cleaned);
     }
-    
+
     /**
      * 灵魂进化结果。
      */
     private static class SoulEvolutionResult {
+        @Getter
+        @Setter
         private List<String> strengths = new ArrayList<>();
+        @Getter
+        @Setter
         private List<String> weaknesses = new ArrayList<>();
+        @Getter
         private List<Map<String, String>> improvements = new ArrayList<>();
+        @Getter
         private List<Map<String, String>> newTraits = new ArrayList<>();
-        
+
         public boolean isEmpty() {
             return strengths.isEmpty() && weaknesses.isEmpty() && 
                    improvements.isEmpty() && newTraits.isEmpty();
         }
-        
+
         // Getters and Setters
-        public List<String> getStrengths() {
-            return strengths;
-        }
-        
-        public void setStrengths(List<String> strengths) {
-            this.strengths = strengths;
-        }
-        
-        public List<String> getWeaknesses() {
-            return weaknesses;
-        }
-        
-        public void setWeaknesses(List<String> weaknesses) {
-            this.weaknesses = weaknesses;
-        }
-        
-        public List<Map<String, String>> getImprovements() {
-            return improvements;
-        }
-        
+
         public void setImprovements(List<Map<String, String>> improvements) {
             this.improvements = improvements;
         }
-        
-        public List<Map<String, String>> getNewTraits() {
-            return newTraits;
-        }
-        
+
         public void setNewTraits(List<Map<String, String>> newTraits) {
             this.newTraits = newTraits;
         }

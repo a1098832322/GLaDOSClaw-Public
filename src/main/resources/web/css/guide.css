@@ -1,6 +1,6 @@
 /* User guide: a stable reading surface with navigation kept close at hand. */
 .page-guide {
-    min-height: calc(100vh - 128px);
+    min-height: var(--workspace-height);
 }
 
 .guide-layout {

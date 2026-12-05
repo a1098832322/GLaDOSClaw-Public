@@ -1,0 +1,74 @@
+/* 顶栏运行胶囊 + 首次启动引导。类名统一 cap2- / cap2ob- 前缀。
+   红线：强调色克制、发丝线边框、无阴影（弹出菜单除外）。 */
+
+/* ---------- 胶囊 ---------- */
+.titlebar { container-type: inline-size; container-name: tb; }
+.capsules.cap2-root { flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 2px 2px; margin-top: -2px; margin-bottom: -2px; }
+.cap2-cap { flex: 0 1 auto; min-width: 0; }
+.cap2-cap .capsule-value { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+.cap2-cap .cap2-value { color: var(--text-primary); }
+.cap2-cap.static { cursor: default; }
+.cap2-cap.static:hover { border-color: var(--border); color: var(--text-secondary); }
+.cap2-cap .cap2-chev { display: inline-flex; color: var(--text-muted); }
+.cap2-cap .cap2-chev .icon { width: 11px; height: 11px; }
+.cap2-cap .cap2-ico { display: none; }
+.cap2-cap .cap2-ico .icon { width: 13px; height: 13px; }
+.cap2-cap .cap2-count { color: var(--warning); font-variant-numeric: tabular-nums; }
+.cap2-cap[data-cap2="tasks"].active .capsule-value { color: var(--primary); }
+.cap2-cap.degraded { opacity: .65; }
+.cap2-cap.danger .capsule-value { color: var(--error); }
+.cap2-cap:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
+
+/* 窄窗口（容器宽度为标题栏内容区，已扣除红绿灯/窗口按钮留白）：先收起「任务」「审计」文字，只留图标/数字；再收「模型」「审批」前缀 */
+@container tb (max-width: 860px) {
+    .cap2-cap[data-cap2="tasks"] .cap2-label,
+    .cap2-cap[data-cap2="audit"] .cap2-label { display: none; }
+    .cap2-cap[data-cap2="tasks"] .cap2-ico,
+    .cap2-cap[data-cap2="audit"] .cap2-ico { display: inline-flex; }
+}
+@container tb (max-width: 700px) {
+    .cap2-cap[data-cap2="model"] .cap2-label,
+    .cap2-cap[data-cap2="approval"] .cap2-label { display: none; }
+    .cap2-cap .capsule-value { max-width: 96px; }
+}
+@container tb (max-width: 600px) {
+    .brand-version { display: none; }
+    .capsules.cap2-root { gap: 4px; margin-left: 8px; }
+    .cap2-cap { padding: 0 8px; gap: 4px; }
+    .cap2-cap .capsule-value { max-width: 64px; }
+    .cap2-cap[data-cap2="busy"] .cap2-value { display: none; }
+    .cap2-cap .cap2-chev { display: none; }
+}
+
+/* ---------- 首次启动引导 ---------- */
+.cap2ob-backdrop { z-index: 950; }
+.cap2ob { width: min(520px, calc(100vw - 48px)); }
+.cap2ob .modal-head { display: flex; align-items: center; gap: var(--sp-2); }
+.cap2ob .modal-head .cap2ob-sub { font-weight: 400; font-size: var(--fs-small); color: var(--text-secondary); }
+.cap2ob-steps { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cap2ob-step { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.cap2ob-step.active { border-color: var(--border-strong); }
+.cap2ob-step-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.cap2ob-mark {
+    width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border-strong); border-radius: 50%; color: var(--text-secondary);
+    font-size: var(--fs-micro); line-height: 1;
+}
+.cap2ob-mark .icon { width: 13px; height: 13px; }
+.cap2ob-step.done .cap2ob-mark { border-color: var(--success); color: var(--success); background: var(--success-soft); }
+.cap2ob-step.active .cap2ob-mark { border-color: var(--primary); color: var(--primary); }
+.cap2ob-step.fail .cap2ob-mark { border-color: var(--warning); color: var(--warning); background: var(--warning-soft); }
+.cap2ob-step-title { flex: none; font-size: var(--fs-body); color: var(--text-primary); }
+.cap2ob-step:not(.active):not(.done) .cap2ob-step-title { color: var(--text-secondary); }
+.cap2ob-step-note { flex: 1; min-width: 0; text-align: right; font-size: var(--fs-small); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap2ob-step-body { padding: 0 var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.cap2ob-checks { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-small); color: var(--text-secondary); }
+.cap2ob-check { display: flex; align-items: center; gap: var(--sp-2); }
+.cap2ob-check .num-ok { color: var(--success); }
+.cap2ob-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+.cap2ob-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cap2ob-form .field-row > .field { flex: 1; min-width: 0; }
+.cap2ob-result { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-small); color: var(--text-secondary); }
+.cap2ob-ready { display: flex; align-items: center; gap: var(--sp-2); }
+.cap2ob-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
+.cap2ob-foot .spacer { flex: 1; }

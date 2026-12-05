@@ -9,6 +9,98 @@
     hyphens: auto;
 }
 
+/* 选择控件拥有独立网格列，不占用或覆盖任何消息内容。 */
+.message-selection-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    margin-bottom: 16px;
+    min-width: 0;
+}
+
+.message-selection-row > .message {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+    margin-bottom: 0;
+    border-radius: 12px;
+}
+
+#chatMessages .message-select-control {
+    position: relative;
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    cursor: pointer;
+    border-radius: 50%;
+}
+
+#chatMessages .message-select-control input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.message-select-indicator {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--text-muted, var(--border));
+    border-radius: 50%;
+    background: var(--card-reading, var(--card));
+    pointer-events: none;
+}
+
+.message-select-control:hover .message-select-indicator {
+    border-color: var(--primary);
+}
+
+.message-select-control input:focus-visible + .message-select-indicator {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+}
+
+.message-select-control input:checked + .message-select-indicator {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: #fff;
+}
+
+.message-select-control input:checked + .message-select-indicator::after {
+    content: '';
+    width: 5px;
+    height: 9px;
+    margin-top: -2px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.message-selection-active .message.is-selected {
+    outline: 1px solid var(--primary);
+    outline-color: color-mix(in srgb, var(--primary) 45%, transparent);
+    outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+    .message-selection-row {
+        column-gap: 8px;
+    }
+}
+
 /* 响应式设计：在小屏幕上调整最大宽度 */
 @media (max-width: 768px) {
     .message {
@@ -168,11 +260,19 @@
     margin-left: 8px;
 }
 
+/* AI 完成本轮回复的时间（紧随响应耗时/Token 信息之后） */
+.message-completed-time {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
 .message-token-info {
     font-size: 11px;
     color: var(--text-secondary);
     margin-top: 4px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .message.user .message-token-info {
@@ -183,6 +283,26 @@
     text-align: left;
 }
 
+.message-model-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.message-model-reason { color: var(--warning-text, var(--text-secondary)); }
+
+/* 本轮思考参数实际生效结果：只在降级/不可关闭/不支持时出现，低打扰样式。 */
+.message-reasoning-info {
+    margin-top: 4px;
+    color: var(--warning-text, var(--text-secondary));
+    font-size: 12px;
+    line-height: 1.35;
+}
 /* 排队中的用户消息 */
 .message.queued-message {
     opacity: 0.8;
@@ -243,13 +363,6 @@
     font-weight: 600;
 }
 
-/* 用量与上下文上限来源提示，弱化避免喧宾夺主。 */
-.message-token-info .ctx-source {
-    opacity: 0.8;
-    font-size: 10px;
-    cursor: help;
-}
-
 /* Mermaid 源码折叠区 */
 .mermaid-source {
     margin: 8px 0;
@@ -281,3 +394,523 @@
 
 /* 内联图片点击放大后隐藏复制按钮 */
 .message.assistant:has(.inline-file-image) .message-copy-btn { display: none; }
+
+/* Thinking 块 — 可折叠的模型思考过程展示（聊天气泡专用） */
+.thinking-block {
+    margin: 8px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-dark);
+}
+
+.thinking-header {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.2s;
+}
+
+.thinking-header:hover {
+    background: var(--bg);
+}
+
+.thinking-toggle {
+    margin-left: auto;
+    font-size: 11px;
+    transition: transform 0.2s;
+}
+
+.thinking-block:not(.collapsed) .thinking-toggle {
+    transform: rotate(90deg);
+}
+
+.thinking-content {
+    padding: 8px 12px 12px 12px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-style: italic;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border-top: 1px solid var(--border);
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.thinking-block.collapsed .thinking-content {
+    display: none;
+}
+
+/* ==================== 生成图卡片与预览（图像生成能力，2.6.x） ==================== */
+
+/* base64 内联生成图卡片：模型角标 + 预估成本 + 预览/下载 */
+.generated-image-card {
+    margin: 8px 0;
+    max-width: min(420px, 100%);
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface-bg, rgba(148, 163, 184, 0.06));
+}
+
+.generated-image {
+    display: block;
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    cursor: zoom-in;
+}
+
+.generated-image-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--text-secondary, #64748b);
+}
+
+.generated-image-badge {
+    background: rgba(139, 92, 246, 0.12);
+    color: #8b5cf6;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.generated-image-cost {
+    white-space: nowrap;
+    color: #d97706;
+    font-weight: 600;
+}
+
+.generated-image-actions {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 6px;
+}
+
+.generated-image-btn {
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.3));
+    background: transparent;
+    color: inherit;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: none;
+    line-height: 1.4;
+}
+
+.generated-image-btn:hover {
+    background: rgba(148, 163, 184, 0.12);
+}
+
+/* ==================== 生成视频卡片与播放器（视频生成能力 VGI-07） ==================== */
+
+/* 生成视频卡片：复用生成图卡片的边框/角标/成本/下载骨架，媒体区换 <video> 播放器 */
+.generated-video-card {
+    margin: 8px 0;
+    max-width: min(420px, 100%);
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface-bg, rgba(148, 163, 184, 0.06));
+}
+
+.generated-video {
+    display: block;
+    width: 100%;
+    max-height: 360px;
+    background: #000;
+}
+
+/* ==================== 产品模式标记（需求 §14 FR-12.1） ====================
+   聊天与 AI 生图消息共用同一条历史时间线，每条记录必须有可辨识的模式标记：
+   不靠颜色单独表意（文字 + 符号 + 边框样式三重编码），并在三主题与移动端可用。 */
+
+.message-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px 0;
+    padding: 2px 10px;
+    border: 1px solid color-mix(in srgb, var(--primary) 34%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+.message-mode-badge.is-edit {
+    border-color: color-mix(in srgb, var(--warning, #f59e0b) 40%, transparent);
+    background: color-mix(in srgb, var(--warning, #f59e0b) 14%, transparent);
+    color: var(--warning-strong, #b45309);
+}
+
+.message-mode-badge-model {
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+/* 生图消息的提示词：默认原样展示用户输入（FR-10.3 可在该条历史里核对） */
+.message-image-prompt {
+    margin: 6px 0 0 0;
+    padding: 8px 10px;
+    border-left: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    border-radius: 0 8px 8px 0;
+    background: var(--surface-bg, rgba(148, 163, 184, 0.06));
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.message-image-prompt-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* 用户授权优化时的原始提示词：与最终提示词并列展示，便于逐条核对（FR-10.3） */
+.message-image-prompt-original {
+    margin: 4px 0 0 0;
+    padding-left: 13px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* ==================== 统一生图任务占位卡（需求 §6/§7/§10，同步/异步共用） ====================
+   提交即建卡：比例占位区 + 动态光带（不定进度），只有供应商结构化进度才显示百分比；
+   成功后就地替换为图片卡（保持宽度容器避免页面跳动），失败/取消转可操作错误卡。 */
+
+.image-task-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0;
+    max-width: min(420px, 100%);
+    padding: 12px;
+    border: 1px dashed var(--border-color, rgba(148, 163, 184, 0.35));
+    border-radius: 12px;
+    background: var(--surface-bg, rgba(148, 163, 184, 0.06));
+    font-size: 13px;
+    color: var(--text);
+}
+
+/* 用户参考图缩略图条（MCH-01）：任务卡内与生图历史记录共用；
+   是用户提交的输入附件，与生成结果图（generated-image-card）视觉上可区分 */
+.image-task-refs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0 0;
+    max-width: min(420px, 100%);
+}
+
+.image-task-ref {
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    background: var(--surface-bg, rgba(148, 163, 184, 0.08));
+}
+
+/* 图片比例占位区：动态光带 shimmer，不使用纯文本堆叠表达"进行中" */
+.image-task-visual {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--primary) 6%, var(--surface-bg, rgba(148, 163, 184, 0.08)));
+}
+
+.image-task-shimmer {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        110deg,
+        transparent 25%,
+        color-mix(in srgb, var(--primary) 18%, transparent) 45%,
+        transparent 65%
+    );
+    background-size: 220% 100%;
+    animation: image-task-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes image-task-shimmer {
+    from { background-position: 130% 0; }
+    to { background-position: -90% 0; }
+}
+
+.image-task-title {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text);
+}
+
+.image-task-subtitle {
+    color: var(--text-secondary, #64748b);
+    font-size: 12px;
+}
+
+.image-task-hint {
+    color: var(--text-muted, #94a3b8);
+    font-size: 12px;
+}
+
+/* 结构化供应商进度（0..100）专用；不定进度时隐藏（§5.3） */
+.image-task-progress {
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.image-task-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.image-task-btn {
+    min-height: 28px;
+    padding: 2px 12px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.3));
+    background: transparent;
+    color: inherit;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    line-height: 1.5;
+}
+
+.image-task-btn:hover {
+    background: rgba(148, 163, 184, 0.12);
+}
+
+/* 失败/取消态：停掉光带，给出人话错误 + 错误码 +（可重试时的）重试入口 */
+.image-task-card.is-failed {
+    border-style: solid;
+    border-color: var(--error, #ef4444);
+    background: color-mix(in srgb, var(--error) 8%, transparent);
+    color: var(--error-strong, #dc2626);
+}
+
+.image-task-card.is-cancelled {
+    border-style: solid;
+    color: var(--text-secondary, #64748b);
+}
+
+/* 等待费用确认（§8.4）：不是失败也不是进行中——停掉光带（尚未发出任何请求），
+   用警示色表达「需要你做一个决定」。文字与背景都走主题令牌，三主题各自生效。 */
+.image-task-card.is-awaiting {
+    border-style: solid;
+    border-color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+    color: var(--warning-text);
+}
+
+.image-task-card.is-awaiting .image-task-shimmer {
+    animation: none;
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+/* 结果未知（§4.2）：与失败区分——任务已提交、可能已计费，重试需要显式确认 */
+.image-task-card.is-unknown {
+    border-style: solid;
+    border-color: var(--warning-strong);
+    background: color-mix(in srgb, var(--warning) 8%, transparent);
+    color: var(--warning-text);
+}
+
+.image-task-confirm,
+.image-task-unknown {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.image-task-confirm-title,
+.image-task-unknown-title {
+    font-weight: 600;
+}
+
+.image-task-confirm-text,
+.image-task-unknown-message,
+.image-task-unknown-cost,
+.image-task-retry-text {
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.image-task-unknown-cost {
+    font-size: 12px;
+}
+
+.image-task-confirm-actions,
+.image-task-unknown-actions,
+.image-task-retry-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.image-task-retry-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border-color, rgba(148, 163, 184, 0.35));
+}
+
+.image-task-btn.is-primary {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    font-weight: 600;
+}
+
+.image-task-error-title {
+    font-weight: 600;
+}
+
+.image-task-error-message {
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.image-task-error-code,
+.image-task-unknown-code {
+    font-size: 12px;
+    color: var(--text-muted, #94a3b8);
+}
+
+.image-task-error-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
+}
+
+.image-mode-error {
+    margin: 8px 0;
+    max-width: min(420px, 100%);
+    padding: 12px 14px;
+    border: 1px solid var(--error, #ef4444);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--error) 8%, transparent);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--error-strong, #dc2626);
+    word-break: break-word;
+}
+
+.image-mode-error-title {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+@media (max-width: 640px) {
+    .image-task-card,
+    .image-mode-error {
+        max-width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* 不定进度只保留文字，不依赖动画表达"进行中"（§10.3） */
+    .image-task-shimmer {
+        animation: none;
+        background: color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+}
+
+/* 模型管理表格类型徽章 */
+.badge-type-text {
+    background: rgba(59, 130, 246, 0.12);
+    color: #3b82f6;
+}
+
+.badge-type-image {
+    background: rgba(139, 92, 246, 0.14);
+    color: #8b5cf6;
+}
+
+.badge-type-multimodal {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+}
+
+.badge-type-video {
+    background: rgba(244, 114, 182, 0.14);
+    color: #ec4899;
+}
+
+/* 图片预览遮罩：放大/缩小/旋转/下载 */
+.image-preview-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    background: rgba(0, 0, 0, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.image-preview-toolbar {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    gap: 8px;
+    z-index: 1;
+}
+
+.image-preview-btn {
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    border-radius: 8px;
+    min-width: 36px;
+    padding: 6px 10px;
+    font-size: 16px;
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+    line-height: 1.2;
+}
+
+.image-preview-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.image-preview-img {
+    max-width: 92vw;
+    max-height: 82vh;
+    object-fit: contain;
+    transition: transform 0.15s ease;
+}

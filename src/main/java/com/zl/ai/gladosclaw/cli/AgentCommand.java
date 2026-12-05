@@ -37,6 +37,9 @@ public class AgentCommand extends CliCommand {
     private static final String SESSION_PREFIX = "cli_";     // 会话 ID 前缀
     private static final String PROMPT_USER = "你: ";         // 用户输入提示符
     private static final String PROMPT_SEPARATOR = ": ";     // Agent 响应提示符分隔符
+
+    /** 彩蛋隐藏触发词：整行精确匹配，避免正常对话误触发。 */
+    private static final String EASTER_EGG_TRIGGER = "/bye glados";
     
     @Override
     public String name() {
@@ -64,13 +67,22 @@ public class AgentCommand extends CliCommand {
             return 1;
         }
         
-        // 执行相应模式
-        if (cmdArgs.hasMessage()) {
-            executeSingleMessageMode(agentRuntime, cmdArgs);
-        } else {
-            executeInteractiveMode(agentRuntime, cmdArgs);
+        // 终端交互层：承接 Agent 的问询（ask_user）与安全审批。
+        // 与主输入循环共用同一个 Scanner——两个 Scanner 争抢 System.in 会丢输入。
+        try (Scanner scanner = new Scanner(System.in);
+             CliInteraction interaction = new CliInteraction(scanner,
+                     agentRuntime.getUserQuestionService(),
+                     agentRuntime.getSecurityApprovalService())) {
+            interaction.start();
+
+            // 执行相应模式
+            if (cmdArgs.hasMessage()) {
+                executeSingleMessageMode(agentRuntime, cmdArgs);
+            } else {
+                executeInteractiveMode(agentRuntime, cmdArgs, scanner);
+            }
         }
-        
+
         return 0;
     }
     
@@ -178,13 +190,16 @@ public class AgentCommand extends CliCommand {
      * @param agentRuntime Agent 实例
      * @param cmdArgs 命令参数
      */
-    private void executeInteractiveMode(AgentRuntime agentRuntime, CommandArgs cmdArgs) {
+    private void executeInteractiveMode(AgentRuntime agentRuntime, CommandArgs cmdArgs, Scanner scanner) {
         System.out.println(LOGO + " 交互模式 (Ctrl+C to exit)");
         if (cmdArgs.stream) {
             System.out.println("🚀 流式输出已启用 (使用 --no-stream 关闭)");
         }
+        if (agentRuntime.getToolRegistry().get("ask_user").isPresent()) {
+            System.out.println("🤔 AI 有疑问时会在此终端向你提问，直接输入序号作答");
+        }
         System.out.println();
-        interactiveMode(agentRuntime, cmdArgs.sessionKey, cmdArgs.stream);
+        interactiveMode(agentRuntime, cmdArgs.sessionKey, cmdArgs.stream, scanner);
     }
     
     /**
@@ -221,9 +236,7 @@ public class AgentCommand extends CliCommand {
      * @param sessionKey 会话键
      * @param stream 是否启用流式输出
      */
-    private void interactiveMode(AgentRuntime agentRuntime, String sessionKey, boolean stream) {
-        Scanner scanner = new Scanner(System.in);
-        
+    private void interactiveMode(AgentRuntime agentRuntime, String sessionKey, boolean stream, Scanner scanner) {
         while (true) {
             System.out.print(PROMPT_USER);
             
@@ -239,6 +252,11 @@ public class AgentCommand extends CliCommand {
             if (isExitCommand(input)) {
                 System.out.println("再见！");
                 break;
+            }
+            
+            if (isEasterEggCommand(input)) {
+                triggerEasterEgg();
+                continue;
             }
             
             processUserInput(agentRuntime, input, sessionKey, stream);
@@ -268,6 +286,32 @@ public class AgentCommand extends CliCommand {
      */
     private boolean isExitCommand(String input) {
         return EXIT_COMMAND.equals(input) || QUIT_COMMAND.equals(input);
+    }
+    
+    /**
+     * 判断是否为彩蛋隐藏触发词（整行精确匹配）。
+     */
+    private boolean isEasterEggCommand(String input) {
+        return EASTER_EGG_TRIGGER.equals(input);
+    }
+    
+    /**
+     * 触发彩蛋：播放 Still Alive 终端动画，播完自动回到对话。
+     *
+     * <p>使用 {@code stay=false}，播完立即返回，不调用 {@code System.in.read()}，
+     * 从而避免与对话主循环的 Scanner 争抢输入。</p>
+     */
+    private void triggerEasterEgg() {
+        if (!StillAlivePlayer.isAnsiTerminal()) {
+            System.out.println(LOGO + " 当前终端不支持 ANSI 转义序列，彩蛋无法播放。");
+            System.out.println("   提示：请在 iTerm2 / Windows Terminal 等支持 ANSI 的终端中运行。");
+            return;
+        }
+        try {
+            new StillAlivePlayer().play(true, false);
+        } catch (Exception e) {
+            System.err.println("彩蛋播放失败: " + e.getMessage());
+        }
     }
     
     /**

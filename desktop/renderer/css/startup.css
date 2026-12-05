@@ -1,0 +1,46 @@
+/* 启动页和后台重启共用的三阶段品牌动画。图案使用干净的矢量轮廓。 */
+.startup-mark { position: relative; flex: none; width: 192px; aspect-ratio: 1; margin: 0 auto 38px; }
+.startup-ring-scale { position: absolute; inset: 0; transform-origin: center; }
+.startup-mark img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.startup-core { opacity: 0; }
+/* 使用同一画布，缩放原点对准眼睛圆心，睁眼时保持位置不动。 */
+.startup-eye { opacity: 0; transform: scaleY(0); transform-origin: 50.14881% 53.57143%; }
+.startup-core-dark { display: none; }
+.startup-core-light { display: block; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .startup-core-dark { display: block; }
+    :root:not([data-theme="light"]) .startup-core-light { display: none; }
+}
+:root[data-theme="dark"] .startup-core-dark { display: block; }
+:root[data-theme="dark"] .startup-core-light { display: none; }
+.startup-mark[data-state="loading"] .startup-ring,
+.startup-mark[data-state="success"] .startup-ring,
+.startup-mark[data-state="success"] .startup-ring-scale { will-change: transform; }
+.startup-mark[data-state="success"] .startup-core { will-change: opacity; }
+.startup-mark[data-state="success"] .startup-eye { will-change: transform, opacity; }
+.startup-caption { text-align: center; }
+.startup-caption h2 { margin: 0 0 9px; font-size: 20px; font-weight: 400; line-height: 1.5; }
+.startup-caption p { margin: 0; color: var(--text-secondary); font-size: var(--fs-body); line-height: 1.55; }
+.startup-actions { display: flex; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-5); flex-wrap: wrap; }
+.boot-main { min-height: 0; overflow-y: auto; }
+.boot-card { width: min(480px, 100%); margin: auto; }
+.boot-controls { width: min(380px, 100%); margin: 0 auto; }
+.boot-form { margin-top: var(--sp-5); gap: var(--sp-3); }
+.boot-body[data-mode="setup"] .startup-mark { width: 64px; margin-bottom: var(--sp-4); }
+.boot-body[data-mode="setup"] .startup-caption h2 { font-size: var(--fs-title); font-weight: 600; }
+.boot-body[data-mode="setup"] .startup-caption p { font-size: var(--fs-small); }
+.backend-card .startup-actions { margin-top: var(--sp-5); }
+
+.startup-web { position: absolute; inset: -12%; width: 124%; height: 124%; overflow: visible; opacity: 0; transform: scale(.96); transform-origin: 50% 50%; pointer-events: none; color: #b8c0c8; }
+.startup-web-spoke, .startup-web-arc { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .84; }
+.startup-web-arc { stroke-width: 1.4; opacity: .82; }
+.startup-web-knot { fill: currentColor; opacity: 0; }
+:root[data-theme="light"] .startup-web { color: #68727c; }
+.startup-failure-fragments { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.startup-failure-fragment { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transform-origin: center; }
+.startup-failure-badge { position: absolute; left: 50%; bottom: -26px; width: 52px; height: 52px; display: grid; place-items: center; transform: translateX(-50%); opacity: 0; visibility: hidden; z-index: 3; }
+.startup-failure-badge svg { width: 52px; height: 52px; color: var(--error); }
+.startup-mark[data-state="timeout"] .startup-web { opacity: 1; }
+
+
+.boot-body:not([data-mode="setup"]) .boot-controls, .startup-action-slot { min-height: 56px; }

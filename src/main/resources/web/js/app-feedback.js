@@ -4,20 +4,25 @@
 GLaDOSConsole.prototype.loadFeedbackPage = async function () {
     // 环境配置中的地址是唯一来源；旧 localStorage 仅作为升级兼容回退。
     try {
-        var configResponse = await this.authFetch('/api/config/agent');
+        var configResponse = await this.guardedRequest('feedback:config', '/api/config/agent');
+        if (!configResponse) return;
         var config = await configResponse.json();
         this.feedbackServerUrl = (config.feedbackServerUrl || '').trim().replace(/\/+$/, '');
     } catch (e) {
         this.feedbackServerUrl = '';
     }
+    // 是否代发到远程反馈服务器（与后端代理条件一致：配置了非本机/非回环地址时后端才代发）
+    this.feedbackRemote = !!this.feedbackServerUrl
+        && !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[?::1\]?)(?:[:/]|$)/i.test(this.feedbackServerUrl);
 
     // 获取版本号
     try {
-        var r = await this.authFetch('/api/feedback/version');
+        var r = await this.guardedRequest('feedback:version', '/api/feedback/version');
+        if (!r) return;
         var v = await r.json();
-        document.getElementById('fbVersion').value = v.version || 'unknown';
+        document.getElementById('fbVersion').value = v.version || '未知';
     } catch (e) {
-        document.getElementById('fbVersion').value = 'unknown';
+        document.getElementById('fbVersion').value = '未知';
     }
 
     document.getElementById('fbSubmitBtn').onclick = () => this.submitFeedback();
@@ -41,18 +46,9 @@ GLaDOSConsole.prototype.fbServer = function () {
 };
 
 GLaDOSConsole.prototype.fbFetch = function (path, opts) {
-    var server = this.fbServer();
-    opts = opts || {};
-    if (server === window.location.origin) {
-        return this.authFetch(path, opts);
-    }
-    var headers = opts.headers || {};
-    if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
-    return fetch(server + path, {
-        method: opts.method || 'GET',
-        headers: headers,
-        body: opts.body
-    });
+    // 反馈请求统一走同源接口；配置了远程反馈服务器地址时由后端代发（代理）。
+    // 浏览器 CSP (connect-src 'self') 禁止前端直接跨域请求远端反馈服务器。
+    return this.authFetch(path, opts);
 };
 
 // ====== 提交反馈 ======
@@ -96,23 +92,29 @@ GLaDOSConsole.prototype.submitFeedback = async function () {
 // ====== 公开反馈 ======
 GLaDOSConsole.prototype.loadPublicFeedback = async function () {
     var container = document.getElementById('fbPublicList');
+    this.renderListLoading(container);
     try {
-        var path = this.fbServer() === window.location.origin
-            ? '/api/feedback'
-            : '/api/feedback/all?page=1&size=100';
+        var path = this.feedbackRemote
+            ? '/api/feedback/all?page=1&size=100'
+            : '/api/feedback';
         var r = await this.fbFetch(path);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (!r.ok) {
+            this.handleListLoadFailure(container, this.getHttpState(r), { detail: await this.getResponseErrorMessage(r, '公开反馈加载失败'), onRetry: () => this.loadPublicFeedback() });
+            return;
+        }
         var result = await r.json();
         // 支持 { list: [...], total: N } 或直接数组
         var list = Array.isArray(result) ? result : (result.list || result.data || []);
         var publicList = list.filter(function(f) { return f.isPublic !== false; });
         if (publicList.length === 0) {
-            container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">暂无公开反馈</p>';
+            this.markListDataLoaded(container);
+            this.renderDataState(container, 'empty', { emptyTitle: '暂无公开反馈', emptyDetail: '公开反馈会显示在这里。' });
         } else {
             container.innerHTML = this.renderFeedbacks(publicList);
+            this.markListDataLoaded(container);
         }
     } catch (e) {
-        container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">加载失败，请检查服务器地址</p>';
+        this.handleListLoadFailure(container, 'error', { detail: e.message || '公开反馈加载失败', onRetry: () => this.loadPublicFeedback() });
     }
 };
 
@@ -122,26 +124,31 @@ GLaDOSConsole.prototype.loadMyFeedback = async function () {
     var reporter = document.getElementById('fbReporter').value.trim()
                 || localStorage.getItem('glados_fb_reporter') || '';
     if (!reporter) {
-        container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">'
-            + '请先填写反馈人姓名</p>';
+        this.renderDataState(container, 'empty', { emptyTitle: '尚未填写反馈人', emptyDetail: '填写反馈人姓名后可追踪自己的反馈。' });
         return;
     }
+    this.renderListLoading(container);
     try {
-        var path = this.fbServer() === window.location.origin
-            ? '/api/feedback'
-            : '/api/feedback/all?page=1&size=500';
+        var path = this.feedbackRemote
+            ? '/api/feedback/all?page=1&size=500'
+            : '/api/feedback';
         var r = await this.fbFetch(path);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (!r.ok) {
+            this.handleListLoadFailure(container, this.getHttpState(r), { detail: await this.getResponseErrorMessage(r, '我的反馈加载失败'), onRetry: () => this.loadMyFeedback() });
+            return;
+        }
         var result = await r.json();
         var list = Array.isArray(result) ? result : (result.list || result.data || []);
         var myList = list.filter(function(f) { return f.reporter === reporter; });
         if (myList.length === 0) {
-            container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">暂无反馈记录</p>';
+            this.markListDataLoaded(container);
+            this.renderDataState(container, 'empty', { emptyTitle: '暂无反馈记录', emptyDetail: '提交反馈后，处理进度会显示在这里。' });
         } else {
             container.innerHTML = this.renderFeedbacks(myList);
+            this.markListDataLoaded(container);
         }
     } catch (e) {
-        container.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px;">加载失败</p>';
+        this.handleListLoadFailure(container, 'error', { detail: e.message || '我的反馈加载失败', onRetry: () => this.loadMyFeedback() });
     }
 };
 
@@ -155,9 +162,9 @@ GLaDOSConsole.prototype.renderFeedbacks = function (list) {
             : f.status === 'replied' ? '<span class="badge-state badge-loaded">已回复</span>'
             : '<span class="badge-state badge-disabled">处理中</span>';
         var replyCount = f.replies ? f.replies.length : 0;
-        html += '<div class="fb-item" onclick="app.showFeedbackDetail(\'' + self.escapeJs(f.id) + '\')"'
+        html += '<div class="fb-item" ' + self.actionAttributes('showFeedbackDetail', [f.id])
             + ' style="padding:10px 14px;border:1px solid var(--border);border-radius:8px;cursor:pointer;transition:background 0.15s;"'
-            + ' onmouseenter="this.style.background=\'var(--bg)\'" onmouseleave="this.style.background=\'\'">'
+            + '>'
             + '<div style="display:flex;justify-content:space-between;align-items:center;">'
             + '<strong style="font-size:14px;">' + self.escapeHtml(f.title) + '</strong>' + badge
             + '</div>'

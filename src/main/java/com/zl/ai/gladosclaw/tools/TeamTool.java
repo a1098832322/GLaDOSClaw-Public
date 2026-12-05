@@ -6,6 +6,7 @@ import com.zl.ai.gladosclaw.multiagent.AgentRegistry;
 import com.zl.ai.gladosclaw.multiagent.MultiAgentService;
 import com.zl.ai.gladosclaw.multiagent.TeamDefinition;
 import com.zl.ai.gladosclaw.multiagent.TeamRegistry;
+import lombok.RequiredArgsConstructor;
 
 import java.util.*;
 
@@ -15,6 +16,7 @@ import java.util.*;
  * 允许 LLM 管理智能体团队：列出、创建、更新、删除、添加/移除成员、广播消息、启动协作。
  * </p>
  */
+@RequiredArgsConstructor
 public class TeamTool implements Tool {
 
     private static final GladosClawLogger logger = GladosClawLogger.getLogger("tools");
@@ -22,12 +24,6 @@ public class TeamTool implements Tool {
     private final TeamRegistry teamRegistry;
     private final AgentRegistry agentRegistry;
     private final MultiAgentService multiAgentService;
-
-    public TeamTool(TeamRegistry teamRegistry, AgentRegistry agentRegistry, MultiAgentService multiAgentService) {
-        this.teamRegistry = teamRegistry;
-        this.agentRegistry = agentRegistry;
-        this.multiAgentService = multiAgentService;
-    }
 
     @Override
     public String name() {

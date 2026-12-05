@@ -141,11 +141,11 @@ public final class MarketplaceArchiveInstaller {
 
     private static void rejectSymlinkComponents(Path path, String label) throws IOException {
         Path absolute = path.toAbsolutePath().normalize();
-        Path current = absolute.getRoot();
-        for (Path part : absolute) {
-            current = current == null ? part : current.resolve(part);
-            rejectSymlink(current, label);
-        }
+        // Parent paths may contain harmless platform-managed links (for
+        // example macOS /var -> /private/var). The controlled install root
+        // itself must not be a link; archive descendants are checked
+        // separately by rejectSymlinkPath during extraction.
+        rejectSymlink(absolute, label);
     }
 
     /** 检查 root 到 candidate 的每一级，避免解压跟随目录符号链接写到外部。 */

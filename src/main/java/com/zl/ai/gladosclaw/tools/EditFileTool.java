@@ -1,8 +1,11 @@
 package com.zl.ai.gladosclaw.tools;
 
 import com.zl.ai.gladosclaw.security.SecurityGuard;
-import com.zl.ai.gladosclaw.security.ExternalPathAccessApproval;
+import com.zl.ai.gladosclaw.security.OperationApproval;
+import com.zl.ai.gladosclaw.security.OperationDescriptor;
+import com.zl.ai.gladosclaw.security.ApprovalCardSanitizer;
 import com.zl.ai.gladosclaw.security.SecurityApprovalService;
+import com.zl.ai.gladosclaw.agent.AgentExecutionContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,14 +41,16 @@ import java.util.Map;
  * - 如果 old_text 出现多次，需要提供更多上下文使其唯一
  * - 建议先用 read_file 查看文件内容，再进行编辑
  */
-public class EditFileTool implements Tool, SecurityApprovalAware {
+public class EditFileTool implements Tool, SecurityApprovalAware, WorkspaceAware {
     
     private final SecurityGuard securityGuard;
     // 已废弃：使用 SecurityGuard 代替
     private final String allowedDir;
     private volatile SecurityApprovalService approvalService;
     private final ThreadLocal<String> approvalSessionKey = new ThreadLocal<>();
-    
+    private final ThreadLocal<AgentExecutionContext> approvalExecutionContext = new ThreadLocal<>();
+    private final ThreadLocal<String> executionWorkspace = new ThreadLocal<>();
+
     /**
      * 创建无目录限制的编辑工具
      */
@@ -119,9 +124,12 @@ public class EditFileTool implements Tool, SecurityApprovalAware {
      * 此方法确保相对路径始终基于 workspace 解析。
      */
     private String resolveAgainstWorkspace(String path) {
-        if (securityGuard == null || Paths.get(path).isAbsolute()) {
+        if (Paths.get(path).isAbsolute()) {
             return path;
         }
+        String base = executionWorkspace.get();
+        if (base != null && !base.isBlank()) return Paths.get(base, path).normalize().toString();
+        if (securityGuard == null) return path;
         return Paths.get(securityGuard.getWorkspace(), path).normalize().toString();
     }
 
@@ -146,16 +154,8 @@ public class EditFileTool implements Tool, SecurityApprovalAware {
         String resolvedPathString = resolveAgainstWorkspace(path);
         Path resolvedPath = Paths.get(resolvedPathString).normalize();
 
-        // 使用 SecurityGuard 进行安全检查（推荐）
-        if (securityGuard != null) {
-            String error = ExternalPathAccessApproval.check(securityGuard, approvalService,
-                    approvalSessionKey.get(), resolvedPathString, true);
-            if (error != null) {
-                throw new SecurityException(error);
-            }
-        }
         // 使用 allowedDir 进行旧式检查
-        else if (allowedDir != null && !allowedDir.isEmpty()) {
+        if (securityGuard == null && allowedDir != null && !allowedDir.isEmpty()) {
             Path allowedPath = Paths.get(allowedDir).toAbsolutePath().normalize();
             if (!resolvedPath.startsWith(allowedPath)) {
                 throw new SecurityException("路径 " + path + " 在允许目录 " + allowedDir + " 之外");
@@ -188,7 +188,36 @@ public class EditFileTool implements Tool, SecurityApprovalAware {
         
         // 执行替换
         String newContent = content.replace(oldText, newText);
-        
+
+        // 使用 SecurityGuard 进行安全检查（推荐）。审批卡必须看到实际变更，
+        // 因此授权检查放在读取并验证 old_text 之后、写入之前。
+        if (securityGuard != null) {
+            String isolatedWorkspace = executionWorkspace.get();
+            boolean isolated = com.zl.ai.gladosclaw.security.FileOperationApproval
+                    .isIsolatedWorkspace(securityGuard, isolatedWorkspace);
+            OperationDescriptor operation = OperationDescriptor.builder(name(),
+                            OperationDescriptor.OperationKind.FILE_EDIT)
+                    .path(resolvedPathString).write(true).read(true)
+                    .risk(OperationDescriptor.Risk.NORMAL)
+                    .withinWorkspace(isolated
+                            || !securityGuard.isPathOutsideWorkspace(resolvedPathString))
+                    .hardDeny(isolated
+                            && securityGuard.checkWritePathWithinWorkspace(resolvedPathString, isolatedWorkspace) != null)
+                    .authority(approvalExecutionContext.get(), approvalSessionKey.get())
+                    .build();
+            if (approvalService != null) {
+                approvalService.registerPreview(operation, ApprovalCardSanitizer.diff(
+                        resolvedPathString, content, newContent));
+            }
+            String policyError = com.zl.ai.gladosclaw.security.FileOperationApproval.check(
+                    securityGuard, approvalService, approvalSessionKey.get(),
+                    approvalExecutionContext.get(), name(), OperationDescriptor.OperationKind.FILE_EDIT,
+                    resolvedPathString, true, true,
+                    "Agent 请求修改项目文件：" + resolvedPathString,
+                    "edit " + resolvedPathString, isolatedWorkspace, isolatedWorkspace);
+            if (policyError != null) throw new SecurityException(policyError);
+        }
+
         // 写入文件
         try {
             Files.writeString(resolvedPath, newContent);
@@ -200,8 +229,13 @@ public class EditFileTool implements Tool, SecurityApprovalAware {
 
     @Override public void setApprovalService(SecurityApprovalService service) { this.approvalService = service; }
     @Override public void setApprovalSessionKey(String sessionKey) { approvalSessionKey.set(sessionKey); }
-    @Override public void clearApprovalContext() { approvalSessionKey.remove(); }
-    
+    @Override public void setApprovalExecutionContext(AgentExecutionContext context) {
+        if (context == null) approvalExecutionContext.remove(); else approvalExecutionContext.set(context);
+    }
+    @Override public void clearApprovalContext() { approvalSessionKey.remove(); approvalExecutionContext.remove(); }
+    @Override public void setExecutionWorkspace(String workspace) { if (workspace == null) executionWorkspace.remove(); else executionWorkspace.set(workspace); }
+    @Override public void clearExecutionWorkspace() { executionWorkspace.remove(); }
+
     /**
      * 计算子字符串在文本中出现的次数
      * 
